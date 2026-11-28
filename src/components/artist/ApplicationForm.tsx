@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { MultiLocationPicker } from "@/components/address/MultiLocationPicker";
 
 /** "Become an artist" application. On success the applicant goes to the artist portal sign-in. */
 export function ApplicationForm() {
@@ -56,7 +57,14 @@ export function ApplicationForm() {
         {field("experience_years", "Years of experience", { type: "number", inputMode: "numeric", min: 0, max: 60, placeholder: "e.g. 5" })}
         {field("languages", "Languages you speak", { optional: true, maxLength: 120, placeholder: "Telugu, Hindi, English" })}
       </div>
-      {field("localities", "Areas you can travel to", { autoCapitalize: "words", maxLength: 300, placeholder: "e.g. Kondapur, Gachibowli, Madhapur" })}
+      <MultiLocationPicker
+        id="app-localities"
+        name="localities"
+        label="Areas you can travel to"
+        placeholder="Click to search & add areas using Google Maps..."
+        hint="Search Google Maps and select multiple areas you can travel to. Each chosen area appears as a tag."
+        required
+      />
       {field("instagram", "Instagram or portfolio link", { optional: true, autoCapitalize: "none", spellCheck: false, maxLength: 200, placeholder: "@yourhandle or https://…" })}
       <div className="field">
         <label htmlFor="app-experience">

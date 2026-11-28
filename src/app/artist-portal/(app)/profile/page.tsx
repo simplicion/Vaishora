@@ -9,6 +9,7 @@ import { cachedCategories, cachedLocalities, cachedSettings } from "@/server/cac
 import { ActionForm } from "@/components/admin/ActionForm";
 import { PhotoInput } from "@/components/artist/PhotoInput";
 import { AreaSearch } from "@/components/artist/AreaSearch";
+import { MultiLocationPicker } from "@/components/address/MultiLocationPicker";
 import { Badge, PageHeader } from "@/components/artist/ui";
 import { initials } from "@/components/artists/ArtistCard";
 import { addPortfolioAction, artistSignOutAction, removePortfolioAction, saveAreasAction, saveProfileAction } from "../../actions";
@@ -123,21 +124,17 @@ async function Profile() {
               ))}
             </div>
           </fieldset>
-          {zones.map((z) => (
-            <fieldset key={z}>
-              <legend className="text-sm font-semibold text-plum-ink">{z}</legend>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {localities
-                  .filter((l) => l.zone === z)
-                  .map((l) => (
-                    <label key={l.id} className="chip cursor-pointer has-[:checked]:border-plum has-[:checked]:bg-plum has-[:checked]:text-ivory">
-                      <input type="checkbox" name="localities" value={l.id} defaultChecked={p.localities.includes(l.id)} className="sr-only" />
-                      {l.name}
-                    </label>
-                  ))}
-              </div>
-            </fieldset>
-          ))}
+          <div className="space-y-1.5 pt-2">
+            <MultiLocationPicker
+              name="localities"
+              mode="id"
+              label="Service areas"
+              hint="Search Google Maps to add areas you can travel to. Each chosen area appears as a tag."
+              defaultValue={p.localities}
+              availableLocalities={localities.map((l) => ({ id: l.id, name: l.name, zone: l.zone }))}
+              placeholder="Click to search and add service areas with Google Maps..."
+            />
+          </div>
           <div className="field max-w-xs">
             <label htmlFor="max_bookings_per_day">
               Most bookings per day <span className="font-normal text-muted">(optional)</span>

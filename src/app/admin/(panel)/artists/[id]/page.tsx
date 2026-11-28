@@ -6,6 +6,7 @@ import { getDb } from "@/server/db";
 import { requireRole } from "@/server/auth";
 import { listCategories, listLocalities } from "@/server/catalog";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { MultiLocationPicker } from "@/components/address/MultiLocationPicker";
 import { addTimeOffAction, ledgerAdjustmentAction, reviewArtistAction, saveArtistAction, setArtistMarginAction, verifyBankAction } from "../../../actions";
 import { artistBalance } from "@/server/ledger";
 import { getSettings } from "@/server/settings";
@@ -97,12 +98,17 @@ async function Editor({ params, searchParams }: { params: Promise<{ id: string }
             {categories.map((c) => <label key={c.slug} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="services" value={c.slug} defaultChecked={svcSet.has(c.slug)} /> {c.name}</label>)}
           </div>
         </fieldset>
-        <fieldset className="min-w-0 mt-6">
-          <legend className="font-semibold">Service areas</legend>
-          <div className="mt-1 grid grid-cols-2 gap-x-3 sm:grid-cols-4">
-            {localities.map((l) => <label key={l.id} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="localities" value={l.id} defaultChecked={areaSet.has(l.id)} /> {l.name}</label>)}
-          </div>
-        </fieldset>
+        <div className="min-w-0 mt-6">
+          <MultiLocationPicker
+            name="localities"
+            mode="id"
+            label="Service areas"
+            hint="Search Google Maps to add areas this artist can travel to. Each chosen area appears as a tag."
+            defaultValue={areas.map((ar) => ar.locality_id)}
+            availableLocalities={localities.map((l) => ({ id: l.id, name: l.name, zone: l.zone }))}
+            placeholder="Click to search & add service areas with Google Maps..."
+          />
+        </div>
         {a?.user_id ? (
           <div className="mt-6">
             <p className="font-semibold">Weekly working hours (IST)</p>
