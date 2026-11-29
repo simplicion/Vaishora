@@ -29,7 +29,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   booking_window_days: 60,
   service_start_minute: 8 * 60,
   service_end_minute: 21 * 60,
-  allow_demo_artists: process.env.NODE_ENV !== "production",
+  allow_demo_artists: false,
   platform_margin_bp: 2000,
   payout_min_paise: 50_000,
   cancellation: { full_refund_hours: 48, partial_refund_hours: 12, partial_refund_percent: 50 },

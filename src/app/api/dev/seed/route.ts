@@ -9,10 +9,10 @@ export async function POST(req: Request) {
   }
   try {
     const db = await getDb();
-    await seedDatabase(db, { demo: true });
+    await seedDatabase(db);
     revalidateTag("catalog", "max");
     revalidateTag("artists", "max");
-    return ok({ message: "Seeded catalogue and artists successfully" });
+    return ok({ message: "Seeded master data and categories successfully" });
   } catch (e) {
     console.error("[dev/seed error]", e);
     return fail((e as Error).message ?? "Error", 500);

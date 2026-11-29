@@ -196,7 +196,7 @@ export function getDb(): Promise<Db> {
           const counts = await db.query<{ count: string }>("SELECT count(*) FROM design_categories");
           if (Number(counts[0]?.count ?? 0) === 0) {
             const { seedDatabase } = await import("./seed");
-            await seedDatabase(db, { demo: true, adminPassword: process.env.ADMIN_PASSWORD || "admin123" });
+            await seedDatabase(db, { adminPassword: process.env.ADMIN_PASSWORD || "admin123" });
             console.info("[db] auto-seeded admin user, categories, pricing rules and localities (no designs or artists)");
           }
         } catch (err) {
