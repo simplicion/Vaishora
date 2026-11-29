@@ -35,6 +35,9 @@ export interface Design {
   video_url: string | null;
   /** Real photos of the artist's work (first = cover). */
   photos: string[];
+  /** Service areas the designing artist serves (empty for platform designs = all areas). */
+  localities: string[];
+  service_locations: Array<{ name: string; lat: number; lng: number; zone?: string }>;
 }
 
 const DESIGN_SELECT = `
@@ -43,7 +46,9 @@ const DESIGN_SELECT = `
          d.featured, d.sort,
          COALESCE((SELECT jsonb_object_agg(a.kind, a.url) FROM design_assets a WHERE a.design_id = d.id), '{}'::jsonb) AS assets,
          d.artist_id, ar.name AS artist_name, ar.slug AS artist_slug, d.review_status, d.includes, d.video_url,
-         COALESCE((SELECT array_agg(p.url ORDER BY p.sort, p.created_at) FROM design_photos p WHERE p.design_id = d.id), '{}') AS photos
+         COALESCE((SELECT array_agg(p.url ORDER BY p.sort, p.created_at) FROM design_photos p WHERE p.design_id = d.id), '{}') AS photos,
+         COALESCE((SELECT array_agg(l.name ORDER BY l.name) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = d.artist_id), '{}') AS localities,
+         COALESCE((SELECT jsonb_agg(jsonb_build_object('name', l.name, 'lat', l.lat, 'lng', l.lng, 'zone', l.zone)) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = d.artist_id AND l.lat IS NOT NULL), '[]'::jsonb) AS service_locations
   FROM designs d JOIN design_categories c ON c.slug = d.category_slug LEFT JOIN artists ar ON ar.id = d.artist_id`;
 
 /** Publicly listed: not draft, approved, category active, and (if an artist's) the artist is active. */

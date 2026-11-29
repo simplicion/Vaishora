@@ -18,6 +18,8 @@ export interface StudioDesign {
   artist_slug?: string | null;
   includes?: string;
   video_url?: string | null;
+  localities?: string[];
+  service_locations?: Array<{ name: string; lat: number; lng: number; zone?: string }>;
 }
 
 export interface StudioCategory {

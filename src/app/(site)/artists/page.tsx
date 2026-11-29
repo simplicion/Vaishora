@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { cachedArtists } from "@/server/cached";
-import { ArtistCard } from "@/components/artists/ArtistCard";
+import { ArtistDirectory } from "@/components/artists/ArtistDirectory";
 
 export const metadata: Metadata = {
   title: "Mehndi artists in Hyderabad — verified, book at home",
@@ -13,18 +13,7 @@ export const metadata: Metadata = {
 
 async function List() {
   const artists = await cachedArtists();
-  if (!artists.length)
-    return (
-      <div className="mt-8 card p-8 text-center">
-        <p className="font-display text-2xl text-plum">Artist profiles are coming soon</p>
-        <p className="mt-2 text-muted">You can still book any design — we assign an available artist in your area.</p>
-      </div>
-    );
-  return (
-    <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {artists.map((a) => <ArtistCard key={a.id} artist={a} />)}
-    </div>
-  );
+  return <ArtistDirectory artists={artists} />;
 }
 
 export default function ArtistsPage() {
