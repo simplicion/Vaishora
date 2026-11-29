@@ -26,9 +26,9 @@ export function StatTile({ label, value, hint, href, tone = "plain" }: { label: 
       {hint && <p className={`mt-0.5 text-xs ${tone === "plum" ? "text-blush/90" : "text-muted"}`}>{hint}</p>}
     </>
   );
-  const cls = `block rounded-[var(--radius-md)] p-4 ${tone === "plum" ? "bg-plum" : "card"}`;
+  const cls = `block rounded-[var(--radius-md)] p-4 ${tone === "plum" ? "bg-plum text-ivory hover:brightness-105" : "card card-interactive"}`;
   return href ? (
-    <Link href={href} className={`${cls} transition-shadow hover:shadow-md`}>
+    <Link href={href} className={`${cls} transition-all`}>
       {body}
     </Link>
   ) : (
@@ -43,8 +43,26 @@ const TONES = {
   danger: "bg-[#f6e3e3] text-danger",
 } as const;
 
-export function Badge({ children, tone = "neutral" }: { children: React.ReactNode; tone?: keyof typeof TONES }) {
-  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONES[tone]}`}>{children}</span>;
+export function Badge({ children, tone = "neutral", pulse = false }: { children: React.ReactNode; tone?: keyof typeof TONES; pulse?: boolean }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONES[tone]}`}>
+      {pulse && (
+        <span
+          className={`h-1.5 w-1.5 rounded-full animate-pulse-glow ${
+            tone === "success"
+              ? "bg-success"
+              : tone === "warning"
+                ? "bg-henna"
+                : tone === "danger"
+                  ? "bg-danger"
+                  : "bg-plum"
+          }`}
+          aria-hidden="true"
+        />
+      )}
+      <span>{children}</span>
+    </span>
+  );
 }
 
 export function EmptyState({ title, text, action }: { title: string; text?: string; action?: React.ReactNode }) {

@@ -322,8 +322,8 @@ export function BookingFlow({ design, rules, localities, policy }: Props) {
             role="radio"
             aria-checked={value === r.code}
             onClick={() => set(r.code)}
-            className={`min-h-14 rounded-[var(--radius-sm)] border px-4 py-2.5 text-left transition-colors ${
-              value === r.code ? "border-plum bg-blush/60 shadow-[0_0_0_1px_var(--color-plum)]" : "hairline bg-white hover:border-rose"
+            className={`option-card min-h-14 rounded-[var(--radius-sm)] border px-4 py-2.5 text-left ${
+              value === r.code ? "border-plum bg-blush/60 shadow-[0_0_0_1.5px_var(--color-plum)]" : "hairline bg-white hover:border-rose"
             }`}
           >
             <span className="block font-semibold text-plum-ink">{isFeet && group === "hands" ? r.label.replace("hands", "feet").replace("hand", "foot") : r.label}</span>
@@ -348,10 +348,10 @@ export function BookingFlow({ design, rules, localities, policy }: Props) {
               disabled={i > step}
               onClick={() => i < step && goto(i)}
               aria-current={i === step ? "step" : undefined}
-              className="w-full text-left disabled:cursor-default"
+              className="group w-full text-left disabled:cursor-default"
             >
-              <span className={`block h-1 rounded-full ${i <= step ? "bg-plum" : "bg-[var(--color-line)]"}`} />
-              <span className={`mt-1.5 hidden text-xs sm:block ${i === step ? "font-semibold text-plum" : "text-muted"}`}>{s}</span>
+              <span className={`block h-1.5 rounded-full transition-all duration-300 ease-[var(--ease-out-soft)] ${i <= step ? "bg-plum shadow-2xs" : "bg-[var(--color-line)] group-hover:bg-plum/30"}`} />
+              <span className={`mt-1.5 hidden text-xs transition-colors duration-200 sm:block ${i === step ? "font-semibold text-plum" : i < step ? "font-medium text-plum/70" : "text-muted"}`}>{s}</span>
             </button>
           </li>
         ))}
@@ -409,7 +409,7 @@ export function BookingFlow({ design, rules, localities, policy }: Props) {
                           role="checkbox"
                           aria-checked={on}
                           onClick={() => setAddons((a) => (on ? a.filter((x) => x !== r.code) : [...a, r.code]))}
-                          className={`min-h-14 rounded-[var(--radius-sm)] border px-4 py-2.5 text-left ${on ? "border-plum bg-blush/60 shadow-[0_0_0_1px_var(--color-plum)]" : "hairline bg-white hover:border-rose"}`}
+                          className={`option-card min-h-14 rounded-[var(--radius-sm)] border px-4 py-2.5 text-left ${on ? "border-plum bg-blush/60 shadow-[0_0_0_1.5px_var(--color-plum)]" : "hairline bg-white hover:border-rose"}`}
                         >
                           <span className="block font-semibold">{r.label}</span>
                           {r.description && <span className="block text-sm text-muted">{r.description}</span>}
@@ -468,12 +468,12 @@ export function BookingFlow({ design, rules, localities, policy }: Props) {
                       setChosen(null);
                       if (localityId) loadSlots(d);
                     }}
-                    className={`flex h-[72px] w-[60px] flex-col items-center justify-center rounded-[var(--radius-sm)] border ${date === d ? "border-plum bg-plum text-ivory" : "hairline bg-white"}`}
+                    className={`date-pill flex h-[74px] w-[62px] flex-col items-center justify-center rounded-[var(--radius-sm)] border ${date === d ? "border-plum bg-plum text-ivory shadow-md scale-[1.03]" : "hairline bg-white hover:border-rose/60"}`}
                     aria-label={formatIstDateString(d, true)}
                   >
-                    <span className="text-xs">{WEEKDAY[istWeekday(d)]}</span>
-                    <span className="text-xl font-semibold">{Number(d.slice(8))}</span>
-                    <span className="text-[0.65rem] opacity-80">{formatIstDateString(d).split(" ").slice(-1)[0]}</span>
+                    <span className="text-xs uppercase tracking-wide opacity-80">{WEEKDAY[istWeekday(d)]}</span>
+                    <span className="text-xl font-bold leading-tight mt-0.5">{Number(d.slice(8))}</span>
+                    <span className="text-[0.65rem] opacity-75 mt-0.5">{formatIstDateString(d).split(" ").slice(-1)[0]}</span>
                   </button>
                 ))}
               </div>
@@ -485,11 +485,14 @@ export function BookingFlow({ design, rules, localities, policy }: Props) {
                 ) : !date ? (
                   <p className="text-muted">Pick a date to see available times.</p>
                 ) : slotsLoading ? (
-                  <p className="text-muted" role="status">Checking artist availability…</p>
+                  <div className="flex items-center gap-2 text-muted" role="status">
+                    <span className="btn-spinner" aria-hidden="true" />
+                    <span>Checking artist availability…</span>
+                  </div>
                 ) : slotsError ? (
                   <p className="field-error">{slotsError}</p>
                 ) : slots && slots.some((s) => s.available) ? (
-                  <>
+                  <div className="animate-fade-slide-up">
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Start time" data-error={!!errors.slot} tabIndex={errors.slot ? -1 : undefined}>
                       {slots
                         .filter((s) => s.reason !== "past")
@@ -501,8 +504,8 @@ export function BookingFlow({ design, rules, localities, policy }: Props) {
                             aria-checked={startMinute === s.start_minute}
                             disabled={!s.available}
                             onClick={() => setStartMinute(s.start_minute)}
-                            className={`h-12 rounded-[var(--radius-sm)] border text-sm font-semibold disabled:cursor-not-allowed disabled:border-transparent disabled:bg-blush/40 disabled:text-muted disabled:line-through ${
-                              startMinute === s.start_minute ? "border-plum bg-plum text-ivory" : "hairline bg-white"
+                            className={`h-12 rounded-[var(--radius-sm)] border text-sm font-semibold transition-all duration-150 ease-[var(--ease-spring)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-blush/40 disabled:text-muted disabled:line-through ${
+                              startMinute === s.start_minute ? "border-plum bg-plum text-ivory shadow-sm scale-[1.02]" : "hairline bg-white hover:border-rose hover:-translate-y-0.5 active:scale-95"
                             }`}
                           >
                             {formatMinutes(s.start_minute)}
@@ -510,10 +513,10 @@ export function BookingFlow({ design, rules, localities, policy }: Props) {
                         ))}
                     </div>
                     <p className="mt-2 text-xs text-muted">Crossed-out times are already booked or outside artist hours.</p>
-                  </>
+                  </div>
                 ) : (
-                  <div className="card p-5">
-                    <p className="font-semibold">No artist is available on this date for your area.</p>
+                  <div className="card animate-fade-slide-up p-5">
+                    <p className="font-semibold text-plum">No artist is available on this date for your area.</p>
                     <p className="mt-1 text-sm text-muted">Try another date, or <Link href="/contact" className="link">contact us</Link> and we’ll try to arrange one.</p>
                   </div>
                 )}

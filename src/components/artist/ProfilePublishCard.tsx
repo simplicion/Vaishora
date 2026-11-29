@@ -94,7 +94,7 @@ export function ProfilePublishCard({ status, isPublished: initialPublished, slug
             aria-checked={published}
             disabled={!isVerified || isPending}
             onClick={handleToggle}
-            className={`relative inline-flex h-7 w-12 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-plum focus:ring-offset-2 ${
+            className={`relative inline-flex h-7 w-12 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-plum focus:ring-offset-2 active:scale-95 ${
               !isVerified
                 ? "cursor-not-allowed bg-gray-200 opacity-60"
                 : published
@@ -105,7 +105,7 @@ export function ProfilePublishCard({ status, isPublished: initialPublished, slug
             <span className="sr-only">Toggle profile publication</span>
             <span
               aria-hidden="true"
-              className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+              className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-[var(--ease-spring)] ${
                 published ? "translate-x-5" : "translate-x-0"
               }`}
             />
@@ -129,7 +129,7 @@ export function ProfilePublishCard({ status, isPublished: initialPublished, slug
       {/* Feedback Message */}
       {feedback && (
         <div
-          className={`mt-3 rounded-md p-2.5 text-xs ${
+          className={`mt-3 rounded-md p-2.5 text-xs animate-pop-in ${
             feedback.type === "success" ? "bg-emerald-50 text-emerald-800 border border-emerald-200" : "bg-rose-50 text-rose-800 border border-rose-200"
           }`}
         >

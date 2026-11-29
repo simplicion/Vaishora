@@ -52,13 +52,13 @@ export async function matchArtistForIdentity(q: Queryable, id: VerifiedIdentity)
   if (!id.email && !phone) return { artistId: null, reason: "no_contact" };
   let elsewhere = false;
   const tries: Array<["email" | "phone", string | null]> = [
-    ["email", id.email],
+    ["email", id.email?.trim().toLowerCase() ?? null],
     ["phone", phone],
   ];
   for (const [kind, value] of tries) {
     if (!value) continue;
     const rows = await q.query<{ id: string; identity_sub: string | null; status: string }>(
-      kind === "email" ? `SELECT id, identity_sub, status FROM artists WHERE email = $1` : `SELECT id, identity_sub, status FROM artists WHERE phone = $1`,
+      kind === "email" ? `SELECT id, identity_sub, status FROM artists WHERE LOWER(TRIM(email)) = LOWER(TRIM($1))` : `SELECT id, identity_sub, status FROM artists WHERE phone = $1`,
       [value],
     );
     const a = rows[0];

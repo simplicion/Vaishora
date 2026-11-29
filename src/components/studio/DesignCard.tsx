@@ -28,7 +28,7 @@ export function DesignCard({
     : null;
 
   return (
-    <article className="group card relative flex flex-col overflow-hidden transition-[border-color] hover:border-rose has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-plum has-[a:focus-visible]:ring-offset-2">
+    <article className="group card card-interactive relative flex flex-col overflow-hidden has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-plum has-[a:focus-visible]:ring-offset-2">
       <div className="relative overflow-hidden bg-blush/60">
         {design.photos?.length ? (
           // eslint-disable-next-line @next/next/no-img-element

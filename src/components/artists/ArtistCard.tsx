@@ -13,7 +13,7 @@ export function initials(name: string) {
 
 export function ArtistCard({ artist, className = "" }: { artist: PublicArtist; className?: string }) {
   return (
-    <article className={`card flex flex-col overflow-hidden ${className}`}>
+    <article className={`card card-interactive flex flex-col overflow-hidden ${className}`}>
       <div className="grid grid-cols-3 gap-px bg-[var(--color-line)]">
         {artist.portfolio.slice(0, 3).map((p, i) => (
           <div key={i} className="aspect-square bg-blush/70">

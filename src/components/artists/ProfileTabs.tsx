@@ -32,16 +32,16 @@ export function ProfileTabs({ designs, portfolio, designCount, portfolioCount }:
             aria-controls={`panel-${k}`}
             tabIndex={tab === k ? 0 : -1}
             onClick={() => setTab(k)}
-            className={`-mb-px min-h-12 border-b-2 px-2 font-display text-xl transition-colors sm:text-2xl ${tab === k ? "border-plum bg-blush/50 text-plum" : "border-transparent text-muted hover:text-plum"}`}
+            className={`-mb-px min-h-12 border-b-2 px-2 font-display text-xl transition-all duration-200 ease-[var(--ease-spring)] sm:text-2xl ${tab === k ? "border-plum bg-blush/50 text-plum shadow-xs" : "border-transparent text-muted hover:text-plum hover:bg-blush/20"}`}
           >
             {l}
           </button>
         ))}
       </div>
-      <div id="panel-designs" role="tabpanel" aria-labelledby="tab-designs" hidden={tab !== "designs"} className="pt-5">
+      <div id="panel-designs" role="tabpanel" aria-labelledby="tab-designs" hidden={tab !== "designs"} className="pt-5 animate-fade-slide-up">
         {designs}
       </div>
-      <div id="panel-portfolio" role="tabpanel" aria-labelledby="tab-portfolio" hidden={tab !== "portfolio"} className="pt-5">
+      <div id="panel-portfolio" role="tabpanel" aria-labelledby="tab-portfolio" hidden={tab !== "portfolio"} className="pt-5 animate-fade-slide-up">
         {portfolio}
       </div>
     </section>

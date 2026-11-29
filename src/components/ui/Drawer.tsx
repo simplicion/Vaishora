@@ -80,7 +80,7 @@ export function Drawer({
           <button
             type="button"
             onClick={onClose}
-            className="grid h-9 w-9 flex-none place-items-center rounded-full bg-blush/60 text-plum transition-colors hover:bg-blush hover:text-plum-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-plum"
+            className="grid h-9 w-9 flex-none place-items-center rounded-full bg-blush/60 text-plum transition-all duration-200 ease-[var(--ease-spring)] hover:rotate-90 hover:scale-105 hover:bg-blush hover:text-plum-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-plum"
             aria-label="Close"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">

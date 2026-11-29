@@ -356,7 +356,7 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
 
       {/* Artists Grid */}
       {filtered.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 pt-2">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 pt-2 stagger-feed">
           {filtered.map((artist) => {
             const hasUserLocation = !!(activeLocality || userCoord);
             const prox = hasUserLocation
@@ -364,7 +364,7 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
               : null;
 
             return (
-              <article key={artist.id} className="card flex flex-col overflow-hidden transition-[border-color] hover:border-rose">
+              <article key={artist.id} className="card card-interactive flex flex-col overflow-hidden">
                 {/* Portfolio Preview Strip */}
                 <div className="grid grid-cols-3 gap-px bg-[var(--color-line)] relative">
                   {artist.portfolio.slice(0, 3).map((p, i) => (

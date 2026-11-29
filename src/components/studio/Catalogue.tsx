@@ -392,7 +392,7 @@ export function Catalogue({
 
       {/* Designs Grid */}
       {list.length ? (
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 stagger-feed">
           {list.map((d) => (
             <DesignCard
               key={d.slug}
