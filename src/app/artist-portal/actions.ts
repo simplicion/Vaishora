@@ -306,9 +306,6 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
     let kept = (base?.photos ?? []).filter((u) => !removePhotos.has(u));
     // An existing photo chosen as cover moves to the front.
     if (!coverFile && coverPick && kept.includes(coverPick)) kept = [coverPick, ...kept.filter((u) => u !== coverPick)];
-    const total = kept.length + newPhotos.length + (coverFile ? 1 : 0);
-    if (!coverFile && !kept.length) return { error: "Add a cover image for this design." };
-    if (total > 8) return { error: "A design can have up to 8 photos, including the cover." };
 
     // 3D preview made in the browser from a photo (henna mask + fitted hand photo per side).
     const assets = { ...(base?.assets ?? {}) };
@@ -331,6 +328,30 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
     for (const f of newPhotos) urls.push(await storeImage(f, "designs"));
     const coverUrl = coverFile ? await storeImage(coverFile, "designs") : null;
 
+    // Ordered photos list: supports drag & drop custom order where first photo = cover
+    const photoOrderRaw = s(form.get("photo_order"));
+    let finalPhotos: string[] = [];
+    if (photoOrderRaw) {
+      try {
+        const order = JSON.parse(photoOrderRaw) as Array<
+          { type: "existing"; url: string } | { type: "new"; index: number }
+        >;
+        finalPhotos = order
+          .map((item) => {
+            if (item.type === "existing") return item.url;
+            return urls[item.index] ?? "";
+          })
+          .filter(Boolean);
+      } catch {
+        finalPhotos = [];
+      }
+    }
+    if (!finalPhotos.length) {
+      finalPhotos = coverUrl ? [coverUrl, ...kept, ...urls] : [...kept, ...urls];
+    }
+    if (!finalPhotos.length) return { error: "Add at least one photo for this design. The first photo will be used as the cover." };
+    if (finalPhotos.length > 8) return { error: "A design can have up to 8 photos, including the cover." };
+
     const snap: DesignSnapshot = {
       name: d.name,
       category_slug: d.category_slug,
@@ -341,7 +362,7 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
       duration_minutes: d.duration_minutes,
       base_price_paise: d.price_paise,
       video_url: d.video_url || null,
-      photos: coverUrl ? [coverUrl, ...kept, ...urls] : [...kept, ...urls], // first = cover (card image)
+      photos: finalPhotos, // first = cover (card image)
       assets,
     };
     const live = existing?.review_status === "approved";

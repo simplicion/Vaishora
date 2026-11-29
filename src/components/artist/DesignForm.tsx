@@ -1,5 +1,5 @@
 import { ActionForm } from "@/components/admin/ActionForm";
-import { PhotoInput } from "./PhotoInput";
+import { DesignPhotoManager } from "./DesignPhotoManager";
 import { DesignMediaFields } from "./DesignMediaFields";
 import type { ArtistDesign } from "@/server/artist-portal";
 import type { ActionState } from "@/app/admin/actions";
@@ -37,47 +37,12 @@ export function DesignForm({
         region={d?.region ?? "palm"}
         videoUrl={d?.video_url}
         photos={
-          <>
-            <PhotoInput
-              name="cover"
-              label={d ? "Change cover image" : "Cover image"}
-              required={!d}
-              hint="Shown on your design card in the store and as the first photo. Use your best, clearest shot."
-            />
-            {d && d.photos.length > 0 && (
-              <fieldset>
-                <legend className="text-sm font-semibold text-plum-ink">Current photos</legend>
-                <p className="field-hint">Choose “Cover” for the card image, or tick “Remove”.</p>
-                <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {d.photos.map((p, i) => (
-                    <li key={p.id}>
-                      <label className="relative block cursor-pointer">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={p.url} alt={`Photo ${i + 1} of ${d.name}`} loading="lazy" className="aspect-square w-full rounded-[var(--radius-sm)] object-cover" />
-                      </label>
-                      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-xs font-semibold">
-                        <label className="flex min-h-8 items-center gap-1">
-                          <input type="radio" name="cover_photo" value={p.id} defaultChecked={i === 0} className="h-4 w-4 accent-[var(--color-plum)]" />
-                          Cover
-                        </label>
-                        <label className="flex min-h-8 items-center gap-1 text-danger">
-                          <input type="checkbox" name="remove_photo" value={p.id} className="h-4 w-4 accent-[var(--color-danger)]" />
-                          Remove
-                        </label>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </fieldset>
-            )}
-            <PhotoInput
-              name="photos"
-              label={d ? "Add more photos" : "More photos (optional)"}
-              multiple
-              max={7}
-              hint="Other angles and close-ups of the same design. Up to 8 photos in total, including the cover."
-            />
-          </>
+          <DesignPhotoManager
+            initialPhotos={d?.photos.map((p) => ({ id: p.id, url: p.url })) ?? []}
+            max={8}
+            label={d ? "Design photos" : "Upload design photos"}
+            hint="The first photo is your cover image shown on cards and search results. Drag photos or click “Make Cover” to choose the cover shot."
+          />
         }
       />
 
