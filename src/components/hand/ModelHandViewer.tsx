@@ -41,7 +41,7 @@ export function ModelHandViewer({
 
   const name = designName ?? "This design";
   const thumb = "/tryon/thumb-bare.jpg";
-  const btn = `inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-2 text-sm font-semibold transition-colors ${
+  const btn = `inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-2 text-sm @max-[340px]:min-w-9 @max-[340px]:px-1 font-semibold transition-colors ${
     onStage ? "bg-white/10 text-ivory hover:bg-white/18 border border-white/15" : "bg-white text-plum border hairline hover:bg-blush"
   }`;
 
@@ -73,8 +73,8 @@ export function ModelHandViewer({
         )}
       </div>
       {/* floating over the backdrop, on a soft plum pill so the controls read on the light silk */}
-      <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center px-2 pb-3">
-        <div className="flex flex-nowrap items-center justify-center gap-1 rounded-[calc(var(--radius-sm)+4px)] bg-plum-deep/75 p-1 shadow-lg backdrop-blur-md sm:gap-1.5" role="toolbar" aria-label="3D hand controls">
+      <div className="@container absolute inset-x-0 bottom-0 z-10 flex justify-center px-2 pb-3 max-[359px]:px-1">
+        <div className="flex max-w-full flex-nowrap items-center justify-center gap-1 rounded-[calc(var(--radius-sm)+4px)] bg-plum-deep/75 p-1 shadow-lg backdrop-blur-md @min-[500px]:gap-1.5 @max-[340px]:gap-0.5 @max-[340px]:p-0.5" role="toolbar" aria-label="3D hand controls">
           <button
             type="button"
             className={btn}
