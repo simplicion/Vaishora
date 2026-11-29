@@ -7,6 +7,7 @@ import { initials } from "./ArtistCard";
 import { SocialLinks } from "./SocialLinks";
 import { smartSearch } from "@/lib/search";
 import { getProximityToAreas, HYDERABAD_LOCALITY_COORDS } from "@/lib/geo";
+import { BottomSheet } from "@/components/ui/BottomSheet";
 
 type Sort = "recommended" | "rating" | "experience" | "nearest" | "name";
 
@@ -47,7 +48,7 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [onlyServed, setOnlyServed] = useState(false);
   const [sort, setSort] = useState<Sort>("recommended");
-  const [locDropdownOpen, setLocDropdownOpen] = useState(false);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [locating, setLocating] = useState(false);
 
   const activeLocality = userLocality === "All Hyderabad" ? null : userLocality;
@@ -61,7 +62,6 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
         setUserCoord({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         setUserLocality("Near me (GPS)");
         setLocating(false);
-        setLocDropdownOpen(false);
       },
       () => setLocating(false),
       { timeout: 8000 }
@@ -121,13 +121,18 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
     return [...list].sort(sorters[sort]);
   }, [artists, q, specialty, skillLevel, verifiedOnly, activeLocality, userCoord, onlyServed, sort]);
 
-  const hasActiveFilters =
-    q.trim() !== "" ||
-    specialty !== "All" ||
-    skillLevel !== "all" ||
-    verifiedOnly ||
-    activeLocality !== null ||
-    onlyServed;
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (specialty !== "All") count++;
+    if (skillLevel !== "all") count++;
+    if (verifiedOnly) count++;
+    if (activeLocality) count++;
+    if (onlyServed) count++;
+    if (sort !== "recommended") count++;
+    return count;
+  }, [specialty, skillLevel, verifiedOnly, activeLocality, onlyServed, sort]);
+
+  const hasActiveFilters = activeFilterCount > 0 || q.trim() !== "";
 
   function clearAllFilters() {
     setQ("");
@@ -141,118 +146,19 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
   }
 
   return (
-    <div className="mt-6 space-y-4">
-      {/* Location Bar & Delivering To */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-plum/10 bg-blush/40 p-3 text-xs sm:text-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 font-semibold text-plum-ink">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              className="text-rose-deep"
-              aria-hidden
-            >
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-              <circle cx="12" cy="10" r="3" />
-            </svg>
-            <span>Your area:</span>
-          </span>
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setLocDropdownOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-plum/25 bg-white px-3 py-1 font-medium text-plum shadow-2xs hover:border-plum"
-            >
-              <span>{userLocality}</span>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
-
-            {locDropdownOpen && (
-              <div className="absolute left-0 top-full z-30 mt-1.5 w-64 rounded-[var(--radius-md)] border hairline bg-white p-2 shadow-xl">
-                <button
-                  type="button"
-                  onClick={detectLocation}
-                  disabled={locating}
-                  className="flex w-full items-center gap-2 rounded-sm px-2.5 py-2 text-left text-xs font-semibold text-rose-deep hover:bg-blush"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-                  </svg>
-                  <span>{locating ? "Locating..." : "Use current location (GPS)"}</span>
-                </button>
-                <div className="my-1.5 border-t hairline" />
-                <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  Choose Hyderabad Area
-                </p>
-                <div className="max-h-48 overflow-y-auto space-y-0.5">
-                  {POPULAR_LOCALITIES.map((loc) => (
-                    <button
-                      key={loc}
-                      type="button"
-                      onClick={() => {
-                        setUserLocality(loc);
-                        setUserCoord(loc === "All Hyderabad" ? null : HYDERABAD_LOCALITY_COORDS[loc] ?? null);
-                        setLocDropdownOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-sm px-2.5 py-1.5 text-left text-xs ${
-                        userLocality === loc ? "bg-plum text-ivory font-semibold" : "hover:bg-blush text-plum-ink"
-                      }`}
-                    >
-                      <span>{loc}</span>
-                      {userLocality === loc && <span>✓</span>}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {activeLocality && (
-            <label className="flex items-center gap-1.5 text-xs text-muted cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={onlyServed}
-                onChange={(e) => setOnlyServed(e.target.checked)}
-                className="h-4 w-4 rounded accent-plum"
-              />
-              <span>Travels to my area only</span>
-            </label>
-          )}
-        </div>
-
-        {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={clearAllFilters}
-            className="text-xs font-medium text-rose-deep hover:underline"
-          >
-            Clear all filters
-          </button>
-        )}
-      </div>
-
-      {/* Search Input Bar */}
-      <div className="field sm:max-w-lg">
-        <label htmlFor="artist-q" className="sr-only">
-          Search artists
-        </label>
-        <div className="relative">
+    <>
+      {/* 1. Search Bar + Filter Trigger Button (Single Row) */}
+      <div className="mt-4 flex items-center gap-2 sm:gap-3">
+        {/* Search Field */}
+        <div className="relative flex-1">
           <svg
             className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted"
-            width="18"
-            height="18"
+            width="17"
+            height="17"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="2.2"
             aria-hidden
           >
             <circle cx="11" cy="11" r="7" />
@@ -263,7 +169,7 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
             type="search"
             enterKeyHint="search"
             autoComplete="off"
-            className="input pl-10 pr-9 text-sm"
+            className="input min-h-11 w-full pl-10 pr-9 text-sm rounded-[var(--radius-sm)] border hairline bg-white focus:bg-white shadow-2xs"
             placeholder="Search artist name, style, area (e.g. Ayesha, bridal, Kondapur)..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -281,216 +187,390 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
             </button>
           )}
         </div>
+
+        {/* Filter Button (Opens Bottom Sheet) */}
+        <button
+          type="button"
+          onClick={() => setFilterSheetOpen(true)}
+          className={`flex h-11 flex-none items-center gap-2 rounded-[var(--radius-sm)] border px-3 sm:px-4 text-xs sm:text-sm font-semibold transition-all ${
+            activeFilterCount > 0
+              ? "border-plum bg-plum text-ivory shadow-xs"
+              : "border-plum/25 bg-white text-plum hover:bg-blush shadow-2xs"
+          }`}
+          aria-label="Open artist filters bottom sheet"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <line x1="4" y1="21" x2="4" y2="14" />
+            <line x1="4" y1="10" x2="4" y2="3" />
+            <line x1="12" y1="21" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12" y2="3" />
+            <line x1="20" y1="21" x2="20" y2="16" />
+            <line x1="20" y1="12" x2="20" y2="3" />
+            <line x1="1" y1="14" x2="7" y2="14" />
+            <line x1="9" y1="8" x2="15" y2="8" />
+            <line x1="17" y1="16" x2="23" y2="16" />
+          </svg>
+          <span className="hidden min-[380px]:inline">Filters</span>
+          {activeFilterCount > 0 && (
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ivory text-plum text-[11px] font-bold">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
       </div>
 
-      {/* Specialty Filter Pills */}
-      <div className="scroller scroller-bleed sm:flex-wrap" role="radiogroup" aria-label="Specialty">
+      {/* 2. Quick Filter Tags / Chips Row (Directly Below Search) */}
+      <div
+        className="scroller scroller-bleed mt-2.5 pb-1 flex items-center gap-1.5"
+        role="radiogroup"
+        aria-label="Quick artist filters"
+      >
+        {/* Quick Area Pill */}
+        <button
+          type="button"
+          onClick={() => setFilterSheetOpen(true)}
+          className={`chip flex items-center gap-1.5 text-xs whitespace-nowrap ${
+            activeLocality ? "!bg-plum !text-ivory font-semibold" : ""
+          }`}
+        >
+          <span>📍</span>
+          <span>{userLocality}</span>
+          <span className="text-[10px] opacity-70">▾</span>
+        </button>
+
+        {/* Quick Specialty Chips */}
         {SPECIALTY_OPTIONS.map((spec) => (
           <button
             key={spec}
             type="button"
             role="radio"
             aria-checked={specialty === spec}
-            className="chip text-xs"
+            className={`chip text-xs whitespace-nowrap ${specialty === spec ? "!bg-plum !text-ivory font-semibold" : ""}`}
             onClick={() => setSpecialty(spec)}
           >
             {spec}
           </button>
         ))}
+
+        {/* Verified Quick Pill */}
+        <button
+          type="button"
+          onClick={() => setVerifiedOnly((v) => !v)}
+          className={`chip text-xs whitespace-nowrap ${verifiedOnly ? "!bg-plum !text-ivory font-semibold" : ""}`}
+        >
+          Verified ✓
+        </button>
+
+        {/* Clear All Quick Pill if active */}
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            className="chip text-xs whitespace-nowrap text-rose-deep border-rose-300 bg-rose-50 hover:bg-rose-100"
+          >
+            ✕ Reset
+          </button>
+        )}
       </div>
 
-      {/* Controls Bar: Skill Level, Verified, Count & Sort */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t hairline pt-3 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Skill Level Filter */}
-          <div className="flex items-center gap-1.5">
-            <span className="font-semibold text-muted">Tier:</span>
-            <select
-              className="input min-h-8 py-1 pl-2 pr-6 text-xs w-auto"
-              value={skillLevel}
-              onChange={(e) => setSkillLevel(e.target.value)}
-            >
-              <option value="all">All levels</option>
-              <option value="bridal_specialist">Bridal Specialist (8+ yrs)</option>
-              <option value="senior">Senior Artist (5+ yrs)</option>
-              <option value="standard">Standard</option>
-            </select>
-          </div>
-
-          {/* Verified toggle */}
-          <label className="flex items-center gap-1.5 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={verifiedOnly}
-              onChange={(e) => setVerifiedOnly(e.target.checked)}
-              className="h-4 w-4 rounded accent-plum"
-            />
-            <span className="font-medium text-plum-ink">Verified only ✓</span>
+      {/* 3. Results Summary & Sort Dropdown */}
+      <div className="mt-3 flex items-center justify-between border-t hairline pt-2.5 text-xs text-muted">
+        <p aria-live="polite">
+          <span className="font-semibold text-plum-ink">{filtered.length}</span> {filtered.length === 1 ? "artist" : "artists"} available
+          {activeLocality && ` for ${userLocality}`}
+        </p>
+        <div className="flex items-center gap-1.5">
+          <label htmlFor="artist-sort" className="text-muted">
+            Sort:
           </label>
-        </div>
-
-        {/* Count & Sorting */}
-        <div className="flex items-center gap-3">
-          <p className="text-muted" aria-live="polite">
-            {filtered.length} {filtered.length === 1 ? "artist" : "artists"}
-          </p>
-          <div className="flex items-center gap-1.5">
-            <label htmlFor="artist-sort" className="text-muted">
-              Sort:
-            </label>
-            <select
-              id="artist-sort"
-              className="input min-h-8 py-1 pl-2 pr-6 text-xs w-auto"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as Sort)}
-            >
-              <option value="recommended">Recommended</option>
-              {activeLocality && <option value="nearest">Distance: nearest first</option>}
-              <option value="rating">Highest rated</option>
-              <option value="experience">Most experienced</option>
-              <option value="name">Name (A-Z)</option>
-            </select>
-          </div>
+          <select
+            id="artist-sort"
+            className="input min-h-8 w-auto py-0.5 pl-2 pr-6 text-xs bg-white rounded border hairline"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as Sort)}
+          >
+            <option value="recommended">Recommended</option>
+            {activeLocality && <option value="nearest">Distance: nearest first</option>}
+            <option value="rating">Highest rated</option>
+            <option value="experience">Most experienced</option>
+            <option value="name">Name (A–Z)</option>
+          </select>
         </div>
       </div>
 
-      {/* Artists Grid */}
+      {/* 4. Filter Bottom Sheet Modal */}
+      <BottomSheet
+        open={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        title="Filter Artists"
+        subtitle="Find artists matching your event date, locality, style, and verification"
+        activeCount={activeFilterCount}
+        onReset={clearAllFilters}
+        applyLabel={`Show ${filtered.length} ${filtered.length === 1 ? "artist" : "artists"}`}
+      >
+        {/* Section A: Service Area & Travel */}
+        <div className="space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">1. Your Hyderabad Area</h3>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={detectLocation}
+              disabled={locating}
+              className="flex items-center gap-1.5 rounded-full border border-plum/25 bg-blush/40 px-3 py-1.5 text-xs font-semibold text-plum hover:bg-blush"
+            >
+              <span>🎯</span>
+              <span>{locating ? "Locating..." : "Near me (GPS)"}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {POPULAR_LOCALITIES.map((loc) => {
+              const isSelected = userLocality === loc;
+              return (
+                <button
+                  key={loc}
+                  type="button"
+                  onClick={() => {
+                    setUserLocality(loc);
+                    setUserCoord(loc === "All Hyderabad" ? null : HYDERABAD_LOCALITY_COORDS[loc] ?? null);
+                  }}
+                  className={`rounded-full px-3 py-1 text-xs transition-all ${
+                    isSelected
+                      ? "bg-plum text-ivory font-semibold shadow-xs"
+                      : "bg-white border hairline text-plum-ink hover:bg-blush"
+                  }`}
+                >
+                  {loc}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeLocality && (
+            <label className="mt-2 flex items-center gap-2 text-xs text-plum-ink cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={onlyServed}
+                onChange={(e) => setOnlyServed(e.target.checked)}
+                className="h-4 w-4 rounded accent-plum"
+              />
+              <span>Travels directly to {userLocality} only</span>
+            </label>
+          )}
+        </div>
+
+        {/* Section B: Specialties & Styles */}
+        <div className="border-t hairline pt-4 space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">2. Specialty & Style</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {SPECIALTY_OPTIONS.map((spec) => {
+              const isSelected = specialty === spec;
+              return (
+                <button
+                  key={spec}
+                  type="button"
+                  onClick={() => setSpecialty(spec)}
+                  className={`rounded-full px-3 py-1 text-xs transition-all ${
+                    isSelected
+                      ? "bg-plum text-ivory font-semibold shadow-xs"
+                      : "bg-white border hairline text-plum-ink hover:bg-blush"
+                  }`}
+                >
+                  {spec}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Section C: Skill Level & Verification */}
+        <div className="border-t hairline pt-4 space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">3. Experience & Trust</h3>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-xs font-medium text-plum-ink cursor-pointer">
+              <input
+                type="checkbox"
+                checked={verifiedOnly}
+                onChange={(e) => setVerifiedOnly(e.target.checked)}
+                className="h-4 w-4 rounded accent-plum"
+              />
+              <span>Verified by VAISHORA only (Identity & skills confirmed)</span>
+            </label>
+
+            <div>
+              <label htmlFor="tier-select" className="text-xs text-muted block mb-1">
+                Artist Tier:
+              </label>
+              <select
+                id="tier-select"
+                className="input min-h-9 w-full py-1 pl-2.5 pr-8 text-xs bg-white rounded border hairline"
+                value={skillLevel}
+                onChange={(e) => setSkillLevel(e.target.value)}
+              >
+                <option value="all">All levels</option>
+                <option value="bridal_specialist">Bridal Specialist (8+ years experience)</option>
+                <option value="senior">Senior Artist (5+ years experience)</option>
+                <option value="standard">Standard verified artist</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Section D: Sort Order */}
+        <div className="border-t hairline pt-4 space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">4. Sort By</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            {[
+              { val: "recommended", label: "Recommended" },
+              ...(activeLocality ? [{ val: "nearest", label: "Distance: nearest first" }] : []),
+              { val: "rating", label: "Highest rated" },
+              { val: "experience", label: "Most experienced" },
+              { val: "name", label: "Name (A–Z)" },
+            ].map((s) => (
+              <label
+                key={s.val}
+                className={`flex items-center gap-2 p-2.5 rounded-[var(--radius-sm)] border cursor-pointer transition-all ${
+                  sort === s.val ? "border-plum bg-blush/40 font-semibold text-plum" : "hairline bg-white hover:bg-blush/20"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="bottomsheet-artist-sort"
+                  value={s.val}
+                  checked={sort === s.val}
+                  onChange={() => setSort(s.val as Sort)}
+                  className="accent-plum"
+                />
+                <span>{s.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* 5. Artists Grid */}
       {filtered.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 pt-2 stagger-feed">
-          {filtered.map((artist) => {
-            const hasUserLocation = !!(activeLocality || userCoord);
-            const prox = hasUserLocation
-              ? getProximityToAreas(activeLocality, userCoord, artist.localities || [])
-              : null;
-
-            return (
-              <article key={artist.id} className="card card-interactive flex flex-col overflow-hidden">
-                {/* Portfolio Preview Strip */}
-                <div className="grid grid-cols-3 gap-px bg-[var(--color-line)] relative">
-                  {artist.portfolio.slice(0, 3).map((p, i) => (
-                    <div key={i} className="aspect-square bg-blush/70">
-                      <div
-                        className="henna-mask h-full w-full"
-                        style={{ WebkitMaskImage: `url(${p.image_url})`, maskImage: `url(${p.image_url})` }}
-                        role="img"
-                        aria-label={p.caption || "Portfolio artwork"}
-                      />
-                    </div>
-                  ))}
-                  {artist.portfolio.length === 0 && <div className="col-span-3 aspect-[3/1] bg-blush/70" />}
-
-                  {/* Proximity Pill on Card Header */}
-                  {hasUserLocation && prox && (
-                    <div className="absolute top-2 left-2 z-10">
-                      {prox.exactMatch ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-xs">
-                          ✓ Travels to your area
-                        </span>
-                      ) : prox.minKm != null ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold text-plum-ink shadow-xs backdrop-blur-xs">
-                          ~{prox.minKm} km · {prox.nearestArea}
-                        </span>
-                      ) : null}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-1 flex-col p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-3 min-w-0">
-                      {artist.photo_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={artist.photo_url} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-full object-cover" />
-                      ) : (
-                        <span className="grid h-12 w-12 place-items-center rounded-full bg-plum font-display text-lg text-ivory" aria-hidden>
-                          {initials(artist.name)}
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <h3 className="truncate text-[1.35rem]">{artist.name}</h3>
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          {!artist.is_published && (
-                            <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                              Not taking bookings
-                            </span>
-                          )}
-                          {artist.verified && <span className="font-semibold text-success">Verified ✓</span>}
-                          {artist.skill_level === "bridal_specialist" && (
-                            <span className="rounded bg-rose-deep/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-deep">
-                              Bridal Specialist
-                            </span>
-                          )}
-                          {artist.rating != null && artist.review_count > 0 && (
-                            <span className="text-muted">
-                              ★ {artist.rating} ({artist.review_count})
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <SocialLinks instagram={artist.instagram} facebook={artist.facebook} youtube={artist.youtube} />
+        <div className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((a) => (
+            <article
+              key={a.id}
+              className={`card flex flex-col p-6 transition-all duration-300 hover:shadow-md ${
+                !a.is_published ? "border-amber-200 bg-amber-50/20" : ""
+              }`}
+            >
+              <div className="flex items-center gap-4">
+                {a.photo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={a.photo_url}
+                    alt={a.name}
+                    className="h-16 w-16 flex-none rounded-full object-cover ring-2 ring-plum/10"
+                  />
+                ) : (
+                  <div className="grid h-16 w-16 flex-none place-items-center rounded-full bg-blush font-display text-2xl text-plum ring-2 ring-plum/10">
+                    {initials(a.name)}
                   </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-display text-2xl text-plum leading-tight truncate">
+                      <Link href={`/artists/${a.slug}`} className="hover:underline">
+                        {a.name}
+                      </Link>
+                    </h2>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                    {!a.is_published && (
+                      <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                        Not taking bookings
+                      </span>
+                    )}
+                    {a.verified && <span className="font-semibold text-success">Verified ✓</span>}
+                    {a.rating != null && a.review_count > 0 && (
+                      <span className="font-semibold text-plum">
+                        ★ {a.rating} ({a.review_count})
+                      </span>
+                    )}
+                    {a.experience_years != null && (
+                      <span className="text-muted">{a.experience_years} yrs exp</span>
+                    )}
+                  </div>
+                  <div className="mt-1">
+                    <SocialLinks instagram={a.instagram} facebook={a.facebook} youtube={a.youtube} />
+                  </div>
+                </div>
+              </div>
 
-                  {artist.specialties.length > 0 && (
-                    <p className="mt-2.5 text-xs font-medium text-plum-ink line-clamp-1">
-                      {artist.specialties.slice(0, 4).join(" · ")}
-                    </p>
-                  )}
+              {a.bio && <p className="mt-4 text-sm text-muted line-clamp-3 flex-1">{a.bio}</p>}
 
-                  {artist.bio && (
-                    <p className="mt-1 text-xs text-muted line-clamp-2">{artist.bio}</p>
-                  )}
-
-                  {/* Service Areas Tags */}
-                  {artist.localities.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-1">
-                      {artist.localities.slice(0, 4).map((loc) => {
-                        const isMatch = activeLocality && loc.toLowerCase() === activeLocality.toLowerCase();
-                        return (
-                          <span
-                            key={loc}
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                              isMatch ? "bg-emerald-100 text-emerald-800 font-semibold" : "bg-blush/60 text-plum-ink"
-                            }`}
-                          >
-                            {loc}
-                          </span>
-                        );
-                      })}
-                      {artist.localities.length > 4 && (
-                        <span className="text-[10px] text-muted self-center">
-                          +{artist.localities.length - 4} more
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="mt-auto pt-4 flex items-center justify-between">
-                    <span className="text-xs text-muted">
-                      {artist.experience_years ? `${artist.experience_years} yrs experience` : "Verified artist"}
+              {a.specialties?.length > 0 && (
+                <div className="mt-4 flex flex-wrap gap-1.5">
+                  {a.specialties.slice(0, 4).map((s) => (
+                    <span
+                      key={s}
+                      className="rounded-full bg-blush/60 px-2.5 py-0.5 text-xs text-plum font-medium"
+                    >
+                      {s}
                     </span>
-                    <Link href={`/artists/${artist.slug}`} className="btn btn-secondary btn-sm">
-                      View profile
-                    </Link>
-                  </div>
+                  ))}
+                  {a.specialties.length > 4 && (
+                    <span className="rounded-full bg-blush/30 px-2 py-0.5 text-xs text-muted">
+                      +{a.specialties.length - 4}
+                    </span>
+                  )}
                 </div>
-              </article>
-            );
-          })}
+              )}
+
+              <div className="mt-5 border-t hairline pt-4 flex items-center justify-between gap-3">
+                <Link
+                  href={`/artists/${a.slug}`}
+                  className="btn btn-secondary text-xs flex-1 text-center justify-center py-2"
+                >
+                  View Profile & Designs
+                </Link>
+                {a.is_published ? (
+                  <Link
+                    href={`/designs?artist=${a.slug}`}
+                    className="btn btn-primary text-xs flex-1 text-center justify-center py-2 shadow-xs"
+                  >
+                    Book with {a.name.split(" ")[0]}
+                  </Link>
+                ) : (
+                  <span className="text-xs text-amber-800 bg-amber-50 px-2 py-1.5 rounded text-center flex-1 font-medium">
+                    Bookings paused
+                  </span>
+                )}
+              </div>
+            </article>
+          ))}
         </div>
       ) : (
         <div className="mt-6 card p-8 text-center">
-          <p className="font-display text-2xl text-plum">No artists match</p>
+          <p className="font-display text-2xl text-plum">No artists match your criteria</p>
           <p className="mt-2 text-sm text-muted">
             {onlyServed
-              ? `No artists directly list ${userLocality} in their profile. Uncheck 'Travels to my area only' to see artists who can travel from nearby areas.`
-              : "Try adjusting your search query, specialty or tier filter."}
+              ? `No artists directly travel to ${userLocality}. Try unchecking 'Travels to my area only' to see artists across Hyderabad.`
+              : "Try adjusting your search query, location or specialty filters."}
           </p>
-          <button type="button" className="btn btn-secondary mt-4" onClick={clearAllFilters}>
+          <button
+            type="button"
+            className="btn btn-secondary mt-4"
+            onClick={clearAllFilters}
+          >
             Clear filters
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 }

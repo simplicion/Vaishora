@@ -6,6 +6,7 @@ import { DesignCard } from "./DesignCard";
 import type { StudioCategory, StudioDesign } from "./types";
 import { smartSearch } from "@/lib/search";
 import { getProximityToAreas, HYDERABAD_LOCALITY_COORDS } from "@/lib/geo";
+import { BottomSheet } from "@/components/ui/BottomSheet";
 
 type Sort = "featured" | "nearest" | "price-asc" | "price-desc" | "time";
 type PriceBracket = "all" | "under-800" | "800-1500" | "1500-3000" | "3000-plus";
@@ -26,6 +27,14 @@ const POPULAR_LOCALITIES = [
   "Mehdipatnam",
 ];
 
+const PRICE_OPTIONS: { val: PriceBracket; label: string }[] = [
+  { val: "all", label: "All prices" },
+  { val: "under-800", label: "< ₹800" },
+  { val: "800-1500", label: "₹800–1.5k" },
+  { val: "1500-3000", label: "₹1.5k–3k" },
+  { val: "3000-plus", label: "₹3k+" },
+];
+
 export function Catalogue({
   designs,
   categories,
@@ -42,7 +51,7 @@ export function Catalogue({
   const [userLocality, setUserLocality] = useState<string>("All Hyderabad");
   const [userCoord, setUserCoord] = useState<{ lat: number; lng: number } | null>(null);
   const [onlyServed, setOnlyServed] = useState<boolean>(false);
-  const [locDropdownOpen, setLocDropdownOpen] = useState(false);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [locating, setLocating] = useState(false);
 
   const category = params.get("category") ?? "all";
@@ -65,7 +74,6 @@ export function Catalogue({
         setUserCoord({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         setUserLocality("Near me (GPS)");
         setLocating(false);
-        setLocDropdownOpen(false);
       },
       () => {
         setLocating(false);
@@ -108,7 +116,6 @@ export function Catalogue({
     if (activeLocality || userCoord) {
       if (onlyServed) {
         filtered = filtered.filter((d) => {
-          // Platform designs are available anywhere in Hyderabad
           if (!d.artist_name || !d.localities?.length) return true;
           const prox = getProximityToAreas(
             activeLocality,
@@ -149,14 +156,20 @@ export function Catalogue({
     return [...filtered].sort(sorters[sort]);
   }, [designs, q, category, priceBracket, activeLocality, userCoord, onlyServed, sort]);
 
-  const used = categories.filter((c) => designs.some((d) => d.category_slug === c.slug));
+  const used = useMemo(() => categories.filter((c) => designs.some((d) => d.category_slug === c.slug)), [categories, designs]);
 
-  const hasActiveFilters =
-    q.trim() !== "" ||
-    category !== "all" ||
-    priceBracket !== "all" ||
-    activeLocality !== null ||
-    onlyServed;
+  // Count active filters for badge
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (category !== "all") count++;
+    if (priceBracket !== "all") count++;
+    if (activeLocality) count++;
+    if (onlyServed) count++;
+    if (sort !== "featured") count++;
+    return count;
+  }, [category, priceBracket, activeLocality, onlyServed, sort]);
+
+  const hasActiveFilters = activeFilterCount > 0 || q.trim() !== "";
 
   function clearAllFilters() {
     setQ("");
@@ -170,117 +183,18 @@ export function Catalogue({
 
   return (
     <>
-      {/* Location Bar & Quick Area Picker */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-plum/10 bg-blush/40 p-3 text-xs sm:text-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 font-semibold text-plum-ink">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              className="text-rose-deep"
-              aria-hidden
-            >
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-              <circle cx="12" cy="10" r="3" />
-            </svg>
-            <span>Delivering to:</span>
-          </span>
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setLocDropdownOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-plum/25 bg-white px-3 py-1 font-medium text-plum shadow-2xs hover:border-plum"
-            >
-              <span>{userLocality}</span>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
-
-            {locDropdownOpen && (
-              <div className="absolute left-0 top-full z-30 mt-1.5 w-64 rounded-[var(--radius-md)] border hairline bg-white p-2 shadow-xl">
-                <button
-                  type="button"
-                  onClick={detectLocation}
-                  disabled={locating}
-                  className="flex w-full items-center gap-2 rounded-sm px-2.5 py-2 text-left text-xs font-semibold text-rose-deep hover:bg-blush"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-                  </svg>
-                  <span>{locating ? "Locating..." : "Use current location (GPS)"}</span>
-                </button>
-                <div className="my-1.5 border-t hairline" />
-                <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  Choose Hyderabad Area
-                </p>
-                <div className="max-h-48 overflow-y-auto space-y-0.5">
-                  {POPULAR_LOCALITIES.map((loc) => (
-                    <button
-                      key={loc}
-                      type="button"
-                      onClick={() => {
-                        setUserLocality(loc);
-                        setUserCoord(loc === "All Hyderabad" ? null : HYDERABAD_LOCALITY_COORDS[loc] ?? null);
-                        setLocDropdownOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-sm px-2.5 py-1.5 text-left text-xs ${
-                        userLocality === loc ? "bg-plum text-ivory font-semibold" : "hover:bg-blush text-plum-ink"
-                      }`}
-                    >
-                      <span>{loc}</span>
-                      {userLocality === loc && <span>✓</span>}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {activeLocality && (
-            <label className="flex items-center gap-1.5 text-xs text-muted cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={onlyServed}
-                onChange={(e) => setOnlyServed(e.target.checked)}
-                className="h-4 w-4 rounded accent-plum"
-              />
-              <span>Serves my area only</span>
-            </label>
-          )}
-        </div>
-
-        {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={clearAllFilters}
-            className="text-xs font-medium text-rose-deep hover:underline"
-          >
-            Clear all filters
-          </button>
-        )}
-      </div>
-
-      {/* Search Input Bar */}
-      <div className="field mt-4 sm:mt-5 sm:max-w-lg">
-        <label htmlFor="q" className="sr-only">
-          Search designs
-        </label>
-        <div className="relative">
+      {/* 1. Search Bar + Filter Trigger Button (Single Row) */}
+      <div className="mt-4 flex items-center gap-2 sm:gap-3">
+        {/* Search Field */}
+        <div className="relative flex-1">
           <svg
             className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted"
-            width="18"
-            height="18"
+            width="17"
+            height="17"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="2.2"
             aria-hidden
           >
             <circle cx="11" cy="11" r="7" />
@@ -291,7 +205,7 @@ export function Catalogue({
             type="search"
             enterKeyHint="search"
             autoComplete="off"
-            className="input pl-10 pr-9 text-sm"
+            className="input min-h-11 w-full pl-10 pr-9 text-sm rounded-[var(--radius-sm)] border hairline bg-white focus:bg-white shadow-2xs"
             placeholder="Search mandala, floral, bridal, artist, area…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -309,15 +223,73 @@ export function Catalogue({
             </button>
           )}
         </div>
+
+        {/* Filter Button (Opens Bottom Sheet) */}
+        <button
+          type="button"
+          onClick={() => setFilterSheetOpen(true)}
+          className={`flex h-11 flex-none items-center gap-2 rounded-[var(--radius-sm)] border px-3 sm:px-4 text-xs sm:text-sm font-semibold transition-all ${
+            activeFilterCount > 0
+              ? "border-plum bg-plum text-ivory shadow-xs"
+              : "border-plum/25 bg-white text-plum hover:bg-blush shadow-2xs"
+          }`}
+          aria-label="Open filter bottom sheet"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <line x1="4" y1="21" x2="4" y2="14" />
+            <line x1="4" y1="10" x2="4" y2="3" />
+            <line x1="12" y1="21" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12" y2="3" />
+            <line x1="20" y1="21" x2="20" y2="16" />
+            <line x1="20" y1="12" x2="20" y2="3" />
+            <line x1="1" y1="14" x2="7" y2="14" />
+            <line x1="9" y1="8" x2="15" y2="8" />
+            <line x1="17" y1="16" x2="23" y2="16" />
+          </svg>
+          <span className="hidden min-[380px]:inline">Filters</span>
+          {activeFilterCount > 0 && (
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ivory text-plum text-[11px] font-bold">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
       </div>
 
-      {/* Category Filter Chips */}
-      <div className="scroller scroller-bleed mt-3 sm:flex-wrap" role="radiogroup" aria-label="Category">
+      {/* 2. Quick Filter Tags / Chips Row (Directly Below Search) */}
+      <div
+        className="scroller scroller-bleed mt-2.5 pb-1 flex items-center gap-1.5"
+        role="radiogroup"
+        aria-label="Quick filters"
+      >
+        {/* Quick Area Pill */}
+        <button
+          type="button"
+          onClick={() => setFilterSheetOpen(true)}
+          className={`chip flex items-center gap-1.5 text-xs whitespace-nowrap ${
+            activeLocality ? "!bg-plum !text-ivory font-semibold" : ""
+          }`}
+        >
+          <span>📍</span>
+          <span>{userLocality}</span>
+          <span className="text-[10px] opacity-70">▾</span>
+        </button>
+
+        {/* Quick Category Chips */}
         <button
           type="button"
           role="radio"
           aria-checked={category === "all"}
-          className="chip"
+          className={`chip text-xs whitespace-nowrap ${category === "all" ? "!bg-plum !text-ivory font-semibold" : ""}`}
           onClick={() => setCategory("all")}
         >
           All
@@ -328,69 +300,215 @@ export function Catalogue({
             type="button"
             role="radio"
             aria-checked={category === c.slug}
-            className="chip"
+            className={`chip text-xs whitespace-nowrap ${category === c.slug ? "!bg-plum !text-ivory font-semibold" : ""}`}
             onClick={() => setCategory(c.slug)}
           >
             {c.name}
           </button>
         ))}
+
+        {/* Quick Price Chips */}
+        {PRICE_OPTIONS.slice(1).map((p) => (
+          <button
+            key={p.val}
+            type="button"
+            onClick={() => setPriceBracket(priceBracket === p.val ? "all" : p.val)}
+            className={`chip text-xs whitespace-nowrap ${priceBracket === p.val ? "!bg-plum !text-ivory font-semibold" : ""}`}
+          >
+            {p.label}
+          </button>
+        ))}
+
+        {/* Clear All Quick Pill if active */}
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            className="chip text-xs whitespace-nowrap text-rose-deep border-rose-300 bg-rose-50 hover:bg-rose-100"
+          >
+            ✕ Reset
+          </button>
+        )}
       </div>
 
-      {/* Filter and Sort Control Row */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t hairline pt-3">
-        {/* Price Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="font-semibold text-muted mr-1">Price:</span>
-          {(
-            [
-              ["all", "All"],
-              ["under-800", "< ₹800"],
-              ["800-1500", "₹800–1.5k"],
-              ["1500-3000", "₹1.5k–3k"],
-              ["3000-plus", "₹3k+"],
-            ] as const
-          ).map(([val, label]) => (
+      {/* 3. Results Summary & Sort Dropdown */}
+      <div className="mt-3 flex items-center justify-between border-t hairline pt-2.5 text-xs text-muted">
+        <p aria-live="polite">
+          <span className="font-semibold text-plum-ink">{list.length}</span> {list.length === 1 ? "design" : "designs"} available
+          {activeLocality && ` in ${userLocality}`}
+        </p>
+        <div className="flex items-center gap-1.5">
+          <label htmlFor="sort-select" className="text-muted">
+            Sort:
+          </label>
+          <select
+            id="sort-select"
+            className="input min-h-8 w-auto py-0.5 pl-2 pr-6 text-xs bg-white rounded border hairline"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as Sort)}
+          >
+            <option value="featured">Recommended</option>
+            {activeLocality && <option value="nearest">Distance: nearest first</option>}
+            <option value="price-asc">Price: low to high</option>
+            <option value="price-desc">Price: high to low</option>
+            <option value="time">Quickest first</option>
+          </select>
+        </div>
+      </div>
+
+      {/* 4. Filter Bottom Sheet Modal */}
+      <BottomSheet
+        open={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        title="Filter Designs"
+        subtitle="Customise your search by area, category, price, and sorting"
+        activeCount={activeFilterCount}
+        onReset={clearAllFilters}
+        applyLabel={`Show ${list.length} ${list.length === 1 ? "design" : "designs"}`}
+      >
+        {/* Section A: Delivery Location & Proximity */}
+        <div className="space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">1. Delivering to</h3>
+          <div className="flex flex-wrap gap-2">
             <button
-              key={val}
               type="button"
-              onClick={() => setPriceBracket(val)}
-              className={`rounded-full px-2.5 py-1 transition ${
-                priceBracket === val
-                  ? "bg-plum text-ivory font-semibold shadow-2xs"
+              onClick={detectLocation}
+              disabled={locating}
+              className="flex items-center gap-1.5 rounded-full border border-plum/25 bg-blush/40 px-3 py-1.5 text-xs font-semibold text-plum hover:bg-blush"
+            >
+              <span>🎯</span>
+              <span>{locating ? "Locating..." : "Near me (GPS)"}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {POPULAR_LOCALITIES.map((loc) => {
+              const isSelected = userLocality === loc;
+              return (
+                <button
+                  key={loc}
+                  type="button"
+                  onClick={() => {
+                    setUserLocality(loc);
+                    setUserCoord(loc === "All Hyderabad" ? null : HYDERABAD_LOCALITY_COORDS[loc] ?? null);
+                  }}
+                  className={`rounded-full px-3 py-1 text-xs transition-all ${
+                    isSelected
+                      ? "bg-plum text-ivory font-semibold shadow-xs"
+                      : "bg-white border hairline text-plum-ink hover:bg-blush"
+                  }`}
+                >
+                  {loc}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeLocality && (
+            <label className="mt-2 flex items-center gap-2 text-xs text-plum-ink cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={onlyServed}
+                onChange={(e) => setOnlyServed(e.target.checked)}
+                className="h-4 w-4 rounded accent-plum"
+              />
+              <span>Show artists who travel directly to {userLocality} only</span>
+            </label>
+          )}
+        </div>
+
+        {/* Section B: Categories & Styles */}
+        <div className="border-t hairline pt-4 space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">2. Design Category</h3>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCategory("all")}
+              className={`rounded-full px-3 py-1 text-xs transition-all ${
+                category === "all"
+                  ? "bg-plum text-ivory font-semibold shadow-xs"
                   : "bg-white border hairline text-plum-ink hover:bg-blush"
               }`}
             >
-              {label}
+              All Categories
             </button>
-          ))}
-        </div>
-
-        {/* Count & Sort Selector */}
-        <div className="flex items-center gap-3">
-          <p className="text-sm text-muted" aria-live="polite">
-            {list.length} {list.length === 1 ? "design" : "designs"}
-          </p>
-          <div className="flex items-center gap-1.5">
-            <label htmlFor="sort" className="text-xs text-muted">
-              Sort:
-            </label>
-            <select
-              id="sort"
-              className="input min-h-9 w-auto py-1 pl-2.5 pr-7 text-xs"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as Sort)}
-            >
-              <option value="featured">Recommended</option>
-              {activeLocality && <option value="nearest">Distance: nearest first</option>}
-              <option value="price-asc">Price: low to high</option>
-              <option value="price-desc">Price: high to low</option>
-              <option value="time">Quickest first</option>
-            </select>
+            {used.map((c) => {
+              const isSelected = category === c.slug;
+              return (
+                <button
+                  key={c.slug}
+                  type="button"
+                  onClick={() => setCategory(c.slug)}
+                  className={`rounded-full px-3 py-1 text-xs transition-all ${
+                    isSelected
+                      ? "bg-plum text-ivory font-semibold shadow-xs"
+                      : "bg-white border hairline text-plum-ink hover:bg-blush"
+                  }`}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
           </div>
         </div>
-      </div>
 
-      {/* Designs Grid */}
+        {/* Section C: Price Bracket */}
+        <div className="border-t hairline pt-4 space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">3. Price Range</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {PRICE_OPTIONS.map((p) => {
+              const isSelected = priceBracket === p.val;
+              return (
+                <button
+                  key={p.val}
+                  type="button"
+                  onClick={() => setPriceBracket(p.val)}
+                  className={`rounded-full px-3 py-1 text-xs transition-all ${
+                    isSelected
+                      ? "bg-plum text-ivory font-semibold shadow-xs"
+                      : "bg-white border hairline text-plum-ink hover:bg-blush"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Section D: Sort Order */}
+        <div className="border-t hairline pt-4 space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">4. Sort By</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            {[
+              { val: "featured", label: "Recommended" },
+              ...(activeLocality ? [{ val: "nearest", label: "Distance: nearest first" }] : []),
+              { val: "price-asc", label: "Price: Low to High" },
+              { val: "price-desc", label: "Price: High to Low" },
+              { val: "time", label: "Quickest application first" },
+            ].map((s) => (
+              <label
+                key={s.val}
+                className={`flex items-center gap-2 p-2.5 rounded-[var(--radius-sm)] border cursor-pointer transition-all ${
+                  sort === s.val ? "border-plum bg-blush/40 font-semibold text-plum" : "hairline bg-white hover:bg-blush/20"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="bottomsheet-sort"
+                  value={s.val}
+                  checked={sort === s.val}
+                  onChange={() => setSort(s.val as Sort)}
+                  className="accent-plum"
+                />
+                <span>{s.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* 5. Designs Grid */}
       {list.length ? (
         <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 stagger-feed">
           {list.map((d) => (
