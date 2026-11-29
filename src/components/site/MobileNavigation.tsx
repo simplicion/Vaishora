@@ -8,6 +8,9 @@ const SECONDARY = [
   { href: "/booking/find", label: "Find my booking" },
   { href: "/contact", label: "Contact" },
   { href: "/about", label: "About" },
+  { href: "/terms", label: "Terms" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "/cancellation-refund", label: "Refunds" },
 ];
 
 export function MobileNavigation({ items }: { items: { href: string; label: string }[] }) {

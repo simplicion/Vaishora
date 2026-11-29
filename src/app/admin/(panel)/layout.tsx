@@ -19,6 +19,7 @@ const NAV: (NavItem & { admin?: boolean; count?: "verification" | "payouts" | "s
   { href: "/admin/artists", label: "Artists", section: "People" },
   { href: "/admin/customers", label: "Customers", section: "People" },
   { href: "/admin/designs", label: "Designs", section: "Catalogue" },
+  { href: "/admin/hero-carousel", label: "Hero carousel", section: "Catalogue" },
   { href: "/admin/pricing", label: "Pricing & settings", section: "Catalogue", admin: true },
   { href: "/admin/reviews", label: "Reviews", section: "Catalogue" },
 ];

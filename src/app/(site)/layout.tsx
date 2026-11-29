@@ -1,5 +1,6 @@
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
+import { ResponsiveFooter } from "@/components/site/ResponsiveFooter";
 import { Suspense } from "react";
 import { SiteTabBar } from "@/components/site/SiteTabBar";
 import { ReviewPrompt } from "@/components/site/ReviewPrompt";
@@ -14,7 +15,9 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       <main id="main" className="flex-1 w-full max-w-full min-w-0 overflow-x-clip">
         {children}
       </main>
-      <Footer />
+      <ResponsiveFooter>
+        <Footer />
+      </ResponsiveFooter>
       <Suspense fallback={null}>
         <SiteTabBar />
         <ReviewPrompt />

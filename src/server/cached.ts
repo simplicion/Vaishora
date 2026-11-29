@@ -3,6 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { listCategories, listDesigns, listLocalities, listPricingRules, listPublicArtists } from "./catalog";
 import { listPublishedReviews, reviewSummary } from "./reviews";
 import { getSettings } from "./settings";
+import { listActiveHeroSlides } from "./hero-slides";
 
 // Catalogue reads are cached and tagged; admin mutations call revalidateTag("catalog").
 
@@ -61,4 +62,11 @@ export async function cachedReviewSummary() {
   cacheTag("reviews");
   cacheLife("minutes");
   return reviewSummary();
+}
+
+export async function cachedHeroSlides() {
+  "use cache";
+  cacheTag("hero_slides");
+  cacheLife("minutes");
+  return listActiveHeroSlides();
 }
