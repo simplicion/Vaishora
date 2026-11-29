@@ -94,7 +94,7 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
         </div>
 
         {/* Filter chips (horizontal scroller on mobile) */}
-        <div className="scroller scroller-bleed mt-5 pb-2" role="radiogroup" aria-label="Design category filters">
+        <div className="scroller scroller-bleed mt-4 pt-1 pb-2" role="radiogroup" aria-label="Design category filters">
           {PRESET_FILTERS.map((f) => {
             const isActive = activeFilter === f.slug;
             return (
@@ -119,7 +119,7 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
         </div>
 
         {/* Designs Scroller / Grid */}
-        <div className="scroller scroller-bleed mt-4 pb-4 gap-4" role="radiogroup" aria-label="Mehndi designs list">
+        <div className="scroller scroller-bleed mt-2 pt-3 pb-4 gap-4" role="radiogroup" aria-label="Mehndi designs list">
           {visibleDesigns.map((d) => {
             const isSelected = d.slug === selected?.slug;
             const coverPhoto = d.photos?.[0];
@@ -132,10 +132,10 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
                 role="radio"
                 aria-checked={isSelected}
                 onClick={() => handleSelectDesign(d.slug)}
-                className={`w-[clamp(140px,40vw,175px)] flex-none rounded-[var(--radius-md)] border p-2.5 text-left transition-all ${
+                className={`w-[clamp(140px,40vw,175px)] flex-none rounded-[var(--radius-md)] p-2.5 text-left transition-all ${
                   isSelected
-                    ? "border-plum ring-2 ring-plum bg-white shadow-md scale-[1.02]"
-                    : "hairline bg-white/80 hover:bg-white hover:border-rose shadow-xs"
+                    ? "border-2 border-plum bg-white shadow-md ring-1 ring-plum/20"
+                    : "border hairline bg-white/80 hover:bg-white hover:border-rose shadow-xs"
                 }`}
               >
                 <div className="relative aspect-square w-full rounded-[6px] overflow-hidden bg-blush/50">

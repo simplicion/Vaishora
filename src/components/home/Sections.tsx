@@ -140,7 +140,7 @@ export function ArtistShowcase({ artists }: { artists: PublicArtist[] }) {
         </Link>
       </div>
       {artists.length ? (
-        <div className="scroller scroller-bleed mt-8 pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-3">
+        <div className="scroller scroller-bleed mt-6 pt-2 pb-3 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-3">
           {artists.slice(0, 6).map((a) => (
             <ArtistCard key={a.id} artist={a} className="w-[min(82%,320px)] sm:w-auto" />
           ))}
@@ -175,7 +175,7 @@ export function Testimonials({ items }: { items: TestimonialItem[] }) {
           <h2 id="testimonials-title" className="text-4xl md:text-5xl">What customers say</h2>
           {sample && <span className="sample-badge">Sample content — shown in development only</span>}
         </div>
-        <div className="scroller scroller-bleed mt-8 pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible">
+        <div className="scroller scroller-bleed mt-6 pt-2 pb-3 sm:grid sm:grid-cols-3 sm:overflow-visible">
           {items.map((t, i) => (
             <figure key={i} className="card w-[min(85%,340px)] p-5 sm:w-auto sm:p-6">
               <blockquote className="font-display text-[1.45rem] leading-snug text-plum">“{t.quote}”</blockquote>
