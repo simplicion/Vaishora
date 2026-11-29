@@ -707,6 +707,33 @@ export async function reviewArtistAction(_: ActionState, form: FormData): Promis
        WHERE id = $1`,
       [id, next, user.id, reason],
     );
+    if (decision === "approve") {
+      // Ensure artist has service areas so they can receive bookings immediately
+      const hasAreas = (await db.query<{ exists: boolean }>(`SELECT EXISTS (SELECT 1 FROM artist_service_areas WHERE artist_id = $1) AS exists`, [id]))[0]?.exists;
+      if (!hasAreas) {
+        const text = (await db.query<{ areas_text: string | null }>(`SELECT areas_text FROM artists WHERE id = $1`, [id]))[0]?.areas_text?.toLowerCase() ?? "";
+        const matched = await db.query<{ id: number }>(`SELECT id FROM localities WHERE active AND (position(lower(name) in $1) > 0)`, [text]);
+        if (matched.length > 0) {
+          for (const m of matched) {
+            await db.query(`INSERT INTO artist_service_areas(artist_id, locality_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, m.id]);
+          }
+        } else {
+          await db.query(`INSERT INTO artist_service_areas(artist_id, locality_id) SELECT $1, id FROM localities WHERE active ON CONFLICT DO NOTHING`, [id]);
+        }
+      }
+      // Ensure artist has services
+      const hasServices = (await db.query<{ exists: boolean }>(`SELECT EXISTS (SELECT 1 FROM artist_services WHERE artist_id = $1) AS exists`, [id]))[0]?.exists;
+      if (!hasServices) {
+        await db.query(`INSERT INTO artist_services(artist_id, category_slug) SELECT $1, slug FROM design_categories WHERE active ON CONFLICT DO NOTHING`, [id]);
+      }
+      // Ensure artist has default availability (Mon-Sat 10am-7pm) if none set
+      const hasAvailability = (await db.query<{ exists: boolean }>(`SELECT EXISTS (SELECT 1 FROM artist_availability WHERE artist_id = $1) AS exists`, [id]))[0]?.exists;
+      if (!hasAvailability) {
+        for (let wd = 1; wd <= 6; wd++) {
+          await db.query(`INSERT INTO artist_availability(artist_id, weekday, start_minute, end_minute) VALUES ($1, $2, 600, 1140) ON CONFLICT DO NOTHING`, [id, wd]);
+        }
+      }
+    }
     await audit(user.id, `artist_${decision}`, "artist", id, { reason });
     const first = a.name.split(" ")[0];
     const mail = {
