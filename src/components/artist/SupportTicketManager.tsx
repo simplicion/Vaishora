@@ -95,8 +95,11 @@ export function SupportTicketManager({
           </ul>
         ) : (
           <div className="card mt-4 p-8 text-center">
-            <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blush text-plum text-xl">
-              ✉
+            <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blush text-plum">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                <polyline points="22,6 12,13 2,6" />
+              </svg>
             </div>
             <p className="mt-3 font-semibold text-plum-ink">No tickets raised yet</p>
             <p className="mx-auto mt-1 max-w-sm text-xs text-muted sm:text-sm">

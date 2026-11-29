@@ -8,24 +8,9 @@ import { SocialLinks } from "./SocialLinks";
 import { smartSearch } from "@/lib/search";
 import { getProximityToAreas, HYDERABAD_LOCALITY_COORDS } from "@/lib/geo";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { LocationSearchModal, KNOWN_LOCALITY_COORDS } from "@/components/address/LocationSearchModal";
 
 type Sort = "recommended" | "rating" | "experience" | "nearest" | "name";
-
-const POPULAR_LOCALITIES = [
-  "All Hyderabad",
-  "Kondapur",
-  "Gachibowli",
-  "Madhapur",
-  "Hitech City",
-  "Jubilee Hills",
-  "Banjara Hills",
-  "Kukatpally",
-  "Miyapur",
-  "Begumpet",
-  "Secunderabad",
-  "Dilsukhnagar",
-  "Mehdipatnam",
-];
 
 const SPECIALTY_OPTIONS = [
   "All",
@@ -49,7 +34,22 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
   const [onlyServed, setOnlyServed] = useState(false);
   const [sort, setSort] = useState<Sort>("recommended");
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [locating, setLocating] = useState(false);
+
+  // 1 or 2 nearby locations alongside current locality
+  const quickLocations = useMemo(() => {
+    const list = ["All Hyderabad", "Near me (GPS)"];
+    if (userLocality && !list.includes(userLocality)) {
+      list.push(userLocality);
+    }
+    const suggestions = ["Gachibowli", "Kondapur", "Madhapur"];
+    for (const s of suggestions) {
+      if (list.length >= 4) break;
+      if (!list.includes(s)) list.push(s);
+    }
+    return list;
+  }, [userLocality]);
 
   const activeLocality = userLocality === "All Hyderabad" ? null : userLocality;
 
@@ -243,7 +243,10 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
             activeLocality ? "!bg-plum !text-ivory font-semibold" : ""
           }`}
         >
-          <span>📍</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
+            <circle cx="12" cy="9" r="2.5" />
+          </svg>
           <span>{userLocality}</span>
           <span className="text-[10px] opacity-70">▾</span>
         </button>
@@ -266,9 +269,12 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
         <button
           type="button"
           onClick={() => setVerifiedOnly((v) => !v)}
-          className={`chip text-xs whitespace-nowrap ${verifiedOnly ? "!bg-plum !text-ivory font-semibold" : ""}`}
+          className={`chip flex items-center gap-1.5 text-xs whitespace-nowrap ${verifiedOnly ? "!bg-plum !text-ivory font-semibold" : ""}`}
         >
-          Verified ✓
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          <span>Verified</span>
         </button>
 
         {/* Clear All Quick Pill if active */}
@@ -276,26 +282,30 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
           <button
             type="button"
             onClick={clearAllFilters}
-            className="chip text-xs whitespace-nowrap text-rose-deep border-rose-300 bg-rose-50 hover:bg-rose-100"
+            className="chip text-xs whitespace-nowrap text-rose-deep border-rose-300 bg-rose-50 hover:bg-rose-100 gap-1"
           >
-            ✕ Reset
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+            <span>Reset</span>
           </button>
         )}
       </div>
 
       {/* 3. Results Summary & Sort Dropdown */}
-      <div className="mt-3 flex items-center justify-between border-t hairline pt-2.5 text-xs text-muted">
-        <p aria-live="polite">
+      <div className="mt-3 flex items-center justify-between border-t hairline pt-2.5 text-xs text-muted gap-2">
+        <p className="truncate min-w-0 pr-2" aria-live="polite">
           <span className="font-semibold text-plum-ink">{filtered.length}</span> {filtered.length === 1 ? "artist" : "artists"} available
           {activeLocality && ` for ${userLocality}`}
         </p>
-        <div className="flex items-center gap-1.5">
-          <label htmlFor="artist-sort" className="text-muted">
+        <div className="flex items-center gap-1.5 flex-none whitespace-nowrap">
+          <label htmlFor="artist-sort" className="text-muted flex-none whitespace-nowrap">
             Sort:
           </label>
           <select
             id="artist-sort"
-            className="input min-h-8 w-auto py-0.5 pl-2 pr-6 text-xs bg-white rounded border hairline"
+            className="input min-h-8 w-auto py-0.5 pl-2 pr-6 text-xs bg-white rounded border hairline flex-none"
             value={sort}
             onChange={(e) => setSort(e.target.value as Sort)}
           >
@@ -320,44 +330,74 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
       >
         {/* Section A: Service Area & Travel */}
         <div className="space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">1. Your Hyderabad Area</h3>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-plum">1. Your Hyderabad Area</h3>
             <button
               type="button"
-              onClick={detectLocation}
-              disabled={locating}
-              className="flex items-center gap-1.5 rounded-full border border-plum/25 bg-blush/40 px-3 py-1.5 text-xs font-semibold text-plum hover:bg-blush"
+              onClick={() => setLocationModalOpen(true)}
+              className="text-xs font-semibold text-rose-deep hover:underline"
             >
-              <span>🎯</span>
-              <span>{locating ? "Locating..." : "Near me (GPS)"}</span>
+              Search all areas →
             </button>
           </div>
 
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {POPULAR_LOCALITIES.map((loc) => {
+          {/* Location search trigger button */}
+          <button
+            type="button"
+            onClick={() => setLocationModalOpen(true)}
+            className="flex w-full items-center justify-between rounded-lg border hairline bg-white px-3 py-2 text-xs text-plum-ink hover:border-plum shadow-2xs text-left transition-colors"
+          >
+            <div className="flex items-center gap-2 truncate">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-plum flex-none" aria-hidden>
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
+                <circle cx="12" cy="9" r="2.5" />
+              </svg>
+              <span className="truncate">{userLocality === "All Hyderabad" ? "Search your area or locality in Hyderabad..." : userLocality}</span>
+            </div>
+            <span className="text-[11px] font-semibold text-rose-deep flex-none ml-2">Change</span>
+          </button>
+
+          {/* Single Row Horizontal Scroller for quick & nearby locations */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            {quickLocations.map((loc) => {
               const isSelected = userLocality === loc;
               return (
                 <button
                   key={loc}
                   type="button"
                   onClick={() => {
-                    setUserLocality(loc);
-                    setUserCoord(loc === "All Hyderabad" ? null : HYDERABAD_LOCALITY_COORDS[loc] ?? null);
+                    if (loc === "Near me (GPS)") {
+                      detectLocation();
+                    } else {
+                      setUserLocality(loc);
+                      setUserCoord(loc === "All Hyderabad" ? null : (KNOWN_LOCALITY_COORDS[loc] ?? HYDERABAD_LOCALITY_COORDS[loc] ?? null));
+                    }
                   }}
-                  className={`rounded-full px-3 py-1 text-xs transition-all ${
-                    isSelected
-                      ? "bg-plum text-ivory font-semibold shadow-xs"
-                      : "bg-white border hairline text-plum-ink hover:bg-blush"
+                  className={`chip chip-sm flex-none whitespace-nowrap ${
+                    isSelected ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
                   }`}
                 >
-                  {loc}
+                  {loc === "Near me (GPS)" && (
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-none" aria-hidden>
+                      <circle cx="12" cy="12" r="10" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  )}
+                  <span>{loc === "Near me (GPS)" && locating ? "Locating..." : loc}</span>
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setLocationModalOpen(true)}
+              className="chip chip-sm flex-none whitespace-nowrap border-dashed border-plum/30 text-plum hover:bg-blush"
+            >
+              + Search more
+            </button>
           </div>
 
           {activeLocality && (
-            <label className="mt-2 flex items-center gap-2 text-xs text-plum-ink cursor-pointer pt-1">
+            <label className="flex items-center gap-2 text-xs text-plum-ink cursor-pointer pt-0.5">
               <input
                 type="checkbox"
                 checked={onlyServed}
@@ -369,10 +409,10 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
           )}
         </div>
 
-        {/* Section B: Specialties & Styles */}
+        {/* Section B: Specialties & Styles (Single Row) */}
         <div className="border-t hairline pt-4 space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-plum">2. Specialty & Style</h3>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
             {SPECIALTY_OPTIONS.map((spec) => {
               const isSelected = specialty === spec;
               return (
@@ -380,10 +420,8 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
                   key={spec}
                   type="button"
                   onClick={() => setSpecialty(spec)}
-                  className={`rounded-full px-3 py-1 text-xs transition-all ${
-                    isSelected
-                      ? "bg-plum text-ivory font-semibold shadow-xs"
-                      : "bg-white border hairline text-plum-ink hover:bg-blush"
+                  className={`chip chip-sm flex-none whitespace-nowrap ${
+                    isSelected ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
                   }`}
                 >
                   {spec}
@@ -426,37 +464,48 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
           </div>
         </div>
 
-        {/* Section D: Sort Order */}
+        {/* Section D: Sort Order (Single Row) */}
         <div className="border-t hairline pt-4 space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-plum">4. Sort By</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
             {[
               { val: "recommended", label: "Recommended" },
-              ...(activeLocality ? [{ val: "nearest", label: "Distance: nearest first" }] : []),
+              ...(activeLocality ? [{ val: "nearest", label: "Nearest first" }] : []),
               { val: "rating", label: "Highest rated" },
               { val: "experience", label: "Most experienced" },
               { val: "name", label: "Name (A–Z)" },
             ].map((s) => (
-              <label
+              <button
                 key={s.val}
-                className={`flex items-center gap-2 p-2.5 rounded-[var(--radius-sm)] border cursor-pointer transition-all ${
-                  sort === s.val ? "border-plum bg-blush/40 font-semibold text-plum" : "hairline bg-white hover:bg-blush/20"
+                type="button"
+                onClick={() => setSort(s.val as Sort)}
+                className={`chip chip-sm flex-none whitespace-nowrap ${
+                  sort === s.val ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
                 }`}
               >
-                <input
-                  type="radio"
-                  name="bottomsheet-artist-sort"
-                  value={s.val}
-                  checked={sort === s.val}
-                  onChange={() => setSort(s.val as Sort)}
-                  className="accent-plum"
-                />
-                <span>{s.label}</span>
-              </label>
+                {s.label}
+              </button>
             ))}
           </div>
         </div>
       </BottomSheet>
+
+      {/* Location Search Modal */}
+      <LocationSearchModal
+        open={locationModalOpen}
+        onClose={() => setLocationModalOpen(false)}
+        onSelect={(loc, coord) => {
+          setUserLocality(loc);
+          if (loc === "All Hyderabad") {
+            setUserCoord(null);
+          } else if (coord) {
+            setUserCoord(coord);
+          } else {
+            setUserCoord(KNOWN_LOCALITY_COORDS[loc] ?? HYDERABAD_LOCALITY_COORDS[loc] ?? null);
+          }
+        }}
+        currentLocality={userLocality}
+      />
 
       {/* 5. Artists Grid */}
       {filtered.length ? (
@@ -495,10 +544,20 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
                         Not taking bookings
                       </span>
                     )}
-                    {a.verified && <span className="font-semibold text-success">Verified ✓</span>}
+                    {a.verified && (
+                      <span className="inline-flex items-center gap-1 font-semibold text-success">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                        <span>Verified</span>
+                      </span>
+                    )}
                     {a.rating != null && a.review_count > 0 && (
-                      <span className="font-semibold text-plum">
-                        ★ {a.rating} ({a.review_count})
+                      <span className="inline-flex items-center gap-1 font-semibold text-plum">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="text-gold" aria-hidden>
+                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                        </svg>
+                        <span>{a.rating} ({a.review_count})</span>
                       </span>
                     )}
                     {a.experience_years != null && (

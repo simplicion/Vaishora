@@ -123,7 +123,16 @@ async function Content() {
                     {p.upi_id && <p><span className="text-muted">UPI:</span> <span className="select-all">{p.upi_id}</span></p>}
                     <p className="mt-1 text-xs">
                       {p.bank_verified_at ? <span className="text-success">Bank verified</span> : <span className="text-danger">Bank not verified</span>}
-                      {changedRecently && <span className="ml-2 font-semibold text-danger">⚠ Bank details changed {timeAgo(p.bank_updated_at!)} — confirm with the artist before paying</span>}
+                      {changedRecently && (
+                        <span className="ml-2 inline-flex items-center gap-1 font-semibold text-danger">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                            <line x1="12" y1="9" x2="12" y2="13" />
+                            <line x1="12" y1="17" x2="12.01" y2="17" />
+                          </svg>
+                          <span>Bank details changed {timeAgo(p.bank_updated_at!)} — confirm with the artist before paying</span>
+                        </span>
+                      )}
                     </p>
                   </div>
                 ) : (

@@ -52,11 +52,17 @@ export function DesignCard({
           <div className="absolute top-2 left-2 z-10">
             {isPlatformDesign ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold text-plum shadow-xs backdrop-blur-xs">
-                ✓ Across Hyderabad
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <span>Across Hyderabad</span>
               </span>
             ) : prox?.exactMatch ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-xs">
-                ✓ Serves your area
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <span>Serves your area</span>
               </span>
             ) : prox?.minKm != null ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold text-plum-ink shadow-xs backdrop-blur-xs">
@@ -93,8 +99,12 @@ export function DesignCard({
         <div className="flex items-center justify-between text-[0.8125rem] text-muted sm:text-sm">
           <span>{formatDuration(design.duration_minutes)} per hand</span>
           {!hasUserLocation && design.localities && design.localities.length > 0 && (
-            <span className="truncate max-w-[120px] text-xs text-muted" title={design.localities.join(", ")}>
-              📍 {design.localities[0]}{design.localities.length > 1 ? ` +${design.localities.length - 1}` : ""}
+            <span className="inline-flex items-center gap-1 truncate max-w-[120px] text-xs text-muted" title={design.localities.join(", ")}>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-muted flex-none" aria-hidden>
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
+                <circle cx="12" cy="9" r="2.5" />
+              </svg>
+              <span className="truncate">{design.localities[0]}{design.localities.length > 1 ? ` +${design.localities.length - 1}` : ""}</span>
             </span>
           )}
         </div>

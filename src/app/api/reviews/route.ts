@@ -24,9 +24,9 @@ export async function POST(req: Request) {
     notifyTeam({
       template: "review_new",
       artistId: booking.artist_id,
-      subject: `New ${b.rating}★ review for ${booking.artist_name ?? "an artist"}`,
+      subject: `New ${b.rating}-star review for ${booking.artist_name ?? "an artist"}`,
       heading: "A customer rated their artist",
-      paragraphs: [`${"★".repeat(b.rating)}${"☆".repeat(5 - b.rating)} for ${booking.artist_name ?? "the artist"} (${booking.design_name}, ${booking.code}).`, b.body || "(no comment)"],
+      paragraphs: [`${b.rating}/5 stars for ${booking.artist_name ?? "the artist"} (${booking.design_name}, ${booking.code}).`, b.body || "(no comment)"],
       path: "/admin/reviews",
     });
     return ok({ received: true, id }, { status: 201 });

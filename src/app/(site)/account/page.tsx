@@ -116,7 +116,10 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
             </Link>
             {b.can_rate && (
               <Link href={`/review/${bookingAccessToken(b.id)}`} className="flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] bg-gold/20 text-sm font-semibold text-henna">
-                <span aria-hidden>★</span> Rate {b.artist ? b.artist.split(" ")[0] : "your artist"}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="text-gold" aria-hidden>
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                </svg>
+                <span>Rate {b.artist ? b.artist.split(" ")[0] : "your artist"}</span>
               </Link>
             )}
           </li>

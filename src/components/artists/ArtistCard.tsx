@@ -44,8 +44,11 @@ export function ArtistCard({ artist, className = "" }: { artist: PublicArtist; c
                 {artist.verified && <span className="font-semibold text-success">Verified</span>}
                 {artist.is_demo && <span className="sample-badge">Sample profile</span>}
                 {artist.rating != null && artist.review_count > 0 && (
-                  <span className="text-muted">
-                    ★ {artist.rating} ({artist.review_count})
+                  <span className="inline-flex items-center gap-1 text-muted">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="text-gold" aria-hidden>
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                    <span>{artist.rating} ({artist.review_count})</span>
                   </span>
                 )}
               </div>

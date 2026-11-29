@@ -35,7 +35,13 @@ function Checklist({ o, title }: { o: Onboarding; title: string }) {
                 className={`grid h-7 w-7 flex-none place-items-center rounded-full text-xs font-bold ${s.done ? "bg-success text-ivory" : "border border-plum/30 text-plum"}`}
                 aria-hidden
               >
-                {s.done ? "✓" : i + 1}
+                {s.done ? (
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                ) : (
+                  i + 1
+                )}
               </span>
               <span className={`flex-1 text-sm ${s.done ? "text-muted line-through" : "font-semibold text-plum-ink"}`}>{s.label}</span>
               {!s.done && (
@@ -105,7 +111,11 @@ async function Dashboard() {
             {steps.map((s) => (
               <li key={s.label} className={`flex items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-sm ${s.current ? "bg-white/15 font-semibold" : "bg-white/5"}`}>
                 <span className={`grid h-6 w-6 flex-none place-items-center rounded-full text-xs ${s.done ? "bg-gold text-plum-ink" : "border border-white/40"}`} aria-hidden>
-                  {s.done ? "✓" : ""}
+                  {s.done ? (
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  ) : ""}
                 </span>
                 {s.label}
               </li>
@@ -189,7 +199,7 @@ async function Dashboard() {
           <StatTile label="Orders this month" value={String(stats.month_orders)} hint={`${stats.month_completed} completed`} href="/artist-portal/orders" />
           <StatTile label="Upcoming" value={String(stats.upcoming)} hint={stats.awaiting_response ? `${stats.awaiting_response} awaiting your reply` : "confirmed bookings"} href="/artist-portal/orders?tab=upcoming" />
           <StatTile label="Total earned" value={formatPaise(bal.lifetime_net_paise)} hint={`${formatPaise(bal.cash_collected_paise)} collected in cash · ${formatPaise(bal.paid_out_paise)} paid out`} />
-          <StatTile label="Rating" value={stats.rating != null ? `★ ${stats.rating}` : "—"} hint={stats.review_count ? `${stats.review_count} reviews` : "no reviews yet"} />
+          <StatTile label="Rating" value={stats.rating != null ? `${stats.rating} / 5` : "—"} hint={stats.review_count ? `${stats.review_count} reviews` : "no reviews yet"} />
         </div>
         {bal.available_paise < 0 && (
           <p className="mt-3 text-sm text-muted">
@@ -233,10 +243,22 @@ async function Dashboard() {
           <ul className="mt-3 space-y-2">
             {reviews.map((r) => (
               <li key={r.id} className="card p-4 text-sm">
-                <p className="text-gold" aria-label={`${r.rating} out of 5`}>
-                  {"★".repeat(r.rating)}
-                  <span className="text-gold/30">{"★".repeat(5 - r.rating)}</span>
-                </p>
+                <div className="flex items-center gap-0.5 text-gold" aria-label={`${r.rating} out of 5 stars`}>
+                  {[1, 2, 3, 4, 5].map((starIdx) => (
+                    <svg
+                      key={starIdx}
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      stroke="none"
+                      className={starIdx <= r.rating ? "text-gold" : "text-gold/25"}
+                      aria-hidden
+                    >
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                  ))}
+                </div>
                 {r.body && <p className="mt-1 text-plum-ink">“{r.body}”</p>}
                 <p className="mt-1 text-xs text-muted">
                   {r.name || "Customer"} · {r.design} · {formatIstDate(r.created_at)}

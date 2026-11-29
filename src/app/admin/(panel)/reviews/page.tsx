@@ -28,10 +28,26 @@ async function Content() {
         {rows.map((r) => (
           <article key={r.id} className="card p-4 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-semibold">
-                {"★".repeat(r.rating)}
-                <span className="text-muted">{"★".repeat(5 - r.rating)}</span> · {r.name ?? "—"}
-              </p>
+              <div className="flex items-center gap-1 font-semibold">
+                <span className="inline-flex items-center gap-0.5 text-gold">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <svg
+                      key={s}
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      stroke="none"
+                      className={s <= r.rating ? "text-gold" : "text-muted/30"}
+                      aria-hidden
+                    >
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                  ))}
+                </span>
+                <span className="ml-1 text-muted">·</span>
+                <span>{r.name ?? "—"}</span>
+              </div>
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${r.status === "published" ? "bg-success/10 text-success" : r.status === "pending" ? "bg-gold/20" : "bg-blush text-muted"}`}>{r.status}</span>
             </div>
             <p className="mt-1 text-xs text-muted">

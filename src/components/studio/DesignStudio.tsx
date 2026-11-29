@@ -16,19 +16,6 @@ interface Props {
   initialSlug?: string;
 }
 
-const PRESET_FILTERS = [
-  { slug: "all", name: "All" },
-  { slug: "bridal", name: "Bridal" },
-  { slug: "full-hand", name: "Full Hand" },
-  { slug: "arabic", name: "Arabic" },
-  { slug: "minimal", name: "Minimal" },
-  { slug: "mandala", name: "Mandala" },
-  { slug: "floral", name: "Floral" },
-  { slug: "modern", name: "Modern" },
-  { slug: "engagement", name: "Engagement" },
-  { slug: "feet", name: "Feet" },
-];
-
 export function DesignStudio({ designs, categories, heroSlides, initialSlug }: Props) {
   const [activeFilter, setActiveFilter] = useState<string>("all");
   const [selectedSlug, setSelectedSlug] = useState<string>(
@@ -36,7 +23,28 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
   );
   const detailsRef = useRef<HTMLDivElement>(null);
 
-  // Filter logic: handles category_slug, region ('feet'), and complexity
+  // Dynamic categories from database, preserving "All" first
+  const filterCategories = useMemo(() => {
+    const list = [{ slug: "all", name: "All" }];
+    if (categories && categories.length > 0) {
+      categories.forEach((c) => {
+        if (c.slug !== "all") {
+          list.push({ slug: c.slug, name: c.name });
+        }
+      });
+    } else {
+      const seen = new Set<string>();
+      designs.forEach((d) => {
+        if (d.category_slug && !seen.has(d.category_slug)) {
+          seen.add(d.category_slug);
+          list.push({ slug: d.category_slug, name: d.category_name || d.category_slug });
+        }
+      });
+    }
+    return list;
+  }, [categories, designs]);
+
+  // Filter logic: handles category_slug and region ('feet')
   const visibleDesigns = useMemo(() => {
     if (activeFilter === "all") return designs;
     if (activeFilter === "feet") return designs.filter((d) => d.region === "feet" || d.category_slug === "feet");
@@ -88,14 +96,18 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
               Select your style to preview pricing, duration, and book instantly.
             </p>
           </div>
-          <Link href="/designs" className="link tap-link text-sm whitespace-nowrap self-start sm:self-auto">
-            Browse all designs ↗
+          <Link href="/designs" className="link tap-link text-sm whitespace-nowrap self-start sm:self-auto inline-flex items-center gap-1">
+            <span>Browse all designs</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <line x1="7" y1="17" x2="17" y2="7" />
+              <polyline points="7 7 17 7 17 17" />
+            </svg>
           </Link>
         </div>
 
         {/* Filter chips (horizontal scroller on mobile) */}
         <div className="scroller scroller-bleed mt-4 pt-1 pb-2" role="radiogroup" aria-label="Design category filters">
-          {PRESET_FILTERS.map((f) => {
+          {filterCategories.map((f) => {
             const isActive = activeFilter === f.slug;
             return (
               <button

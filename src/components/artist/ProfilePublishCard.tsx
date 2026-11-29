@@ -117,7 +117,11 @@ export function ProfilePublishCard({ status, isPublished: initialPublished, slug
       {status === "pending" && (
         <div className="mt-3.5 rounded-md bg-amber-50/70 p-3 text-xs text-amber-900 border border-amber-200/60 leading-relaxed">
           <p className="font-semibold text-amber-950 flex items-center gap-1.5 mb-1">
-            <span>🔒</span> Publishing is locked while your application is under verification
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-amber-900 flex-none" aria-hidden>
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            <span>Publishing is locked while your application is under verification</span>
           </p>
           <p>
             Our team is reviewing your application details. You have full access to complete your profile below — upload past photos, select your service areas, set your working hours, and add your bank account for payouts.

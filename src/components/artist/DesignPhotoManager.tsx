@@ -374,7 +374,10 @@ export function DesignPhotoManager({
                     {/* Cover Photo Badge or Index Pill */}
                     {isCover ? (
                       <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-gold px-2.5 py-0.5 text-xs font-bold text-plum-ink shadow-md">
-                        ★ Cover Photo
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden>
+                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                        </svg>
+                        <span>Cover Photo</span>
                       </span>
                     ) : (
                       <span className="absolute top-2 left-2 z-10 rounded-full bg-plum-ink/70 px-2 py-0.5 text-[11px] font-medium text-ivory backdrop-blur-xs">
@@ -403,10 +406,13 @@ export function DesignPhotoManager({
                       <button
                         type="button"
                         onClick={() => makeCover(index)}
-                        className="font-semibold text-plum hover:text-plum-deep hover:underline"
+                        className="inline-flex items-center gap-1 font-semibold text-plum hover:text-plum-deep hover:underline"
                         title="Set this photo as the cover image"
                       >
-                        ★ Set Cover
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                        </svg>
+                        <span>Set Cover</span>
                       </button>
                     ) : (
                       <span className="text-[11px] font-semibold text-gold">Primary</span>

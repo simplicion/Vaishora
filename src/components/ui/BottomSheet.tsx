@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 
 export interface BottomSheetProps {
   open: boolean;
@@ -27,12 +27,38 @@ export function BottomSheet({
   children,
   activeCount = 0,
 }: BottomSheetProps) {
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const dragStartY = useRef<number | null>(null);
+  const dragCurrentY = useRef<number | null>(null);
+
+  // Handle open / close lifecycle with smooth transition
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+    } else if (rendered) {
+      setClosing(true);
+      const timer = setTimeout(() => {
+        setRendered(false);
+        setClosing(false);
+      }, 260);
+      return () => clearTimeout(timer);
+    }
+  }, [open, rendered]);
+
+  const handleClose = useCallback(() => {
+    setClosing(true);
+    setTimeout(() => {
+      onClose();
+    }, 240);
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") handleClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     const origOverflow = document.body.style.overflow;
@@ -42,9 +68,34 @@ export function BottomSheet({
       window.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = origOverflow;
     };
-  }, [open, onClose]);
+  }, [open, handleClose]);
 
-  if (!open) return null;
+  // Touch drag-to-dismiss gesture on mobile
+  const handleTouchStart = (e: React.TouchEvent) => {
+    dragStartY.current = e.touches[0].clientY;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (dragStartY.current === null) return;
+    const currentY = e.touches[0].clientY;
+    const deltaY = currentY - dragStartY.current;
+    if (deltaY > 0 && sheetRef.current) {
+      dragCurrentY.current = deltaY;
+      sheetRef.current.style.transform = `translateY(${deltaY}px)`;
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (dragCurrentY.current && dragCurrentY.current > 100) {
+      handleClose();
+    } else if (sheetRef.current) {
+      sheetRef.current.style.transform = "";
+    }
+    dragStartY.current = null;
+    dragCurrentY.current = null;
+  };
+
+  if (!rendered) return null;
 
   return (
     <div
@@ -53,20 +104,29 @@ export function BottomSheet({
       aria-modal="true"
       aria-labelledby="bottomsheet-title"
     >
-      {/* Backdrop */}
+      {/* Backdrop with smooth fade in / fade out */}
       <div
-        className="fixed inset-0 bg-plum-deep/50 backdrop-blur-xs transition-opacity duration-300 animate-in fade-in"
-        onClick={onClose}
+        className={`fixed inset-0 bg-plum-deep/50 backdrop-blur-xs transition-opacity duration-260 ease-out ${
+          closing ? "opacity-0 pointer-events-none" : "opacity-100 animate-in fade-in"
+        }`}
+        onClick={handleClose}
         aria-hidden="true"
       />
 
-      {/* Sheet Content: Bottom sheet on mobile, centered modal on desktop */}
+      {/* Sheet Content: Smooth slide up from bottom / slide down on close */}
       <div
         ref={sheetRef}
-        className="relative z-50 flex max-h-[88svh] w-full flex-col rounded-t-[24px] sm:rounded-[24px] bg-ivory shadow-2xl transition-transform duration-300 ease-[var(--ease-out-soft)] animate-in slide-in-from-bottom sm:slide-in-from-bottom-6 sm:max-w-xl sm:border hairline"
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        className={`relative z-50 flex max-h-[88svh] w-full flex-col rounded-t-[24px] sm:rounded-[24px] bg-ivory shadow-2xl transition-all duration-260 ease-[cubic-bezier(0.32,0.72,0,1)] sm:max-w-xl sm:border hairline ${
+          closing
+            ? "translate-y-full opacity-0 pointer-events-none sm:translate-y-6 sm:scale-95"
+            : "translate-y-0 opacity-100 animate-in slide-in-from-bottom sm:slide-in-from-bottom-6 sm:zoom-in-95"
+        }`}
       >
         {/* Mobile Drag Indicator Handle */}
-        <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-plum/20 sm:hidden" aria-hidden />
+        <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-plum/20 sm:hidden cursor-grab active:cursor-grabbing" aria-hidden />
 
         {/* Header */}
         <header className="flex items-center justify-between border-b hairline px-5 py-3.5 sm:px-6">
@@ -96,11 +156,11 @@ export function BottomSheet({
             )}
             <button
               type="button"
-              onClick={onClose}
-              className="grid h-8 w-8 place-items-center rounded-full bg-blush/60 text-plum transition-all hover:bg-blush hover:text-plum-ink"
+              onClick={handleClose}
+              className="grid h-8 w-8 place-items-center rounded-full bg-blush/60 text-plum transition-all hover:bg-blush hover:text-plum-ink active:scale-95"
               aria-label="Close filters"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
               </svg>
@@ -119,7 +179,7 @@ export function BottomSheet({
             <button
               type="button"
               onClick={onReset}
-              className="btn btn-ghost text-sm px-4 py-2.5"
+              className="btn btn-ghost text-sm px-4 py-2.5 hover:text-rose-deep"
             >
               Clear all
             </button>
@@ -130,9 +190,9 @@ export function BottomSheet({
             type="button"
             onClick={() => {
               if (onApply) onApply();
-              onClose();
+              handleClose();
             }}
-            className="btn btn-primary text-sm flex-1 sm:flex-none px-6 py-2.5 shadow-sm"
+            className="btn btn-primary text-sm flex-1 sm:flex-none px-6 py-2.5 shadow-sm active:scale-98 transition-transform"
           >
             {applyLabel}
           </button>

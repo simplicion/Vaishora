@@ -45,7 +45,12 @@ export default function LoginPage() {
       <div className="w-full max-w-sm rounded-[var(--radius-lg)] bg-ivory p-6 shadow-[var(--shadow-lift)] sm:p-7">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/emblem.png" alt="" className="h-10 w-auto" />
-        <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-blush px-3 py-1 text-xs font-semibold text-plum">✦ Admin</div>
+        <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-blush px-3 py-1 text-xs font-semibold text-plum">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span>Admin Portal</span>
+        </div>
         <h1 className="mt-2 text-3xl">Sign in</h1>
         <p className="text-sm text-muted">For VAISHORA staff and administrators.</p>
         <LoginForm />

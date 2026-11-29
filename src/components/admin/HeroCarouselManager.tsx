@@ -97,13 +97,20 @@ export function HeroCarouselManager({ initialSlides }: Props) {
       </div>
 
       {statusMsg?.ok && (
-        <div className="rounded-[var(--radius-md)] border border-emerald-300 bg-emerald-50 p-3.5 text-sm text-emerald-900">
-          ✓ {statusMsg.ok}
+        <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-emerald-300 bg-emerald-50 p-3.5 text-sm text-emerald-900">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          <span>{statusMsg.ok}</span>
         </div>
       )}
       {statusMsg?.error && (
-        <div className="rounded-[var(--radius-md)] border border-rose-300 bg-rose-50 p-3.5 text-sm text-rose-900">
-          ✕ {statusMsg.error}
+        <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-rose-300 bg-rose-50 p-3.5 text-sm text-rose-900">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+          <span>{statusMsg.error}</span>
         </div>
       )}
 
@@ -194,8 +201,11 @@ export function HeroCarouselManager({ initialSlides }: Props) {
                   accept="video/mp4,video/webm,image/jpeg,image/png,image/webp"
                   className="w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-plum file:text-white hover:file:opacity-90"
                 />
-                <p className="text-xs text-plum-deep/80">
-                  ⚡ <strong>Optimized HLS Chunking Pipeline Active:</strong> When you upload a video, it is automatically chunked into 2-second HLS (.m3u8) segments and a crisp poster image is extracted. Users stream lightweight chunks instead of heavy MP4s, eliminating lag and buffering.
+                <p className="flex items-start gap-1.5 text-xs text-plum-deep/80">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="flex-none text-plum mt-0.5" aria-hidden>
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                  </svg>
+                  <span><strong>Optimized HLS Chunking Pipeline Active:</strong> When you upload a video, it is automatically chunked into 2-second HLS (.m3u8) segments and a crisp poster image is extracted. Users stream lightweight chunks instead of heavy MP4s, eliminating lag and buffering.</span>
                 </p>
               </div>
 
@@ -424,18 +434,24 @@ export function HeroCarouselManager({ initialSlides }: Props) {
                       <>
                         <span>•</span>
                         {slide.hls_url ? (
-                          <span className="text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                            ⚡ HLS Chunked Stream (Zero Lag)
+                          <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden>
+                              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                            </svg>
+                            <span>HLS Chunked Stream (Zero Lag)</span>
                           </span>
                         ) : (
                           <button
                             type="button"
                             disabled={isPending}
                             onClick={() => handleTranscode(slide.id)}
-                            className="text-amber-800 font-semibold bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded border border-amber-300 transition-colors"
+                            className="inline-flex items-center gap-1 text-amber-800 font-semibold bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded border border-amber-300 transition-colors"
                             title="Convert video to HLS chunks"
                           >
-                            ⚡ Transcode to HLS Chunks
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden>
+                              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                            </svg>
+                            <span>Transcode to HLS Chunks</span>
                           </button>
                         )}
                       </>

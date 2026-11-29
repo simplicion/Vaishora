@@ -74,9 +74,13 @@ export function ProfileSectionsManager({
           <div className="grid grid-cols-2 gap-3 border-t hairline pt-3 sm:grid-cols-4">
             <div>
               <p className="text-xs text-muted">Experience</p>
-              <p className="mt-0.5 text-sm font-semibold text-plum-ink">
+              <p className="mt-0.5 text-sm font-semibold text-plum-ink flex items-center">
                 {p.experience_years ? `${p.experience_years} years` : "Not set"}
-                {p.experience_verified && <span className="ml-1 text-success text-xs font-normal">✓</span>}
+                {p.experience_verified && (
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="ml-1 text-success" aria-hidden>
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                )}
               </p>
             </div>
             <div>
@@ -159,7 +163,10 @@ export function ProfileSectionsManager({
                     key={l.id}
                     className="inline-flex items-center gap-1 rounded-md border hairline bg-white px-2.5 py-1 text-xs text-plum-ink shadow-2xs"
                   >
-                    <span>📍</span>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-plum/70" aria-hidden>
+                      <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
+                      <circle cx="12" cy="9" r="2.5" />
+                    </svg>
                     <span>{l.name}</span>
                     <span className="text-[10px] text-muted">({l.zone})</span>
                   </span>
@@ -310,7 +317,7 @@ export function ProfileSectionsManager({
                 defaultValue={p.experience_years ?? ""}
               />
               <p className="field-hint">
-                {p.experience_verified ? "Verified by VAISHORA ✓" : "Shown on your profile once our team verifies it."}
+                {p.experience_verified ? "Verified by VAISHORA" : "Shown on your profile once our team verifies it."}
               </p>
             </div>
             <div className="field">

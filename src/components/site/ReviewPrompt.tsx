@@ -49,8 +49,10 @@ export function ReviewPrompt() {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={due.photo} alt="" className="h-14 w-14 flex-none rounded-[var(--radius-sm)] object-cover" />
           ) : (
-            <span className="grid h-14 w-14 flex-none place-items-center rounded-[var(--radius-sm)] bg-blush text-2xl text-gold" aria-hidden>
-              ★
+            <span className="grid h-14 w-14 flex-none place-items-center rounded-[var(--radius-sm)] bg-blush text-gold" aria-hidden>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
             </span>
           )}
           <div className="min-w-0">
@@ -71,9 +73,11 @@ export function ReviewPrompt() {
                 setBusy(true);
                 router.push(`/review/${due.token}?rating=${n}`);
               }}
-              className="grid h-14 w-14 place-items-center text-[2.4rem] text-gold/35 transition-colors hover:text-gold active:scale-90"
+              className="grid h-14 w-14 place-items-center text-gold/35 transition-colors hover:text-gold active:scale-90"
             >
-              ★
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden>
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
             </button>
           ))}
         </div>

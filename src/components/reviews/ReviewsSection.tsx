@@ -11,9 +11,21 @@ const SOURCE_LABEL: Record<string, string> = {
 
 function Stars({ value }: { value: number }) {
   return (
-    <span className="text-gold" aria-label={`${value} out of 5 stars`}>
-      {"★★★★★".slice(0, value)}
-      <span className="text-gold/30">{"★★★★★".slice(value)}</span>
+    <span className="inline-flex items-center gap-0.5 text-gold" aria-label={`${value} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <svg
+          key={i}
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          stroke="none"
+          className={i <= value ? "text-gold" : "text-gold/25"}
+          aria-hidden
+        >
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+        </svg>
+      ))}
     </span>
   );
 }

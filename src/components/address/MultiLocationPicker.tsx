@@ -677,7 +677,7 @@ export function MultiLocationPicker({
                                   : "bg-blush text-rose-deep hover:bg-rose-deep hover:text-white"
                               }`}
                             >
-                              {selected ? "✓ Added" : "+ Add Tag"}
+                              {selected ? "Added" : "+ Add Tag"}
                             </span>
                           </button>
                         </li>
@@ -734,14 +734,18 @@ export function MultiLocationPicker({
                           key={`known-loc-${loc.id}-${loc.name}-${i}`}
                           type="button"
                           onClick={() => addTag({ id: loc.id, name: loc.name })}
-                          className={`rounded-full px-2.5 py-0.5 text-xs transition ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs transition ${
                             selected
                               ? "bg-plum text-ivory"
                               : "bg-blush/50 text-plum-ink hover:bg-blush"
                           }`}
                         >
-                          {selected ? "✓ " : ""}
-                          {loc.name}
+                          {selected && (
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          )}
+                          <span>{loc.name}</span>
                         </button>
                       );
                     })}
