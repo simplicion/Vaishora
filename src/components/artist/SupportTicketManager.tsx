@@ -10,7 +10,7 @@ import {
   TICKET_CATEGORY_LABEL,
   TICKET_STATUS_LABEL,
   type TicketStatus,
-} from "@/server/support";
+} from "@/lib/support";
 import { formatPhone, timeAgo } from "@/lib/format";
 import type { ActionState } from "@/app/admin/actions";
 

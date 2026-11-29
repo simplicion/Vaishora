@@ -6,7 +6,7 @@ import { ActionForm } from "@/components/admin/ActionForm";
 import { Badge } from "@/components/artist/ui";
 import { formatPaise } from "@/lib/money";
 import { formatIstDate } from "@/lib/time";
-import { maskAccount } from "@/server/vault";
+import { maskAccount } from "@/lib/format";
 import type { ActionState } from "@/app/admin/actions";
 
 export interface BankAccountData {

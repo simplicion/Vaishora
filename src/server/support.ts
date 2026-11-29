@@ -1,31 +1,26 @@
 import "server-only";
 import crypto from "node:crypto";
 import { Queryable } from "./db";
+import {
+  TICKET_CATEGORIES,
+  TICKET_CATEGORY_LABEL,
+  TICKET_PRIORITIES,
+  TICKET_STATUSES,
+  TICKET_STATUS_LABEL,
+  type TicketCategory,
+  type TicketPriority,
+  type TicketStatus,
+} from "@/lib/support";
 
-// Support tickets: a thread of messages between a requester (artist today; customers can be added)
-// and the VAISHORA team.
-
-export const TICKET_CATEGORIES = ["booking", "payment", "payout", "account", "design", "technical", "other"] as const;
-export const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
-export const TICKET_STATUSES = ["open", "in_progress", "awaiting_reply", "resolved", "closed"] as const;
-export type TicketStatus = (typeof TICKET_STATUSES)[number];
-
-export const TICKET_STATUS_LABEL: Record<TicketStatus, string> = {
-  open: "Open",
-  in_progress: "In progress",
-  awaiting_reply: "Waiting for your reply",
-  resolved: "Resolved",
-  closed: "Closed",
-};
-
-export const TICKET_CATEGORY_LABEL: Record<(typeof TICKET_CATEGORIES)[number], string> = {
-  booking: "Booking",
-  payment: "Customer payment",
-  payout: "Payout",
-  account: "Account & verification",
-  design: "Designs",
-  technical: "App problem",
-  other: "Something else",
+export {
+  TICKET_CATEGORIES,
+  TICKET_CATEGORY_LABEL,
+  TICKET_PRIORITIES,
+  TICKET_STATUSES,
+  TICKET_STATUS_LABEL,
+  type TicketCategory,
+  type TicketPriority,
+  type TicketStatus,
 };
 
 export interface Ticket {

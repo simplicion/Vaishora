@@ -22,4 +22,4 @@ export function decryptField(token: string): string {
   return Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
 }
 
-export const maskAccount = (last4: string) => `•••• ${last4}`;
+export { maskAccount } from "@/lib/format";

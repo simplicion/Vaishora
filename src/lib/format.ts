@@ -16,3 +16,5 @@ export function timeAgo(d: string | Date, now = Date.now()) {
 }
 
 export const percentFromBp = (bp: number) => `${(bp / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}%`;
+
+export const maskAccount = (last4: string) => `•••• ${last4}`;
