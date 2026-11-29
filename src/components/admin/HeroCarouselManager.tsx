@@ -8,6 +8,7 @@ import {
   deleteHeroSlideAction,
   toggleHeroSlideAction,
   reorderHeroSlideAction,
+  transcodeHeroSlideAction,
   ActionState,
 } from "@/app/admin/hero-actions";
 
@@ -57,6 +58,19 @@ export function HeroCarouselManager({ initialSlides }: Props) {
         setStatusMsg({ ok: res.ok });
       } else {
         setStatusMsg({ error: res?.error || "Failed to delete" });
+      }
+    });
+  };
+
+  const handleTranscode = (id: string) => {
+    startTransition(async () => {
+      setStatusMsg({ ok: "Transcoding video into HLS stream chunks via ffmpeg..." });
+      const res = await transcodeHeroSlideAction(id);
+      if (res?.ok) {
+        setStatusMsg({ ok: res.ok });
+        window.location.reload();
+      } else {
+        setStatusMsg({ error: res?.error || "Transcoding failed" });
       }
     });
   };
@@ -170,14 +184,19 @@ export function HeroCarouselManager({ initialSlides }: Props) {
               </div>
 
               {/* Direct Media Upload */}
-              <div>
-                <label className="block font-semibold text-plum mb-1">Or Upload Media File</label>
+              <div className="rounded-[var(--radius-md)] border border-plum/20 bg-plum/5 p-3.5 space-y-2">
+                <label className="block font-semibold text-plum">
+                  Upload Media File (Video or Image)
+                </label>
                 <input
                   type="file"
                   name="media_file"
                   accept="video/mp4,video/webm,image/jpeg,image/png,image/webp"
                   className="w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-plum file:text-white hover:file:opacity-90"
                 />
+                <p className="text-xs text-plum-deep/80">
+                  ⚡ <strong>Optimized HLS Chunking Pipeline Active:</strong> When you upload a video, it is automatically chunked into 2-second HLS (.m3u8) segments and a crisp poster image is extracted. Users stream lightweight chunks instead of heavy MP4s, eliminating lag and buffering.
+                </p>
               </div>
 
               {/* Poster / Fallback Image (Crucial for Video) */}
@@ -401,10 +420,24 @@ export function HeroCarouselManager({ initialSlides }: Props) {
                         <span>Loop: {slide.loop_video ? "Yes" : "No"}</span>
                       </>
                     )}
-                    {slide.hls_url && (
+                    {slide.media_type === "video" && (
                       <>
                         <span>•</span>
-                        <span className="text-plum font-semibold">HLS Stream Enabled</span>
+                        {slide.hls_url ? (
+                          <span className="text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                            ⚡ HLS Chunked Stream (Zero Lag)
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => handleTranscode(slide.id)}
+                            className="text-amber-800 font-semibold bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded border border-amber-300 transition-colors"
+                            title="Convert video to HLS chunks"
+                          >
+                            ⚡ Transcode to HLS Chunks
+                          </button>
+                        )}
                       </>
                     )}
                   </div>

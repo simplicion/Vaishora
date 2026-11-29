@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import type { HeroSlide } from "@/server/hero-slides";
+import { HlsVideoPlayer } from "./HlsVideoPlayer";
 
 interface Props {
   slides: HeroSlide[];
@@ -14,7 +15,6 @@ export function HeroMediaCarousel({ slides }: Props) {
   const [isMuted, setIsMuted] = useState(true);
   const [isInView, setIsInView] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
-  const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
   const touchStartX = useRef<number | null>(null);
 
   const activeSlides = slides.filter((s) => s.active);
@@ -31,7 +31,7 @@ export function HeroMediaCarousel({ slides }: Props) {
     setCurrent((prev) => (prev - 1 + count) % count);
   }, [count]);
 
-  // Pause everything when out of view to save battery & data
+  // Pause playback when carousel scrolls out of viewport to save battery & mobile data
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -44,43 +44,6 @@ export function HeroMediaCarousel({ slides }: Props) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-
-  // Handle active slide video playback & HLS streaming
-  useEffect(() => {
-    if (!count) return;
-    const slide = activeSlides[current];
-    const currentVideo = videoRefs.current[current];
-
-    // Pause all non-current videos
-    videoRefs.current.forEach((v, idx) => {
-      if (v && idx !== current) {
-        v.pause();
-        v.currentTime = 0;
-      }
-    });
-
-    if (slide && slide.media_type === "video" && currentVideo) {
-      currentVideo.muted = isMuted;
-
-      // If HLS URL is provided and Hls is supported
-      if (slide.hls_url && currentVideo.canPlayType("application/vnd.apple.mpegurl")) {
-        currentVideo.src = slide.hls_url;
-      } else if (!currentVideo.src || currentVideo.src !== slide.media_url) {
-        currentVideo.src = slide.media_url;
-      }
-
-      if (isInView && isPlaying) {
-        currentVideo.play().catch(() => {
-          // Autoplay policy fallback: mute and retry
-          currentVideo.muted = true;
-          setIsMuted(true);
-          currentVideo.play().catch(() => {});
-        });
-      } else {
-        currentVideo.pause();
-      }
-    }
-  }, [current, isInView, isPlaying, isMuted, activeSlides, count]);
 
   // Auto-scroll carousel timer
   useEffect(() => {
@@ -139,16 +102,15 @@ export function HeroMediaCarousel({ slides }: Props) {
             >
               {slide.media_type === "video" ? (
                 <div className="relative h-full w-full bg-plum">
-                  <video
-                    ref={(el) => {
-                      videoRefs.current[index] = el;
-                    }}
-                    poster={slide.poster_url || undefined}
+                  <HlsVideoPlayer
+                    hlsUrl={slide.hls_url}
+                    mediaUrl={slide.media_url}
+                    posterUrl={slide.poster_url}
+                    isActive={isActive}
+                    isInView={isInView}
+                    isMuted={isMuted}
+                    isPlaying={isPlaying}
                     loop={slide.loop_video}
-                    muted={isMuted}
-                    playsInline
-                    preload={isActive ? "auto" : "metadata"}
-                    className="h-full w-full object-cover"
                     onEnded={() => {
                       if (!slide.loop_video) nextSlide();
                     }}

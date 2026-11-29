@@ -5,6 +5,7 @@ import { z } from "zod";
 import { audit, requireRole } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { putFile, UploadError } from "@/server/storage";
+import { processVideoForHls } from "@/server/video-pipeline";
 import crypto from "node:crypto";
 
 export type ActionState = { ok?: string; error?: string } | null;
@@ -30,19 +31,11 @@ export async function createHeroSlideAction(_: ActionState, form: FormData): Pro
     const user = await requireRole(["admin", "staff"]);
     let mediaUrl = s(form.get("media_url"));
     let posterUrl = s(form.get("poster_url")) || null;
+    let hlsUrl = s(form.get("hls_url")) || null;
     const mediaType = (form.get("media_type") as string) === "video" ? "video" : "image";
+    let chunkCount = 0;
 
-    // Check if a direct file was uploaded
-    const mediaFile = form.get("media_file") as File | null;
-    if (mediaFile && mediaFile.size > 0) {
-      if (mediaFile.size > 25 * 1024 * 1024) throw new UploadError("Uploaded media must be 25 MB or smaller.");
-      const ext = mediaFile.name.split(".").pop()?.toLowerCase() || (mediaType === "video" ? "mp4" : "jpg");
-      const mime = mediaFile.type || (mediaType === "video" ? "video/mp4" : "image/jpeg");
-      const name = `hero/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
-      const buf = Buffer.from(await mediaFile.arrayBuffer());
-      mediaUrl = await putFile(name, buf, mime);
-    }
-
+    // Check if poster file was uploaded
     const posterFile = form.get("poster_file") as File | null;
     if (posterFile && posterFile.size > 0) {
       if (posterFile.size > 8 * 1024 * 1024) throw new UploadError("Poster image must be 8 MB or smaller.");
@@ -52,11 +45,34 @@ export async function createHeroSlideAction(_: ActionState, form: FormData): Pro
       posterUrl = await putFile(name, buf, posterFile.type || "image/jpeg");
     }
 
+    // Check if a direct file was uploaded
+    const mediaFile = form.get("media_file") as File | null;
+    if (mediaFile && mediaFile.size > 0) {
+      if (mediaFile.size > 50 * 1024 * 1024) throw new UploadError("Uploaded media must be 50 MB or smaller.");
+      const buf = Buffer.from(await mediaFile.arrayBuffer());
+
+      if (mediaType === "video") {
+        // Run optimized video pipeline: chunks into 2s HLS (.m3u8) + extracts crisp poster frame
+        const hlsResult = await processVideoForHls(buf, { existingPosterUrl: posterUrl });
+        mediaUrl = hlsResult.mediaUrl;
+        if (hlsResult.hlsUrl) {
+          hlsUrl = hlsResult.hlsUrl;
+          chunkCount = hlsResult.segmentCount;
+        }
+        if (!posterUrl && hlsResult.posterUrl) {
+          posterUrl = hlsResult.posterUrl;
+        }
+      } else {
+        const ext = mediaFile.name.split(".").pop()?.toLowerCase() || "jpg";
+        const name = `hero/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
+        mediaUrl = await putFile(name, buf, mediaFile.type || "image/jpeg");
+      }
+    }
+
     if (!mediaUrl) return { error: "Please provide a media URL or upload a media file." };
 
     const title = s(form.get("title")) || null;
     const subtitle = s(form.get("subtitle")) || null;
-    const hlsUrl = s(form.get("hls_url")) || null;
     const ctaLabel = s(form.get("cta_label")) || null;
     const ctaLink = s(form.get("cta_link")) || null;
     const sort = Number(form.get("sort")) || 0;
@@ -75,9 +91,13 @@ export async function createHeroSlideAction(_: ActionState, form: FormData): Pro
       [title, subtitle, mediaType, mediaUrl, posterUrl, hlsUrl, ctaLabel, ctaLink, sort, active, autoplay, loopVideo, muted],
     );
 
-    await audit(user.id, "create_hero_slide", "hero_slide", rows[0]?.id, { title, mediaType, mediaUrl });
+    await audit(user.id, "create_hero_slide", "hero_slide", rows[0]?.id, { title, mediaType, mediaUrl, hlsUrl, chunkCount });
     refreshHero();
-    return { ok: "Hero slide added successfully!" };
+    return {
+      ok: chunkCount > 0
+        ? `Hero video processed into ${chunkCount} HLS stream chunks (zero lag)!`
+        : "Hero slide added successfully!",
+    };
   } catch (e) {
     return fail(e);
   }
@@ -91,17 +111,9 @@ export async function updateHeroSlideAction(_: ActionState, form: FormData): Pro
 
     let mediaUrl = s(form.get("media_url"));
     let posterUrl = s(form.get("poster_url")) || null;
+    let hlsUrl = s(form.get("hls_url")) || null;
     const mediaType = (form.get("media_type") as string) === "video" ? "video" : "image";
-
-    const mediaFile = form.get("media_file") as File | null;
-    if (mediaFile && mediaFile.size > 0) {
-      if (mediaFile.size > 25 * 1024 * 1024) throw new UploadError("Uploaded media must be 25 MB or smaller.");
-      const ext = mediaFile.name.split(".").pop()?.toLowerCase() || (mediaType === "video" ? "mp4" : "jpg");
-      const mime = mediaFile.type || (mediaType === "video" ? "video/mp4" : "image/jpeg");
-      const name = `hero/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
-      const buf = Buffer.from(await mediaFile.arrayBuffer());
-      mediaUrl = await putFile(name, buf, mime);
-    }
+    let chunkCount = 0;
 
     const posterFile = form.get("poster_file") as File | null;
     if (posterFile && posterFile.size > 0) {
@@ -112,11 +124,32 @@ export async function updateHeroSlideAction(_: ActionState, form: FormData): Pro
       posterUrl = await putFile(name, buf, posterFile.type || "image/jpeg");
     }
 
+    const mediaFile = form.get("media_file") as File | null;
+    if (mediaFile && mediaFile.size > 0) {
+      if (mediaFile.size > 50 * 1024 * 1024) throw new UploadError("Uploaded media must be 50 MB or smaller.");
+      const buf = Buffer.from(await mediaFile.arrayBuffer());
+
+      if (mediaType === "video") {
+        const hlsResult = await processVideoForHls(buf, { existingPosterUrl: posterUrl, baseId: `hero-${id}` });
+        mediaUrl = hlsResult.mediaUrl;
+        if (hlsResult.hlsUrl) {
+          hlsUrl = hlsResult.hlsUrl;
+          chunkCount = hlsResult.segmentCount;
+        }
+        if (!posterUrl && hlsResult.posterUrl) {
+          posterUrl = hlsResult.posterUrl;
+        }
+      } else {
+        const ext = mediaFile.name.split(".").pop()?.toLowerCase() || "jpg";
+        const name = `hero/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
+        mediaUrl = await putFile(name, buf, mediaFile.type || "image/jpeg");
+      }
+    }
+
     if (!mediaUrl) return { error: "Media URL is required." };
 
     const title = s(form.get("title")) || null;
     const subtitle = s(form.get("subtitle")) || null;
-    const hlsUrl = s(form.get("hls_url")) || null;
     const ctaLabel = s(form.get("cta_label")) || null;
     const ctaLink = s(form.get("cta_link")) || null;
     const sort = Number(form.get("sort")) || 0;
@@ -135,9 +168,55 @@ export async function updateHeroSlideAction(_: ActionState, form: FormData): Pro
       [id, title, subtitle, mediaType, mediaUrl, posterUrl, hlsUrl, ctaLabel, ctaLink, sort, active, autoplay, loopVideo, muted],
     );
 
-    await audit(user.id, "update_hero_slide", "hero_slide", id, { title, active, sort });
+    await audit(user.id, "update_hero_slide", "hero_slide", id, { title, active, sort, hlsUrl, chunkCount });
     refreshHero();
-    return { ok: "Hero slide updated!" };
+    return {
+      ok: chunkCount > 0
+        ? `Hero video updated and chunked into ${chunkCount} HLS stream segments!`
+        : "Hero slide updated!",
+    };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Admin: transcode an existing video slide into HLS chunked stream on demand */
+export async function transcodeHeroSlideAction(id: string): Promise<ActionState> {
+  try {
+    const user = await requireRole(["admin", "staff"]);
+    const db = await getDb();
+    const rows = await db.query<{ id: string; media_url: string; poster_url: string | null }>(
+      `SELECT id, media_url, poster_url FROM hero_slides WHERE id = $1 AND media_type = 'video'`,
+      [id]
+    );
+    if (!rows[0]) return { error: "Video slide not found." };
+    const slide = rows[0];
+
+    // Read media buffer (from local file or remote URL)
+    let buf: Buffer;
+    if (slide.media_url.startsWith("/uploads/")) {
+      const fs = await import("node:fs/promises");
+      const path = await import("node:path");
+      buf = await fs.readFile(path.join(process.cwd(), "public", slide.media_url));
+    } else {
+      const res = await fetch(slide.media_url);
+      if (!res.ok) throw new Error("Could not fetch video from " + slide.media_url);
+      buf = Buffer.from(await res.arrayBuffer());
+    }
+
+    const result = await processVideoForHls(buf, { existingPosterUrl: slide.poster_url, baseId: `hls-${id}` });
+    if (!result.hlsUrl) {
+      return { error: "HLS chunking failed (ensure ffmpeg is available on the server)." };
+    }
+
+    await db.query(
+      `UPDATE hero_slides SET hls_url = $2, poster_url = COALESCE(poster_url, $3), updated_at = now() WHERE id = $1`,
+      [id, result.hlsUrl, result.posterUrl]
+    );
+
+    await audit(user.id, "transcode_hero_slide", "hero_slide", id, { segments: result.segmentCount });
+    refreshHero();
+    return { ok: `Transcoded video into ${result.segmentCount} HLS stream chunks (zero lag)!` };
   } catch (e) {
     return fail(e);
   }

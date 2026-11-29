@@ -21,6 +21,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@vercel/blob": "^2.9.0",
+    "hls.js": "^1.7.4",
     "next": "16.4.6",
     "nodemailer": "^7.0.13",
     "pg": "^8.23.1",
