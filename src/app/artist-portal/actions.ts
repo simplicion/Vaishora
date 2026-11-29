@@ -65,6 +65,8 @@ export async function saveProfileAction(_: ActionState, form: FormData): Promise
       .parse(Object.fromEntries(["name", "phone", "bio", "instagram", "experience_years", "languages"].map((k) => [k, s(form.get(k))])));
     const photo = files(form, "photo")[0];
     const db = await getDb();
+    const phoneTaken = (await db.query<{ id: string }>(`SELECT id FROM artists WHERE phone = $1 AND id <> $2`, [p.phone, a.id]))[0];
+    if (phoneTaken) return { error: "This mobile number is already used by another artist account. Each artist must have a unique phone number." };
     const photoUrl = photo ? await storeImage(photo, "artists") : null;
     const cur = (await db.query<{ experience_years: number | null }>(`SELECT experience_years FROM artists WHERE id = $1`, [a.id]))[0];
     const years = p.experience_years === "" ? null : p.experience_years;

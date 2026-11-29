@@ -54,14 +54,14 @@ beforeAll(async () => {
     `INSERT INTO pricing_rules(code, group_code, label, is_default) VALUES ('hands_one','hands','One hand',true), ('side_front','side','Front',true), ('coverage_full','coverage','Full',true) ON CONFLICT DO NOTHING`,
   );
   localityId = (await db.query<{ id: number }>(`INSERT INTO localities(name, zone) VALUES ('Artistpur','West') RETURNING id`))[0].id;
-  const mk = async (slug: string, email: string) => {
-    const id = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, email, status) VALUES ($1, $1, '+919000011111', $2, 'active') RETURNING id`, [slug, email]))[0].id;
+  const mk = async (slug: string, email: string, phone: string) => {
+    const id = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, email, status) VALUES ($1, $1, $2, $3, 'active') RETURNING id`, [slug, phone, email]))[0].id;
     await db.query(`INSERT INTO artist_service_areas VALUES ($1, $2)`, [id, localityId]);
     await db.query(`INSERT INTO artist_services VALUES ($1, 'bridal-ap')`, [id]);
     return id;
   };
-  owner = await mk("owner-artist", "owner@example.com");
-  other = await mk("other-artist", "other@example.com");
+  owner = await mk("owner-artist", "owner@example.com", "+919000011111");
+  other = await mk("other-artist", "other@example.com", "+919000011112");
   // Owner works 10:00–13:00 and 15:00–18:00 every day (a split shift); the other artist all day.
   await db.tx((q) => saveSchedule(q, owner, Array.from({ length: 7 }, (_, weekday) => ({ weekday, windows: [{ start: 600, end: 780 }, { start: 900, end: 1080 }] }))));
   await db.tx((q) => saveSchedule(q, other, Array.from({ length: 7 }, (_, weekday) => ({ weekday, windows: [{ start: 480, end: 1260 }] }))));
@@ -169,7 +169,9 @@ describe("earnings and payouts", () => {
 describe("sign-in matching and onboarding", () => {
   it("matches a verified email, binds the 180 subject and blocks takeovers", async () => {
     const db = await getDb();
-    expect(await findArtistForIdentity(db, { sub: "sub-other", email: "other@example.com", emailVerified: false, name: null, phone: null, phoneVerified: true })).toBeNull();
+    const pendingId = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, email, status) VALUES ('pending-artist-auth', 'Pending Auth', '+919000044444', 'pending-auth@example.com', 'pending') RETURNING id`))[0].id;
+    expect(await findArtistForIdentity(db, { sub: "sub-unv", email: "pending-auth@example.com", emailVerified: false, name: null, phone: null, phoneVerified: true })).toBeNull();
+    expect(await findArtistForIdentity(db, { sub: "sub-pending", email: "pending-auth@example.com", emailVerified: true, name: null, phone: null, phoneVerified: true })).toBe(pendingId);
     expect(await findArtistForIdentity(db, { sub: "sub-other", email: "other@example.com", emailVerified: true, name: null, phone: null, phoneVerified: true })).toBe(other);
     await db.query(`UPDATE artists SET identity_sub = 'sub-other' WHERE id = $1`, [other]);
     expect(await findArtistForIdentity(db, { sub: "sub-attacker", email: "other@example.com", emailVerified: true, name: null, phone: null, phoneVerified: true })).toBeNull();

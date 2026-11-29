@@ -47,8 +47,17 @@ export async function POST(req: Request) {
           : "You have already applied with this email. Sign in to the artist portal to see your status.";
       return fail(msg, 409, { field: "email", redirect: "/account?artist=1" });
     }
-    const staff = await db.query(`SELECT 1 FROM users WHERE email = $1 AND role <> 'artist'`, [b.email]);
-    if (staff.length) return fail("This email is used by a VAISHORA staff account. Please use another email.", 409, { field: "email" });
+
+    // Check unique phone number across all artists
+    const phoneExisting = (await db.query<{ id: string; email: string }>(`SELECT id, email FROM artists WHERE phone = $1`, [b.phone]))[0];
+    if (phoneExisting && (!reapply || phoneExisting.id !== existing?.id)) {
+      return fail("This mobile number is already registered to another artist account. Each artist must have a unique phone number.", 409, { field: "phone" });
+    }
+
+    const adminEmail = (process.env.ADMIN_EMAIL ?? "admin@vaishora.local").toLowerCase();
+    if (b.email === adminEmail) {
+      return fail("This email is used by the system administrator account. Please use another email.", 409, { field: "email" });
+    }
 
     const portfolio = b.instagram && !b.instagram.startsWith("http") ? `https://instagram.com/${b.instagram.replace(/^@/, "")}` : b.instagram || null;
     const artistId = await db.tx(async (q) => {

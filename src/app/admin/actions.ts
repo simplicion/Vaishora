@@ -272,10 +272,19 @@ export async function saveArtistAction(_: ActionState, form: FormData): Promise<
     await db.tx(async (q) => {
       const exp = data.experience_years === "" ? null : data.experience_years;
       const vals = [data.slug, data.name, data.phone, data.bio, data.instagram || null, exp, data.experience_verified, data.skill_level, data.status, data.verification_notes];
+      const phoneTaken = (await q.query<{ id: string }>(
+        `SELECT id FROM artists WHERE phone = $1 AND ($2::uuid IS NULL OR id <> $2)`,
+        [data.phone, id || null],
+      ))[0];
+      if (phoneTaken) throw new BookingError("That mobile number is already used by another artist. Each artist must have a unique phone number.");
+
       const email = data.email || null;
       if (email) {
-        const staff = await q.query(`SELECT 1 FROM users WHERE email = $1 AND role <> 'artist'`, [email]);
-        if (staff.length) throw new BookingError("That email belongs to a staff account. Use the artist's own email.");
+        const emailTaken = (await q.query<{ id: string }>(
+          `SELECT id FROM artists WHERE email = $1 AND ($2::uuid IS NULL OR id <> $2)`,
+          [email, id || null],
+        ))[0];
+        if (emailTaken) throw new BookingError("That email is already used by another artist.");
       }
       if (id) {
         // Changing the sign-in email unbinds the old 180 account so only the new email can sign in.

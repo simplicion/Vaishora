@@ -53,13 +53,14 @@ export async function matchArtistForIdentity(q: Queryable, id: VerifiedIdentity)
   ];
   for (const [kind, value, verified] of tries) {
     if (!value) continue;
-    const rows = await q.query<{ id: string; identity_sub: string | null }>(
-      kind === "email" ? `SELECT id, identity_sub FROM artists WHERE email = $1` : `SELECT id, identity_sub FROM artists WHERE phone = $1`,
+    const rows = await q.query<{ id: string; identity_sub: string | null; status: string }>(
+      kind === "email" ? `SELECT id, identity_sub, status FROM artists WHERE email = $1` : `SELECT id, identity_sub, status FROM artists WHERE phone = $1`,
       [value],
     );
     const a = rows[0];
     if (!a) continue;
-    if (!verified) {
+    // An accepted (active) artist was approved by VAISHORA; do not block them if 180 has not verified email/phone yet
+    if (!verified && a.status !== "active") {
       unverified = true;
       continue;
     }
@@ -93,7 +94,14 @@ export async function startArtistSession(artistId: string, identitySub: string |
     }
     if (!a.email) throw new Error("Artist has no email");
     const existing = (await q.query<{ id: string; role: string }>(`SELECT id, role FROM users WHERE email = $1`, [a.email]))[0];
-    if (existing && existing.role !== "artist") throw new Error("This email belongs to a staff account. Use a different email for your artist account.");
+    if (existing && existing.role !== "artist") {
+      const adminEmail = (process.env.ADMIN_EMAIL ?? "admin@vaishora.local").toLowerCase();
+      if (a.email.toLowerCase() === adminEmail) {
+        throw new Error("This email belongs to the system administrator account. Please use your personal or artist email.");
+      }
+      // User previously had a user/staff role; update role to artist so they can sign into the artist portal
+      await q.query(`UPDATE users SET role = 'artist', active = true WHERE id = $1`, [existing.id]);
+    }
     const uid =
       existing?.id ??
       (
