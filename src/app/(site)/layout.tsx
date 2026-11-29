@@ -11,7 +11,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         Skip to content
       </a>
       <Header />
-      <main id="main" className="flex-1">
+      <main id="main" className="flex-1 w-full max-w-full min-w-0 overflow-x-clip">
         {children}
       </main>
       <Footer />

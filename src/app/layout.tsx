@@ -34,13 +34,15 @@ export const viewport: Viewport = {
   themeColor: "#4b1d3f",
   width: "device-width",
   initialScale: 1,
+  maximumScale: 5,
+  userScalable: true,
   viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en-IN" className={`${cormorant.variable} ${manrope.variable}`}>
-      <body className="min-h-dvh flex flex-col">{children}</body>
+      <body className="min-h-dvh flex flex-col w-full max-w-full overflow-x-clip">{children}</body>
     </html>
   );
 }

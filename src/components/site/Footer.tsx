@@ -38,7 +38,7 @@ export function Footer() {
   const instagram = process.env.NEXT_PUBLIC_INSTAGRAM_URL;
   const whatsapp = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP;
   return (
-    <footer className="mt-auto bg-plum text-blush">
+    <footer className="mt-auto w-full bg-plum text-blush overflow-hidden">
       <div className="container-v grid grid-cols-2 gap-x-6 gap-y-8 py-12 md:grid-cols-[1.3fr_repeat(3,1fr)] md:gap-y-10 md:py-14">
         <div className="col-span-2 max-w-xs md:col-span-1">
           <div className="flex items-center gap-3">

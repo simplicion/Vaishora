@@ -67,20 +67,20 @@ export function DesignCard({
         ) : null}
       </div>
 
-      <div className="flex flex-1 flex-col gap-0.5 p-3 sm:gap-1 sm:p-4">
+      <div className="flex flex-1 flex-col min-w-0 gap-0.5 p-3 sm:gap-1 sm:p-4">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-semibold text-rose-deep">
+          <p className="text-xs font-semibold text-rose-deep truncate">
             {design.category_name}
             {design.artist_name ? <span className="font-normal text-muted"> · by {design.artist_name}</span> : null}
           </p>
           {design.complexity && (
-            <span className="text-[10px] uppercase tracking-wider font-semibold text-muted">
+            <span className="text-[10px] uppercase tracking-wider font-semibold text-muted flex-none">
               {design.complexity}
             </span>
           )}
         </div>
 
-        <h3 className="text-[1.2rem] leading-tight sm:text-[1.45rem]">
+        <h3 className="text-[1.2rem] leading-tight sm:text-[1.45rem] break-words">
           <Link href={`/designs/${design.slug}`} className="stretched-link focus-visible:outline-none">
             {design.name}
           </Link>

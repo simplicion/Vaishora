@@ -78,7 +78,7 @@ async function Profile({ params }: Params) {
   };
 
   return (
-    <div className="container-v max-w-4xl pt-1 pb-12 md:py-12">
+    <div className="container-v max-w-4xl min-w-0 pt-1 pb-12 md:py-12">
       <JsonLd data={jsonLd} />
       <nav aria-label="Breadcrumb">
         <Link href="/artists" className="link tap-link text-sm">
@@ -94,9 +94,9 @@ async function Profile({ params }: Params) {
             {initials(a.name)}
           </span>
         )}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-[2.3rem] md:text-5xl">{a.name}</h1>
+            <h1 className="text-[2.3rem] md:text-5xl break-words">{a.name}</h1>
             <SocialLinks instagram={a.instagram} facebook={a.facebook} youtube={a.youtube} />
           </div>
           <div className="mt-1.5 flex flex-wrap gap-2 text-sm">

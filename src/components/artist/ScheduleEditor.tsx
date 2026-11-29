@@ -68,9 +68,9 @@ export function ScheduleEditor({ initial, action }: { initial: Day[]; action: (s
                         step={900}
                         value={toTime(w.start)}
                         onChange={(e) => set(wd, d.windows.map((x, j) => (j === i ? { ...x, start: toMin(e.target.value) } : x)))}
-                        className="input min-h-11 py-2"
+                        className="input min-h-11 py-2 min-w-0 flex-1"
                       />
-                      <span className="text-muted" aria-hidden>
+                      <span className="text-muted flex-none" aria-hidden>
                         to
                       </span>
                       <label className="sr-only" htmlFor={`e-${wd}-${i}`}>
@@ -82,7 +82,7 @@ export function ScheduleEditor({ initial, action }: { initial: Day[]; action: (s
                         step={900}
                         value={toTime(w.end)}
                         onChange={(e) => set(wd, d.windows.map((x, j) => (j === i ? { ...x, end: e.target.value === "00:00" ? 1440 : toMin(e.target.value) } : x)))}
-                        className="input min-h-11 py-2"
+                        className="input min-h-11 py-2 min-w-0 flex-1"
                       />
                       {d.windows.length > 1 && (
                         <button type="button" className="btn btn-ghost btn-sm flex-none px-2" aria-label="Remove this time window" onClick={() => set(wd, d.windows.filter((_, j) => j !== i))}>

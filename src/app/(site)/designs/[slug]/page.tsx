@@ -102,16 +102,16 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
           All designs
         </Link>
       </nav>
-      <div className="container-v grid gap-6 pb-6 md:gap-8 md:pb-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] short-land:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)]">
-        <div className="arch relative h-[clamp(260px,52svh,600px)] overflow-hidden bg-plum lg:h-[72svh] lg:max-h-[640px] short-land:sticky short-land:top-[calc(var(--header-h)+8px)] short-land:h-[calc(100svh-var(--header-h)-16px)]">
+      <div className="container-v grid min-w-0 gap-6 pb-6 md:gap-8 md:pb-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] short-land:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)]">
+        <div className="arch relative min-w-0 h-[clamp(260px,52svh,600px)] overflow-hidden bg-plum lg:h-[72svh] lg:max-h-[640px] short-land:sticky short-land:top-[calc(var(--header-h)+8px)] short-land:h-[calc(100svh-var(--header-h)-16px)]">
           <div aria-hidden className="pointer-events-none absolute inset-[7px] arch border border-gold/35" />
           <DesignMedia name={d.name} slug={d.slug} region={d.region} photos={d.photos} videoUrl={d.video_url} assets={d.assets} custom={!!d.artist_name} className="absolute inset-0" />
         </div>
-        <div className="lg:pt-4">
+        <div className="min-w-0 lg:pt-4">
           <p className="text-sm font-semibold text-rose-deep">{d.category_name}</p>
-          <h1 className="mt-1 text-[2.6rem] md:text-6xl">{d.name}</h1>
+          <h1 className="mt-1 text-[2.6rem] md:text-6xl break-words">{d.name}</h1>
           {d.artist_name && d.artist_slug && (
-            <p className="mt-2 text-sm">
+            <p className="mt-2 text-sm break-words">
               By{" "}
               <Link href={`/artists/${d.artist_slug}`} className="link font-semibold">
                 {d.artist_name}
@@ -119,8 +119,8 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
               <span className="text-muted">· booked directly with this artist</span>
             </p>
           )}
-          <p className="mt-3 text-base text-muted md:mt-4 md:text-[1.05rem]">{d.description}</p>
-          <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-y hairline py-5">
+          <p className="mt-3 text-base text-muted md:mt-4 md:text-[1.05rem] break-words whitespace-pre-wrap">{d.description}</p>
+          <dl className="mt-6 grid grid-cols-2 min-w-0 gap-x-6 gap-y-4 border-y hairline py-5">
             <div>
               <dt className="text-xs text-muted">Price, one {isFeet ? "pair" : "hand"} as shown</dt>
               <dd className="text-2xl font-semibold text-plum">{formatPaise(d.base_price_paise)}</dd>
@@ -139,7 +139,7 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
             </div>
           </dl>
           {d.includes && (
-            <p className="mt-3 text-sm">
+            <p className="mt-3 text-sm break-words">
               <span className="text-muted">Includes:</span> {d.includes}
             </p>
           )}

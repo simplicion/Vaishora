@@ -19,7 +19,7 @@ export function ExpandableBio({
 
   if (isShort) {
     return (
-      <p className={`mt-4 max-w-2xl text-base text-muted md:mt-5 md:text-[1.05rem] leading-relaxed whitespace-pre-line ${className}`}>
+      <p className={`mt-4 max-w-2xl text-base text-muted md:mt-5 md:text-[1.05rem] leading-relaxed whitespace-pre-line break-words ${className}`}>
         {text}
       </p>
     );
@@ -28,7 +28,7 @@ export function ExpandableBio({
   return (
     <div className={`mt-4 max-w-2xl md:mt-5 ${className}`}>
       <p
-        className={`text-base text-muted md:text-[1.05rem] leading-relaxed whitespace-pre-line ${
+        className={`text-base text-muted md:text-[1.05rem] leading-relaxed whitespace-pre-line break-words ${
           expanded ? "" : "line-clamp-3"
         }`}
       >
