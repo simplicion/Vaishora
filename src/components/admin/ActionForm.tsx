@@ -20,6 +20,7 @@ export function ActionForm({
   encType,
   resetOnSuccess = true,
   confirm,
+  onSuccess,
 }: {
   action: Action;
   children: React.ReactNode;
@@ -31,14 +32,18 @@ export function ActionForm({
   resetOnSuccess?: boolean;
   /** Asks for a second tap before submitting (for destructive actions). */
   confirm?: string;
+  onSuccess?: (state: ActionState) => void;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   const form = useRef<HTMLFormElement>(null);
   const armed = useRef(false);
 
   useEffect(() => {
-    if (state?.ok && resetOnSuccess) form.current?.reset();
-  }, [state, resetOnSuccess]);
+    if (state?.ok) {
+      if (resetOnSuccess) form.current?.reset();
+      onSuccess?.(state);
+    }
+  }, [state, resetOnSuccess, onSuccess]);
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

@@ -6,12 +6,9 @@ import { requireArtist } from "@/server/artist-auth";
 import { getDb } from "@/server/db";
 import { getArtistProfile } from "@/server/artist-portal";
 import { cachedCategories, cachedLocalities, cachedSettings } from "@/server/cached";
-import { ActionForm } from "@/components/admin/ActionForm";
-import { PhotoInput } from "@/components/artist/PhotoInput";
-import { AreaSearch } from "@/components/artist/AreaSearch";
-import { MultiLocationPicker } from "@/components/address/MultiLocationPicker";
 import { Badge, PageHeader } from "@/components/artist/ui";
 import { initials } from "@/components/artists/ArtistCard";
+import { ProfileSectionsManager } from "@/components/artist/ProfileSectionsManager";
 import { addPortfolioAction, artistSignOutAction, removePortfolioAction, saveAreasAction, saveProfileAction } from "../../actions";
 import { formatPhone } from "@/lib/format";
 import { AdaptiveSkeleton } from "@/components/artist/AdaptiveSkeleton";
@@ -73,106 +70,15 @@ async function Profile() {
         ))}
       </nav>
 
-      <section id="about" className="mt-6 scroll-mt-20">
-        <h2 className="text-2xl">About you</h2>
-        <ActionForm action={saveProfileAction} submitLabel="Save profile" encType="multipart/form-data" className="card mt-3 space-y-4 p-4 sm:p-5">
-          <PhotoInput name="photo" label={p.photo_url ? "Change profile photo" : "Profile photo"} hint="A clear, friendly photo of your face builds trust with customers." />
-          <div className="field">
-            <label htmlFor="name">Name shown to customers</label>
-            <input id="name" name="name" className="input" required minLength={2} maxLength={80} defaultValue={p.name} autoComplete="name" autoCapitalize="words" />
-          </div>
-          <div className="field">
-            <label htmlFor="bio">About you</label>
-            <textarea id="bio" name="bio" className="input min-h-32" maxLength={1200} defaultValue={p.bio} placeholder="Your story, styles you love, bridal experience, the henna you use…" />
-            <p className="field-hint">At least 40 characters. Shown at the top of your profile.</p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="field">
-              <label htmlFor="experience_years">Years of experience</label>
-              <input id="experience_years" name="experience_years" type="number" inputMode="numeric" min={0} max={60} className="input" defaultValue={p.experience_years ?? ""} />
-              <p className="field-hint">{p.experience_verified ? "Verified by VAISHORA ✓" : "Shown on your profile once our team verifies it."}</p>
-            </div>
-            <div className="field">
-              <label htmlFor="languages">Languages you speak</label>
-              <input id="languages" name="languages" className="input" maxLength={120} defaultValue={p.languages} placeholder="Telugu, Hindi, English" />
-            </div>
-            <div className="field">
-              <label htmlFor="phone">Mobile number</label>
-              <input id="phone" name="phone" type="tel" inputMode="tel" className="input" required defaultValue={p.phone} autoComplete="tel" />
-              <p className="field-hint">Shared with customers only for confirmed bookings.</p>
-            </div>
-            <div className="field">
-              <label htmlFor="instagram">Instagram</label>
-              <input id="instagram" name="instagram" className="input" maxLength={200} defaultValue={p.instagram ?? ""} placeholder="@yourhandle" autoCapitalize="none" spellCheck={false} />
-            </div>
-          </div>
-        </ActionForm>
-      </section>
-
-      <section id="areas" className="mt-8 scroll-mt-20">
-        <h2 className="text-2xl">Service areas and specialties</h2>
-        <p className="mt-1 text-sm text-muted">Customers in these areas see your free slots. Choose only places you can reach on time.</p>
-        <ActionForm action={saveAreasAction} submitLabel="Save areas and specialties" resetOnSuccess={false} className="card mt-3 space-y-5 p-4 sm:p-5">
-          <fieldset>
-            <legend className="text-sm font-semibold text-plum-ink">Specialties</legend>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {categories.map((c) => (
-                <label key={c.slug} className="chip cursor-pointer has-[:checked]:border-plum has-[:checked]:bg-plum has-[:checked]:text-ivory">
-                  <input type="checkbox" name="services" value={c.slug} defaultChecked={p.services.includes(c.slug)} className="sr-only" />
-                  {c.name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <div className="space-y-1.5 pt-2">
-            <MultiLocationPicker
-              name="localities"
-              mode="id"
-              label="Service areas"
-              hint="Search Google Maps to add areas you can travel to. Each chosen area appears as a tag."
-              defaultValue={p.localities}
-              availableLocalities={localities.map((l) => ({ id: l.id, name: l.name, zone: l.zone }))}
-              placeholder="Click to search and add service areas with Google Maps..."
-            />
-          </div>
-          <div className="field max-w-xs">
-            <label htmlFor="max_bookings_per_day">
-              Most bookings per day <span className="font-normal text-muted">(optional)</span>
-            </label>
-            <input id="max_bookings_per_day" name="max_bookings_per_day" type="number" inputMode="numeric" min={1} max={20} className="input" defaultValue={p.max_bookings_per_day ?? ""} placeholder="No limit" />
-          </div>
-        </ActionForm>
-        <div className="mt-3">
-          <AreaSearch />
-        </div>
-      </section>
-
-      <section id="portfolio" className="mt-8 scroll-mt-20">
-        <h2 className="text-2xl">Portfolio</h2>
-        <p className="mt-1 text-sm text-muted">Photos of your past work, shown on your profile ({p.portfolio.length}/24).</p>
-        {p.portfolio.length > 0 && (
-          <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-            {p.portfolio.map((ph) => (
-              <li key={ph.id} className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={ph.image_url} alt={ph.caption || "Portfolio photo"} loading="lazy" decoding="async" className="aspect-square w-full rounded-[var(--radius-sm)] object-cover" />
-                <ActionForm action={removePortfolioAction} submitLabel="Remove" pendingLabel="…" danger className="absolute inset-x-1 bottom-1 [&>div]:mt-0 [&_p]:hidden [&_button]:w-full [&_button]:min-h-9">
-                  <input type="hidden" name="id" value={ph.id} />
-                </ActionForm>
-              </li>
-            ))}
-          </ul>
-        )}
-        <ActionForm action={addPortfolioAction} submitLabel="Add to portfolio" pendingLabel="Uploading…" encType="multipart/form-data" className="card mt-3 space-y-4 p-4 sm:p-5">
-          <PhotoInput name="images" label="Add photos" multiple max={8} required />
-          <div className="field">
-            <label htmlFor="caption">
-              Caption <span className="font-normal text-muted">(optional)</span>
-            </label>
-            <input id="caption" name="caption" className="input" maxLength={120} placeholder="e.g. Bridal mehndi, Kondapur, 2026" />
-          </div>
-        </ActionForm>
-      </section>
+      <ProfileSectionsManager
+        profile={p}
+        categories={categories}
+        localities={localities}
+        saveProfileAction={saveProfileAction}
+        saveAreasAction={saveAreasAction}
+        addPortfolioAction={addPortfolioAction}
+        removePortfolioAction={removePortfolioAction}
+      />
 
       <section className="mt-8 card p-4 sm:p-5">
         <h2 className="text-xl">Account</h2>

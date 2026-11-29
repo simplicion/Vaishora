@@ -5,9 +5,8 @@ import { requireArtist } from "@/server/artist-auth";
 import { getDb } from "@/server/db";
 import { artistBalance, marginFor } from "@/server/ledger";
 import { cachedSettings } from "@/server/cached";
-import { maskAccount } from "@/server/vault";
-import { ActionForm } from "@/components/admin/ActionForm";
 import { Badge, PageHeader, StatTile } from "@/components/artist/ui";
+import { BankAndPayoutManager } from "@/components/artist/BankAndPayoutManager";
 import { requestPayoutAction, saveBankAction } from "../../actions";
 import { formatPaise } from "@/lib/money";
 import { formatIstDate } from "@/lib/time";
@@ -64,96 +63,16 @@ async function Payouts() {
         </ul>
       </details>
 
-      <section className="mt-6">
-        <h2 className="text-2xl">Withdraw</h2>
-        {open ? (
-          <p className="card mt-3 p-4 text-sm">
-            Your payout of <strong>{formatPaise(open.amount_paise)}</strong> requested on {formatIstDate(open.requested_at)} is {open.status === "approved" ? "approved and being sent" : "waiting for approval"}. You’ll get an email once it reaches your bank.
-          </p>
-        ) : a.status !== "active" ? (
-          <p className="card mt-3 p-4 text-sm text-muted">Payouts open once your account is verified.</p>
-        ) : !b ? (
-          <p className="card mt-3 p-4 text-sm text-muted">Add your bank account below to request payouts.</p>
-        ) : (
-          <ActionForm action={requestPayoutAction} submitLabel="Request payout" pendingLabel="Requesting…" className="card mt-3 p-4 sm:p-5">
-            <div className="field max-w-xs">
-              <label htmlFor="amount">Amount (₹)</label>
-              <input
-                id="amount"
-                name="amount"
-                type="number"
-                inputMode="decimal"
-                min={settings.payout_min_paise / 100}
-                max={Math.max(0, bal.available_paise) / 100}
-                step="0.01"
-                required
-                disabled={!canRequest}
-                defaultValue={canRequest ? Math.floor(bal.available_paise / 100) : undefined}
-                className="input"
-              />
-              <p className="field-hint">
-                To {b.holder_name} · {maskAccount(b.account_last4)} · {b.ifsc}
-              </p>
-            </div>
-            {!canRequest && <p className="mt-2 text-sm text-muted">You can request a payout when your available balance reaches {formatPaise(settings.payout_min_paise)}.</p>}
-          </ActionForm>
-        )}
-      </section>
-
-      <section id="bank" className="mt-8 scroll-mt-20">
-        <h2 className="text-2xl">Bank account</h2>
-        {b && (
-          <div className="card mt-3 flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
-            <div>
-              <p className="font-semibold text-plum-ink">
-                {b.holder_name} · {maskAccount(b.account_last4)}
-              </p>
-              <p className="text-muted">
-                {b.bank_name ? `${b.bank_name} · ` : ""}
-                {b.ifsc}
-                {b.upi_id ? ` · UPI ${b.upi_id}` : ""}
-              </p>
-            </div>
-            {b.verified_at ? <Badge tone="success">Verified</Badge> : <Badge tone="warning">Verification pending</Badge>}
-          </div>
-        )}
-        <details className="mt-3" open={!b}>
-          <summary className="link tap-link cursor-pointer text-sm">{b ? "Change bank account" : "Add bank account"}</summary>
-          <ActionForm action={saveBankAction} submitLabel="Save bank account" className="card mt-3 space-y-4 p-4 sm:p-5">
-            <div className="field">
-              <label htmlFor="holder_name">Account holder name</label>
-              <input id="holder_name" name="holder_name" className="input" required maxLength={80} autoComplete="name" autoCapitalize="words" />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="field">
-                <label htmlFor="account">Account number</label>
-                <input id="account" name="account" className="input" required inputMode="numeric" pattern="[0-9 ]{9,22}" autoComplete="off" />
-              </div>
-              <div className="field">
-                <label htmlFor="account_confirm">Re-enter account number</label>
-                <input id="account_confirm" name="account_confirm" className="input" required inputMode="numeric" pattern="[0-9 ]{9,22}" autoComplete="off" />
-              </div>
-              <div className="field">
-                <label htmlFor="ifsc">IFSC code</label>
-                <input id="ifsc" name="ifsc" className="input uppercase" required maxLength={11} placeholder="HDFC0001234" autoCapitalize="characters" spellCheck={false} />
-              </div>
-              <div className="field">
-                <label htmlFor="bank_name">
-                  Bank name <span className="font-normal text-muted">(optional)</span>
-                </label>
-                <input id="bank_name" name="bank_name" className="input" maxLength={80} />
-              </div>
-              <div className="field sm:col-span-2">
-                <label htmlFor="upi_id">
-                  UPI ID <span className="font-normal text-muted">(optional)</span>
-                </label>
-                <input id="upi_id" name="upi_id" className="input" maxLength={80} placeholder="name@okhdfc" autoCapitalize="none" spellCheck={false} />
-              </div>
-            </div>
-            <p className="text-xs text-muted">Your account number is encrypted and only the last 4 digits are shown. Changing it sends you an email alert and needs re-verification before the next payout.</p>
-          </ActionForm>
-        </details>
-      </section>
+      <BankAndPayoutManager
+        bank={b ?? null}
+        openPayout={open}
+        availablePaise={bal.available_paise}
+        payoutMinPaise={settings.payout_min_paise}
+        artistStatus={a.status}
+        canRequest={canRequest}
+        saveBankAction={saveBankAction}
+        requestPayoutAction={requestPayoutAction}
+      />
 
       <section className="mt-8">
         <h2 className="text-2xl">Payout history</h2>
