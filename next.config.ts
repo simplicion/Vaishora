@@ -29,9 +29,13 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/artist-portal/login", destination: "/account?artist=1", permanent: false }];
   },
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/models/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/designs/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
     ];

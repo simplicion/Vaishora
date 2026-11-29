@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { listCategories, listDesigns, listLocalities, listPricingRules, listPublicArtists } from "./catalog";
+import { listPublishedReviews, reviewSummary } from "./reviews";
 import { getSettings } from "./settings";
 
 // Catalogue reads are cached and tagged; admin mutations call revalidateTag("catalog").
@@ -46,4 +47,18 @@ export async function cachedArtists() {
   cacheLife("minutes");
   const s = await getSettings();
   return listPublicArtists({ includeDemo: s.allow_demo_artists });
+}
+
+export async function cachedPublishedReviews(limit = 9) {
+  "use cache";
+  cacheTag("reviews");
+  cacheLife("minutes");
+  return listPublishedReviews(limit);
+}
+
+export async function cachedReviewSummary() {
+  "use cache";
+  cacheTag("reviews");
+  cacheLife("minutes");
+  return reviewSummary();
 }

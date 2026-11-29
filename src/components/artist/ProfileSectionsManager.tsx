@@ -1,13 +1,23 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { Drawer } from "@/components/ui/Drawer";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { PhotoInput } from "@/components/artist/PhotoInput";
-import { MultiLocationPicker } from "@/components/address/MultiLocationPicker";
 import { Badge } from "@/components/artist/ui";
 import type { ArtistProfile } from "@/server/artist-portal";
 import type { ActionState } from "@/app/admin/actions";
+
+const MultiLocationPicker = dynamic(
+  () => import("@/components/address/MultiLocationPicker").then((m) => m.MultiLocationPicker),
+  {
+    loading: () => (
+      <div className="h-28 w-full animate-pulse rounded-[var(--radius-md)] border border-dashed border-rose/30 bg-blush/30" />
+    ),
+    ssr: false,
+  }
+);
 
 export function ProfileSectionsManager({
   profile: p,

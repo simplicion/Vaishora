@@ -1,14 +1,11 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { DesignStudio } from "@/components/studio/DesignStudio";
 import { ArtistShowcase, FinalCta, HowItWorks, PopularDesigns, Services, WhyVaishora } from "@/components/home/Sections";
 import { VideoShowcase } from "@/components/videos/VideoShowcase";
 import { ReviewsSection } from "@/components/reviews/ReviewsSection";
 import type { ShowcaseVideo } from "@/lib/showcase-videos";
 import { youTubeId } from "@/lib/youtube";
-import { listPublishedReviews, reviewSummary } from "@/server/reviews";
-import { cachedArtists, cachedCategories, cachedDesigns } from "@/server/cached";
-import { getDb } from "@/server/db";
+import { cachedArtists, cachedCategories, cachedDesigns, cachedPublishedReviews, cachedReviewSummary } from "@/server/cached";
 import type { StudioDesign } from "@/components/studio/types";
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/site/JsonLd";
@@ -86,9 +83,7 @@ async function Artists() {
 }
 
 async function Reviews() {
-  await connection();
-  const db = await getDb();
-  const [reviews, summary] = await Promise.all([listPublishedReviews(9, db), reviewSummary(db)]);
+  const [reviews, summary] = await Promise.all([cachedPublishedReviews(9), cachedReviewSummary()]);
   return <ReviewsSection reviews={reviews} summary={summary} />;
 }
 

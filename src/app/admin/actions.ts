@@ -529,6 +529,8 @@ export async function moderateReviewAction(_: ActionState, form: FormData): Prom
     const db = await getDb();
     await db.query(`UPDATE reviews SET status = $2, moderated_by = $3, moderated_at = now() WHERE id = $1`, [id, status, user.id]);
     await audit(user.id, "review_moderate", "review", id, { status });
+    updateTag("reviews");
+    updateTag("artists");
     revalidatePath("/admin/reviews");
     revalidatePath("/");
     return { ok: `Review ${status}.` };
@@ -561,6 +563,8 @@ export async function addExternalReviewAction(_: ActionState, form: FormData): P
       [data.reviewer_name, data.rating, data.body, data.source, data.source_url ?? null, data.evidence_note ?? null, data.reviewed_on ?? null, user.id],
     );
     await audit(user.id, "review_add_external", "review", r[0].id, { source: data.source, source_url: data.source_url });
+    updateTag("reviews");
+    updateTag("artists");
     revalidatePath("/admin/reviews");
     revalidatePath("/");
     return { ok: "Review added and published." };
