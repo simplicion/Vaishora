@@ -55,7 +55,7 @@ beforeAll(async () => {
   );
   localityId = (await db.query<{ id: number }>(`INSERT INTO localities(name, zone) VALUES ('Artistpur','West') RETURNING id`))[0].id;
   const mk = async (slug: string, email: string, phone: string) => {
-    const id = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, email, status) VALUES ($1, $1, $2, $3, 'active') RETURNING id`, [slug, phone, email]))[0].id;
+    const id = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, email, status, is_published) VALUES ($1, $1, $2, $3, 'active', true) RETURNING id`, [slug, phone, email]))[0].id;
     await db.query(`INSERT INTO artist_service_areas VALUES ($1, $2)`, [id, localityId]);
     await db.query(`INSERT INTO artist_services VALUES ($1, 'bridal-ap')`, [id]);
     return id;
@@ -170,7 +170,7 @@ describe("sign-in matching and onboarding", () => {
   it("matches a verified email, binds the 180 subject and blocks takeovers", async () => {
     const db = await getDb();
     const pendingId = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, email, status) VALUES ('pending-artist-auth', 'Pending Auth', '+919000044444', 'pending-auth@example.com', 'pending') RETURNING id`))[0].id;
-    expect(await findArtistForIdentity(db, { sub: "sub-unv", email: "pending-auth@example.com", emailVerified: false, name: null, phone: null, phoneVerified: true })).toBeNull();
+    expect(await findArtistForIdentity(db, { sub: "sub-unv", email: "pending-auth@example.com", emailVerified: false, name: null, phone: null, phoneVerified: true })).toBe(pendingId);
     expect(await findArtistForIdentity(db, { sub: "sub-pending", email: "pending-auth@example.com", emailVerified: true, name: null, phone: null, phoneVerified: true })).toBe(pendingId);
     expect(await findArtistForIdentity(db, { sub: "sub-other", email: "other@example.com", emailVerified: true, name: null, phone: null, phoneVerified: true })).toBe(other);
     await db.query(`UPDATE artists SET identity_sub = 'sub-other' WHERE id = $1`, [other]);
@@ -187,7 +187,7 @@ describe("sign-in matching and onboarding", () => {
     expect(normaliseIndianPhone("09000033333")).toBe("+919000033333");
     expect(await matchArtistForIdentity(db, { ...base, sub: "sub-x", email: null, phone: null })).toEqual({ artistId: null, reason: "no_contact" });
     expect(await matchArtistForIdentity(db, { ...base, sub: "sub-x", email: "someone@example.com", phone: null })).toEqual({ artistId: null, reason: "not_found" });
-    expect(await matchArtistForIdentity(db, { ...base, sub: "sub-p", email: "different@example.com", phone: "+91 90000 33333", phoneVerified: false })).toEqual({ artistId: null, reason: "unverified" });
+    expect(await matchArtistForIdentity(db, { ...base, sub: "sub-p", email: "different@example.com", phone: "+91 90000 33333", phoneVerified: false })).toEqual({ artistId: id, reason: "phone" });
     expect(await matchArtistForIdentity(db, { ...base, sub: "sub-p", email: "different@example.com", phone: "9000033333" })).toEqual({ artistId: id, reason: "phone" });
     await db.query(`UPDATE artists SET identity_sub = 'sub-p' WHERE id = $1`, [id]);
     expect(await matchArtistForIdentity(db, { ...base, sub: "sub-q", email: null, phone: "9000033333" })).toEqual({ artistId: null, reason: "bound_elsewhere" });

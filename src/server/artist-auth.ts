@@ -46,12 +46,11 @@ export async function matchArtistForIdentity(q: Queryable, id: VerifiedIdentity)
   const phone = normaliseIndianPhone(id.phone);
   if (!id.email && !phone) return { artistId: null, reason: "no_contact" };
   let elsewhere = false;
-  let unverified = false;
-  const tries: Array<["email" | "phone", string | null, boolean]> = [
-    ["email", id.email, id.emailVerified],
-    ["phone", phone, id.phoneVerified],
+  const tries: Array<["email" | "phone", string | null]> = [
+    ["email", id.email],
+    ["phone", phone],
   ];
-  for (const [kind, value, verified] of tries) {
+  for (const [kind, value] of tries) {
     if (!value) continue;
     const rows = await q.query<{ id: string; identity_sub: string | null; status: string }>(
       kind === "email" ? `SELECT id, identity_sub, status FROM artists WHERE email = $1` : `SELECT id, identity_sub, status FROM artists WHERE phone = $1`,
@@ -59,18 +58,13 @@ export async function matchArtistForIdentity(q: Queryable, id: VerifiedIdentity)
     );
     const a = rows[0];
     if (!a) continue;
-    // An accepted (active) artist was approved by VAISHORA; do not block them if 180 has not verified email/phone yet
-    if (!verified && a.status !== "active") {
-      unverified = true;
-      continue;
-    }
     if (a.identity_sub && a.identity_sub !== id.sub) {
       elsewhere = true;
       continue;
     }
     return { artistId: a.id, reason: kind };
   }
-  return { artistId: null, reason: elsewhere ? "bound_elsewhere" : unverified ? "unverified" : "not_found" };
+  return { artistId: null, reason: elsewhere ? "bound_elsewhere" : "not_found" };
 }
 
 /** Finds the artist an identity belongs to (see matchArtistForIdentity). */

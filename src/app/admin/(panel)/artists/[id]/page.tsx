@@ -20,7 +20,7 @@ const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${St
 
 interface ArtistRow {
   id: string; slug: string; name: string; phone: string; bio: string; instagram: string | null; facebook: string | null; youtube: string | null; experience_years: number | null; experience_verified: boolean;
-  skill_level: string; status: string; verified_at: string | null; verification_notes: string | null; is_demo: boolean; user_id: string | null; photo_url: string | null;
+  skill_level: string; status: string; verified_at: string | null; verification_notes: string | null; is_demo: boolean; is_published: boolean; user_id: string | null; photo_url: string | null;
   email: string | null; areas_text: string; experience_text: string; portfolio_url: string | null; application_note: string; applied_at: string | null; languages: string;
   rejection_reason: string | null; margin_bp: number | null; identity_sub: string | null;
 }
@@ -91,6 +91,7 @@ async function Editor({ params, searchParams }: { params: Promise<{ id: string }
             <span className="field-hint">To notify the artist by email, use the approve / reject / suspend buttons below instead.</span>
           </label>
           <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="verified" defaultChecked={!!a?.verified_at} /> Identity and work verified (shows a Verified badge){a?.verified_at && ` — since ${formatIstDate(a.verified_at)}`}</label>
+          <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="is_published" defaultChecked={a?.is_published} /> Profile published (visible to customers on main website)</label>
           <label className="field md:col-span-2"><span className="label">Verification notes (internal)</span><textarea name="verification_notes" defaultValue={a?.verification_notes ?? ""} className="input" placeholder="Documents checked, trial session, references" /></label>
         </div>
 

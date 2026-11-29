@@ -29,7 +29,7 @@ beforeAll(async () => {
   await db.query(`INSERT INTO design_categories(slug, name) VALUES ('rv-cat', 'RV') ON CONFLICT DO NOTHING`);
   design = (await db.query<{ id: string }>(`INSERT INTO designs(slug, name, category_slug, region, complexity, duration_minutes, base_price_paise, status) VALUES ('rv-design','RV Design','rv-cat','palm','simple',60,50000,'active') RETURNING id`))[0].id;
   locality = (await db.query<{ id: number }>(`INSERT INTO localities(name, zone) VALUES ('RV Locality','West') RETURNING id`))[0].id;
-  artist = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, status) VALUES ('rv-artist','Rani Verma','+919000044444','active') RETURNING id`))[0].id;
+  artist = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, status, is_published) VALUES ('rv-artist','Rani Verma','+919000044444','active', true) RETURNING id`))[0].id;
   customer = (await db.query<{ id: string }>(`INSERT INTO customers(name, phone, email, gender, profile_completed_at) VALUES ('Kavya','+919811155555','kavya@example.com','female',now()) RETURNING id`))[0].id;
 });
 

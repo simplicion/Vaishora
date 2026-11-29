@@ -251,6 +251,7 @@ export async function saveArtistAction(_: ActionState, form: FormData): Promise<
         skill_level: z.enum(["standard", "senior", "bridal_specialist"]),
         status: z.enum(["pending", "active", "suspended", "rejected"]),
         verified: z.boolean(),
+        is_published: z.boolean(),
         verification_notes: z.string().max(500),
         email: z.union([z.literal(""), z.string().toLowerCase().email("Enter a valid sign-in email")]),
       })
@@ -268,6 +269,7 @@ export async function saveArtistAction(_: ActionState, form: FormData): Promise<
         skill_level: s(form.get("skill_level")),
         status: s(form.get("status")),
         verified: form.get("verified") === "on",
+        is_published: form.get("is_published") === "on",
         verification_notes: s(form.get("verification_notes")),
       });
     const localities = form.getAll("localities").map((v) => Number(v)).filter(Number.isFinite);
@@ -308,16 +310,17 @@ export async function saveArtistAction(_: ActionState, form: FormData): Promise<
         await q.query(
           `UPDATE artists SET slug=$2, name=$3, phone=$4, bio=$5, instagram=$6, facebook=$7, youtube=$8, experience_years=$9, experience_verified=$10, skill_level=$11, status=$12,
              verification_notes=$13, verified_at = CASE WHEN $14 THEN COALESCE(verified_at, now()) ELSE NULL END,
-             identity_sub = CASE WHEN email IS DISTINCT FROM $15 THEN NULL ELSE identity_sub END, email = $15, updated_at=now() WHERE id=$1`,
-          [id, ...vals, data.verified, email],
+             identity_sub = CASE WHEN email IS DISTINCT FROM $15 THEN NULL ELSE identity_sub END, email = $15,
+             is_published = $16, updated_at=now() WHERE id=$1`,
+          [id, ...vals, data.verified, email, data.is_published],
         );
         const linked = (await q.query<{ user_id: string | null }>(`SELECT user_id FROM artists WHERE id = $1`, [id]))[0];
         if (linked?.user_id && email) await q.query(`UPDATE users SET email = $2 WHERE id = $1 AND role = 'artist'`, [linked.user_id, email]);
       } else {
         const r = await q.query<{ id: string }>(
-          `INSERT INTO artists(slug, name, phone, bio, instagram, facebook, youtube, experience_years, experience_verified, skill_level, status, verification_notes, verified_at, email)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, CASE WHEN $13 THEN now() END, $14) RETURNING id`,
-          [...vals, data.verified, email],
+          `INSERT INTO artists(slug, name, phone, bio, instagram, facebook, youtube, experience_years, experience_verified, skill_level, status, verification_notes, verified_at, email, is_published)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, CASE WHEN $13 THEN now() END, $14, $15) RETURNING id`,
+          [...vals, data.verified, email, data.is_published],
         );
         id = r[0].id;
       }
@@ -694,6 +697,7 @@ export async function reviewArtistAction(_: ActionState, form: FormData): Promis
     await db.query(
       `UPDATE artists SET status = $2, reviewed_by = $3, updated_at = now(),
          verified_at = CASE WHEN $2 = 'active' THEN COALESCE(verified_at, now()) ELSE verified_at END,
+         is_published = CASE WHEN $2 = 'active' THEN true WHEN $2 IN ('rejected', 'suspended') THEN false ELSE is_published END,
          rejection_reason = CASE WHEN $2 = 'rejected' THEN $4 ELSE NULL END,
          verification_notes = CASE WHEN $4 <> '' THEN $4 ELSE verification_notes END
        WHERE id = $1`,

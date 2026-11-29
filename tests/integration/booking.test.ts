@@ -54,7 +54,7 @@ beforeAll(async () => {
   );
   await db.query(`INSERT INTO pricing_rules(code, group_code, label, is_default) VALUES ('hands_one','hands','One hand',true), ('side_front','side','Front',true), ('coverage_full','coverage','Full',true)`);
   localityId = (await db.query<{ id: number }>(`INSERT INTO localities(name, zone) VALUES ('Kondapur','West') RETURNING id`))[0].id;
-  const artist = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, status) VALUES ('only-artist','Only Artist','+919000000001','active') RETURNING id`))[0].id;
+  const artist = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, status, is_published) VALUES ('only-artist','Only Artist','+919000000001','active', true) RETURNING id`))[0].id;
   await db.query(`INSERT INTO artist_services VALUES ($1, 'mandala')`, [artist]);
   await db.query(`INSERT INTO artist_service_areas VALUES ($1, $2)`, [artist, localityId]);
   for (let wd = 0; wd < 7; wd++) await db.query(`INSERT INTO artist_availability(artist_id, weekday, start_minute, end_minute) VALUES ($1,$2,540,1200)`, [artist, wd]);

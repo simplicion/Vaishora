@@ -51,9 +51,9 @@ const DESIGN_SELECT = `
          COALESCE((SELECT jsonb_agg(jsonb_build_object('name', l.name, 'lat', l.lat, 'lng', l.lng, 'zone', l.zone)) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = d.artist_id AND l.lat IS NOT NULL), '[]'::jsonb) AS service_locations
   FROM designs d JOIN design_categories c ON c.slug = d.category_slug LEFT JOIN artists ar ON ar.id = d.artist_id`;
 
-/** Publicly listed: not draft, approved, category active, and (if an artist's) the artist is active. */
-// An artist's own design is listed only while they keep it live (status 'active').
-const PUBLIC_WHERE = `d.status <> 'draft' AND c.active AND d.review_status = 'approved' AND (d.artist_id IS NULL OR (ar.status = 'active' AND d.status = 'active'))`;
+/** Publicly listed: not draft, approved, category active, and (if an artist's) the artist is active and published. */
+// An artist's own design is listed only while they keep it live (status 'active') and their profile published.
+const PUBLIC_WHERE = `d.status <> 'draft' AND c.active AND d.review_status = 'approved' AND (d.artist_id IS NULL OR (ar.status = 'active' AND ar.is_published = true AND d.status = 'active'))`;
 
 export async function listDesigns(opts: { includeInactive?: boolean } = {}, q?: Queryable): Promise<Design[]> {
   const db = q ?? (await getDb());
@@ -117,6 +117,7 @@ export interface PublicArtist {
   experience_verified: boolean;
   skill_level: string;
   verified: boolean;
+  is_published: boolean;
   is_demo: boolean;
   specialties: string[];
   localities: string[];
@@ -136,14 +137,14 @@ export async function listPublicArtists(opts: { includeDemo: boolean; slug?: str
   return db.query<PublicArtist>(
     `SELECT a.id, a.slug, a.name, a.bio, a.photo_url, a.instagram, a.facebook, a.youtube,
             CASE WHEN a.experience_verified THEN a.experience_years END AS experience_years,
-            a.experience_verified, a.skill_level, (a.verified_at IS NOT NULL) AS verified, a.is_demo,
+            a.experience_verified, a.skill_level, (a.verified_at IS NOT NULL) AS verified, a.is_published, a.is_demo,
             COALESCE((SELECT array_agg(c.name ORDER BY c.sort) FROM artist_services s JOIN design_categories c ON c.slug = s.category_slug WHERE s.artist_id = a.id), '{}') AS specialties,
             COALESCE((SELECT array_agg(l.name ORDER BY l.name) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = a.id), '{}') AS localities,
             COALESCE((SELECT jsonb_agg(jsonb_build_object('image_url', p.image_url, 'caption', p.caption) ORDER BY p.sort) FROM artist_portfolios p WHERE p.artist_id = a.id), '[]'::jsonb) AS portfolio,
             (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.artist_id = a.id AND r.status = 'published') AS rating,
             (SELECT count(*)::int FROM reviews r WHERE r.artist_id = a.id AND r.status = 'published') AS review_count
      FROM artists a
-     WHERE a.status = 'active' AND (NOT a.is_demo OR $1)${extra}
+     WHERE a.status = 'active' AND a.is_published = true AND (NOT a.is_demo OR $1)${extra}
      ORDER BY a.is_demo, a.verified_at NULLS LAST, a.name`,
     params,
   );

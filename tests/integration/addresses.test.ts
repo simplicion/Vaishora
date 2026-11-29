@@ -42,7 +42,7 @@ beforeAll(async () => {
   await db.query(`INSERT INTO designs(slug, name, category_slug, region, complexity, duration_minutes, base_price_paise, status) VALUES ('addr-design','Addr Design','addr-cat','palm','simple',60,50000,'active')`);
   kondapur = (await db.query<{ id: number }>(`INSERT INTO localities(name, zone, lat, lng) VALUES ('Kondapur Test','West',17.4700,78.3600) RETURNING id`))[0].id;
   gachibowli = (await db.query<{ id: number }>(`INSERT INTO localities(name, zone, lat, lng) VALUES ('Gachibowli Test','West',17.4400,78.3480) RETURNING id`))[0].id;
-  const artist = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, status) VALUES ('addr-artist','Addr Artist','+919000033333','active') RETURNING id`))[0].id;
+  const artist = (await db.query<{ id: string }>(`INSERT INTO artists(slug, name, phone, status, is_published) VALUES ('addr-artist','Addr Artist','+919000033333','active', true) RETURNING id`))[0].id;
   await db.query(`INSERT INTO artist_services VALUES ($1,'addr-cat')`, [artist]);
   await db.query(`INSERT INTO artist_service_areas VALUES ($1,$2), ($1,$3)`, [artist, kondapur, gachibowli]);
   for (let wd = 0; wd < 7; wd++) await db.query(`INSERT INTO artist_availability(artist_id, weekday, start_minute, end_minute) VALUES ($1,$2,480,1260)`, [artist, wd]);

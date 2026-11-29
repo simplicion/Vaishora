@@ -121,6 +121,27 @@ export async function saveAreasAction(_: ActionState, form: FormData): Promise<A
   }
 }
 
+export async function togglePublishAction(): Promise<{ ok?: string; error?: string; is_published?: boolean }> {
+  try {
+    const a = await artistForAction();
+    const db = await getDb();
+    const artist = (await db.query<{ status: string; is_published: boolean }>(`SELECT status, is_published FROM artists WHERE id = $1`, [a.id]))[0];
+    if (!artist) return { error: "Artist profile not found." };
+    if (artist.status !== "active") {
+      return { error: "Your profile cannot be published until your account is verified by the VAISHORA team." };
+    }
+    const nextState = !artist.is_published;
+    await db.query(`UPDATE artists SET is_published = $2, updated_at = now() WHERE id = $1`, [a.id, nextState]);
+    await audit(a.user_id, "artist_publish_toggle", "artist", a.id, { is_published: nextState });
+    refreshPublic();
+    revalidatePath("/artist-portal", "layout");
+    revalidatePath("/artist-portal/profile");
+    return { ok: nextState ? "Your profile is now published and live on the website!" : "Your profile is now unpublished (hidden from customers).", is_published: nextState };
+  } catch (e) {
+    return { error: (e as Error).message || "Could not update publishing status." };
+  }
+}
+
 /** Adds a real Hyderabad area (picked from Google Maps) to the artist's service areas. */
 export async function addServiceAreaAction(placeId: string, session?: string): Promise<{ ok?: string; error?: string; locality?: { id: number; name: string } }> {
   try {

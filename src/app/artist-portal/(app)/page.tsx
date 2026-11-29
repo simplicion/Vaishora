@@ -76,7 +76,7 @@ async function Dashboard() {
               <span className="inline-flex rounded-full bg-gold px-2.5 py-0.5 text-xs font-semibold text-plum-ink">Pending verification</span>
               <h2 className="mt-3 text-3xl text-ivory">Your artist account is under verification</h2>
               <p className="mt-2 text-sm text-blush">
-                Our team is reviewing your application and work. This usually takes 2–3 working days. We will email {a.email ?? "you"} the moment you are approved.
+                Our team is reviewing your application and work. You can complete your profile details, service areas, working hours, and portfolio below while we review. We will email {a.email ?? "you"} the moment you are approved.
               </p>
             </>
           )}
@@ -112,8 +112,11 @@ async function Dashboard() {
             ))}
           </ol>
           <div className="mt-5 flex flex-wrap gap-2">
+            <Link href="/artist-portal/profile" className="btn btn-on-plum btn-sm font-semibold">
+              Complete your profile →
+            </Link>
             {phone && (
-              <a href={`tel:${phone}`} className="btn btn-on-plum btn-sm">
+              <a href={`tel:${phone}`} className="btn btn-sm border border-white/30 text-ivory hover:bg-white/10">
                 Call support
               </a>
             )}

@@ -9,6 +9,7 @@ import { cachedCategories, cachedLocalities, cachedSettings } from "@/server/cac
 import { Badge, PageHeader } from "@/components/artist/ui";
 import { initials } from "@/components/artists/ArtistCard";
 import { ProfileSectionsManager } from "@/components/artist/ProfileSectionsManager";
+import { ProfilePublishCard } from "@/components/artist/ProfilePublishCard";
 import { addPortfolioAction, artistSignOutAction, removePortfolioAction, saveAreasAction, saveProfileAction } from "../../actions";
 import { formatPhone } from "@/lib/format";
 import { AdaptiveSkeleton } from "@/components/artist/AdaptiveSkeleton";
@@ -49,7 +50,7 @@ async function Profile() {
           <p className="truncate font-display text-2xl text-plum">{p.name}</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <Badge tone={statusTone}>{statusLabel}</Badge>
-            {p.status === "active" && (
+            {p.status === "active" && p.is_published && (
               <Link href={`/artists/${p.slug}`} target="_blank" className="link text-sm">
                 View public profile
               </Link>
@@ -57,6 +58,8 @@ async function Profile() {
           </div>
         </div>
       </div>
+
+      <ProfilePublishCard status={p.status} isPublished={p.is_published} slug={p.slug} />
 
       <nav className="mt-4 grid grid-cols-3 gap-2" aria-label="More">
         {[
