@@ -87,6 +87,18 @@ export function ProfileSectionsManager({
                 {p.instagram || "Not linked"}
               </p>
             </div>
+            <div>
+              <p className="text-xs text-muted">Facebook</p>
+              <p className="mt-0.5 text-sm font-semibold text-plum-ink truncate">
+                {p.facebook || "Not linked"}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted">YouTube</p>
+              <p className="mt-0.5 text-sm font-semibold text-plum-ink truncate">
+                {p.youtube || "Not linked"}
+              </p>
+            </div>
           </div>
         </div>
       </section>
@@ -324,7 +336,33 @@ export function ProfileSectionsManager({
                 className="input"
                 maxLength={200}
                 defaultValue={p.instagram ?? ""}
-                placeholder="@yourhandle"
+                placeholder="@yourhandle or https://instagram.com/…"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="facebook">Facebook profile or page link</label>
+              <input
+                id="facebook"
+                name="facebook"
+                className="input"
+                maxLength={200}
+                defaultValue={p.facebook ?? ""}
+                placeholder="https://facebook.com/… or username"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="youtube">YouTube channel or link</label>
+              <input
+                id="youtube"
+                name="youtube"
+                className="input"
+                maxLength={200}
+                defaultValue={p.youtube ?? ""}
+                placeholder="https://youtube.com/@channel or @handle"
                 autoCapitalize="none"
                 spellCheck={false}
               />

@@ -19,7 +19,7 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 interface ArtistRow {
-  id: string; slug: string; name: string; phone: string; bio: string; instagram: string | null; experience_years: number | null; experience_verified: boolean;
+  id: string; slug: string; name: string; phone: string; bio: string; instagram: string | null; facebook: string | null; youtube: string | null; experience_years: number | null; experience_verified: boolean;
   skill_level: string; status: string; verified_at: string | null; verification_notes: string | null; is_demo: boolean; user_id: string | null; photo_url: string | null;
   email: string | null; areas_text: string; experience_text: string; portfolio_url: string | null; application_note: string; applied_at: string | null; languages: string;
   rejection_reason: string | null; margin_bp: number | null; identity_sub: string | null;
@@ -77,7 +77,9 @@ async function Editor({ params, searchParams }: { params: Promise<{ id: string }
           <label className="field"><span className="label">Profile URL slug</span><input name="slug" required autoCapitalize="none" spellCheck={false} defaultValue={a?.slug} className="input" /></label>
           <label className="field"><span className="label">Phone (+91…)</span><input name="phone" type="tel" inputMode="tel" autoComplete="off" required defaultValue={a?.phone ?? "+91"} className="input" /></label>
           <label className="field"><span className="label">Sign-in email (180 Identity)</span><input name="email" type="email" autoCapitalize="none" spellCheck={false} autoComplete="off" defaultValue={a?.email ?? ""} className="input" placeholder="artist@example.com" /></label>
-          <label className="field"><span className="label">Instagram</span><input name="instagram" inputMode="url" autoCapitalize="none" spellCheck={false} defaultValue={a?.instagram ?? ""} className="input" /></label>
+          <label className="field"><span className="label">Instagram</span><input name="instagram" inputMode="url" autoCapitalize="none" spellCheck={false} defaultValue={a?.instagram ?? ""} className="input" placeholder="@handle or link" /></label>
+          <label className="field"><span className="label">Facebook</span><input name="facebook" inputMode="url" autoCapitalize="none" spellCheck={false} defaultValue={a?.facebook ?? ""} className="input" placeholder="Facebook profile / page link" /></label>
+          <label className="field"><span className="label">YouTube</span><input name="youtube" inputMode="url" autoCapitalize="none" spellCheck={false} defaultValue={a?.youtube ?? ""} className="input" placeholder="YouTube channel link or handle" /></label>
           <label className="field md:col-span-2"><span className="label">Bio</span><textarea name="bio" maxLength={800} defaultValue={a?.bio} className="input min-h-24" /></label>
           <label className="field"><span className="label">Years of experience</span><input name="experience_years" type="number" inputMode="numeric" min={0} max={60} defaultValue={a?.experience_years ?? ""} className="input" /></label>
           <label className="flex min-h-11 items-center gap-2 text-sm md:self-end md:pb-1"><input type="checkbox" name="experience_verified" defaultChecked={a?.experience_verified} /> Experience verified (shown publicly only when checked)</label>

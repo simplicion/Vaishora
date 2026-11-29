@@ -244,6 +244,8 @@ export async function saveArtistAction(_: ActionState, form: FormData): Promise<
         phone: z.string().regex(/^\+91[6-9]\d{9}$/, "Phone must look like +919876543210"),
         bio: z.string().max(800),
         instagram: z.string().max(120),
+        facebook: z.string().max(200).optional().default(""),
+        youtube: z.string().max(200).optional().default(""),
         experience_years: z.union([z.literal(""), z.coerce.number().int().min(0).max(60)]),
         experience_verified: z.boolean(),
         skill_level: z.enum(["standard", "senior", "bridal_specialist"]),
@@ -259,6 +261,8 @@ export async function saveArtistAction(_: ActionState, form: FormData): Promise<
         phone: s(form.get("phone")),
         bio: s(form.get("bio")),
         instagram: s(form.get("instagram")),
+        facebook: s(form.get("facebook")),
+        youtube: s(form.get("youtube")),
         experience_years: s(form.get("experience_years")),
         experience_verified: form.get("experience_verified") === "on",
         skill_level: s(form.get("skill_level")),
@@ -271,7 +275,20 @@ export async function saveArtistAction(_: ActionState, form: FormData): Promise<
     const db = await getDb();
     await db.tx(async (q) => {
       const exp = data.experience_years === "" ? null : data.experience_years;
-      const vals = [data.slug, data.name, data.phone, data.bio, data.instagram || null, exp, data.experience_verified, data.skill_level, data.status, data.verification_notes];
+      const vals = [
+        data.slug,
+        data.name,
+        data.phone,
+        data.bio,
+        data.instagram || null,
+        data.facebook || null,
+        data.youtube || null,
+        exp,
+        data.experience_verified,
+        data.skill_level,
+        data.status,
+        data.verification_notes,
+      ];
       const phoneTaken = (await q.query<{ id: string }>(
         `SELECT id FROM artists WHERE phone = $1 AND ($2::uuid IS NULL OR id <> $2)`,
         [data.phone, id || null],
@@ -289,17 +306,17 @@ export async function saveArtistAction(_: ActionState, form: FormData): Promise<
       if (id) {
         // Changing the sign-in email unbinds the old 180 account so only the new email can sign in.
         await q.query(
-          `UPDATE artists SET slug=$2, name=$3, phone=$4, bio=$5, instagram=$6, experience_years=$7, experience_verified=$8, skill_level=$9, status=$10,
-             verification_notes=$11, verified_at = CASE WHEN $12 THEN COALESCE(verified_at, now()) ELSE NULL END,
-             identity_sub = CASE WHEN email IS DISTINCT FROM $13 THEN NULL ELSE identity_sub END, email = $13, updated_at=now() WHERE id=$1`,
+          `UPDATE artists SET slug=$2, name=$3, phone=$4, bio=$5, instagram=$6, facebook=$7, youtube=$8, experience_years=$9, experience_verified=$10, skill_level=$11, status=$12,
+             verification_notes=$13, verified_at = CASE WHEN $14 THEN COALESCE(verified_at, now()) ELSE NULL END,
+             identity_sub = CASE WHEN email IS DISTINCT FROM $15 THEN NULL ELSE identity_sub END, email = $15, updated_at=now() WHERE id=$1`,
           [id, ...vals, data.verified, email],
         );
         const linked = (await q.query<{ user_id: string | null }>(`SELECT user_id FROM artists WHERE id = $1`, [id]))[0];
         if (linked?.user_id && email) await q.query(`UPDATE users SET email = $2 WHERE id = $1 AND role = 'artist'`, [linked.user_id, email]);
       } else {
         const r = await q.query<{ id: string }>(
-          `INSERT INTO artists(slug, name, phone, bio, instagram, experience_years, experience_verified, skill_level, status, verification_notes, verified_at, email)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, CASE WHEN $11 THEN now() END, $12) RETURNING id`,
+          `INSERT INTO artists(slug, name, phone, bio, instagram, facebook, youtube, experience_years, experience_verified, skill_level, status, verification_notes, verified_at, email)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, CASE WHEN $13 THEN now() END, $14) RETURNING id`,
           [...vals, data.verified, email],
         );
         id = r[0].id;

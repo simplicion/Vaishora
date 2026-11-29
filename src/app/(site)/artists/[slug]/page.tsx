@@ -10,6 +10,8 @@ import { initials } from "@/components/artists/ArtistCard";
 import { ProfileTabs } from "@/components/artists/ProfileTabs";
 import { JsonLd } from "@/components/site/JsonLd";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
+import { SocialLinks } from "@/components/artists/SocialLinks";
+import { ExpandableBio } from "@/components/artists/ExpandableBio";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -93,7 +95,10 @@ async function Profile({ params }: Params) {
           </span>
         )}
         <div className="min-w-0">
-          <h1 className="text-[2.3rem] md:text-5xl">{a.name}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-[2.3rem] md:text-5xl">{a.name}</h1>
+            <SocialLinks instagram={a.instagram} facebook={a.facebook} youtube={a.youtube} />
+          </div>
           <div className="mt-1.5 flex flex-wrap gap-2 text-sm">
             {a.verified && <span className="font-semibold text-success">Verified by VAISHORA</span>}
             {a.is_demo && <span className="sample-badge rounded-[var(--radius-sm)] py-1">Sample profile for development — not a real artist</span>}
@@ -105,7 +110,7 @@ async function Profile({ params }: Params) {
           </div>
         </div>
       </div>
-      {a.bio && <p className="mt-5 max-w-2xl text-base text-muted md:mt-6 md:text-[1.05rem]">{a.bio}</p>}
+      <ExpandableBio bio={a.bio} />
       <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-3">
         {a.specialties.length > 0 && (
           <div>

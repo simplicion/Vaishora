@@ -111,6 +111,8 @@ export interface PublicArtist {
   bio: string;
   photo_url: string | null;
   instagram: string | null;
+  facebook: string | null;
+  youtube: string | null;
   experience_years: number | null;
   experience_verified: boolean;
   skill_level: string;
@@ -132,7 +134,7 @@ export async function listPublicArtists(opts: { includeDemo: boolean; slug?: str
     extra = ` AND a.slug = $2`;
   }
   return db.query<PublicArtist>(
-    `SELECT a.id, a.slug, a.name, a.bio, a.photo_url, a.instagram,
+    `SELECT a.id, a.slug, a.name, a.bio, a.photo_url, a.instagram, a.facebook, a.youtube,
             CASE WHEN a.experience_verified THEN a.experience_years END AS experience_years,
             a.experience_verified, a.skill_level, (a.verified_at IS NOT NULL) AS verified, a.is_demo,
             COALESCE((SELECT array_agg(c.name ORDER BY c.sort) FROM artist_services s JOIN design_categories c ON c.slug = s.category_slug WHERE s.artist_id = a.id), '{}') AS specialties,

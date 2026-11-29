@@ -58,11 +58,13 @@ export async function saveProfileAction(_: ActionState, form: FormData): Promise
         name: z.string().min(2, "Enter your name").max(80),
         phone: phoneSchema,
         bio: z.string().max(1200, "About you can be up to 1200 characters"),
-        instagram: z.string().max(200).refine((v) => !v || /^(@?[A-Za-z0-9._]{1,30}|https?:\/\/\S+)$/.test(v), "Enter an Instagram handle (@name) or a link"),
+        instagram: z.string().max(200).refine((v) => !v || /^(@?[A-Za-z0-9._]{1,30}|https?:\/\/\S+)$/.test(v), "Enter an Instagram handle (@name) or a link").optional().default(""),
+        facebook: z.string().max(200).refine((v) => !v || /^(@?[A-Za-z0-9._/-]{1,60}|https?:\/\/\S+)$/.test(v), "Enter a Facebook username or link").optional().default(""),
+        youtube: z.string().max(200).refine((v) => !v || /^(@?[A-Za-z0-9._/-]{1,60}|https?:\/\/\S+)$/.test(v), "Enter a YouTube handle or link").optional().default(""),
         experience_years: z.union([z.literal(""), z.coerce.number().int().min(0).max(60)]),
         languages: z.string().max(120),
       })
-      .parse(Object.fromEntries(["name", "phone", "bio", "instagram", "experience_years", "languages"].map((k) => [k, s(form.get(k))])));
+      .parse(Object.fromEntries(["name", "phone", "bio", "instagram", "facebook", "youtube", "experience_years", "languages"].map((k) => [k, s(form.get(k))])));
     const photo = files(form, "photo")[0];
     const db = await getDb();
     const phoneTaken = (await db.query<{ id: string }>(`SELECT id FROM artists WHERE phone = $1 AND id <> $2`, [p.phone, a.id]))[0];
@@ -71,11 +73,11 @@ export async function saveProfileAction(_: ActionState, form: FormData): Promise
     const cur = (await db.query<{ experience_years: number | null }>(`SELECT experience_years FROM artists WHERE id = $1`, [a.id]))[0];
     const years = p.experience_years === "" ? null : p.experience_years;
     await db.query(
-      `UPDATE artists SET name = $2, phone = $3, bio = $4, instagram = $5, experience_years = $6, languages = $7,
-         photo_url = COALESCE($8, photo_url),
-         experience_verified = CASE WHEN $6 IS DISTINCT FROM $9::int THEN false ELSE experience_verified END,
+      `UPDATE artists SET name = $2, phone = $3, bio = $4, instagram = $5, facebook = $6, youtube = $7, experience_years = $8, languages = $9,
+         photo_url = COALESCE($10, photo_url),
+         experience_verified = CASE WHEN $8 IS DISTINCT FROM $11::int THEN false ELSE experience_verified END,
          updated_at = now() WHERE id = $1`,
-      [a.id, p.name, p.phone, p.bio, p.instagram || null, years, p.languages, photoUrl, cur?.experience_years ?? null],
+      [a.id, p.name, p.phone, p.bio, p.instagram || null, p.facebook || null, p.youtube || null, years, p.languages, photoUrl, cur?.experience_years ?? null],
     );
     await db.query(`UPDATE users SET name = $2 WHERE id = $1`, [a.user_id, p.name]);
     await audit(a.user_id, "artist_profile_save", "artist", a.id, { photo: !!photoUrl });

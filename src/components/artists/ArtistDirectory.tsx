@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { PublicArtist } from "@/server/catalog";
 import { initials } from "./ArtistCard";
+import { SocialLinks } from "./SocialLinks";
 import { smartSearch } from "@/lib/search";
 import { getProximityToAreas, HYDERABAD_LOCALITY_COORDS } from "@/lib/geo";
 
@@ -395,31 +396,34 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
                 </div>
 
                 <div className="flex flex-1 flex-col p-4">
-                  <div className="flex items-center gap-3">
-                    {artist.photo_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={artist.photo_url} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-full object-cover" />
-                    ) : (
-                      <span className="grid h-12 w-12 place-items-center rounded-full bg-plum font-display text-lg text-ivory" aria-hidden>
-                        {initials(artist.name)}
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <h3 className="truncate text-[1.35rem]">{artist.name}</h3>
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        {artist.verified && <span className="font-semibold text-success">Verified ✓</span>}
-                        {artist.skill_level === "bridal_specialist" && (
-                          <span className="rounded bg-rose-deep/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-deep">
-                            Bridal Specialist
-                          </span>
-                        )}
-                        {artist.rating != null && artist.review_count > 0 && (
-                          <span className="text-muted">
-                            ★ {artist.rating} ({artist.review_count})
-                          </span>
-                        )}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {artist.photo_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={artist.photo_url} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-full object-cover" />
+                      ) : (
+                        <span className="grid h-12 w-12 place-items-center rounded-full bg-plum font-display text-lg text-ivory" aria-hidden>
+                          {initials(artist.name)}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <h3 className="truncate text-[1.35rem]">{artist.name}</h3>
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          {artist.verified && <span className="font-semibold text-success">Verified ✓</span>}
+                          {artist.skill_level === "bridal_specialist" && (
+                            <span className="rounded bg-rose-deep/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-deep">
+                              Bridal Specialist
+                            </span>
+                          )}
+                          {artist.rating != null && artist.review_count > 0 && (
+                            <span className="text-muted">
+                              ★ {artist.rating} ({artist.review_count})
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
+                    <SocialLinks instagram={artist.instagram} facebook={artist.facebook} youtube={artist.youtube} />
                   </div>
 
                   {artist.specialties.length > 0 && (

@@ -48,6 +48,8 @@ export interface ArtistProfile {
   bio: string;
   photo_url: string | null;
   instagram: string | null;
+  facebook: string | null;
+  youtube: string | null;
   experience_years: number | null;
   experience_verified: boolean;
   languages: string;
@@ -61,7 +63,7 @@ export interface ArtistProfile {
 
 export async function getArtistProfile(q: Queryable, artistId: string): Promise<ArtistProfile | null> {
   const rows = await q.query<ArtistProfile>(
-    `SELECT a.id, a.slug, a.name, a.email, a.phone, a.bio, a.photo_url, a.instagram, a.experience_years, a.experience_verified,
+    `SELECT a.id, a.slug, a.name, a.email, a.phone, a.bio, a.photo_url, a.instagram, a.facebook, a.youtube, a.experience_years, a.experience_verified,
             a.languages, a.city, a.status, a.max_bookings_per_day,
             COALESCE((SELECT array_agg(category_slug) FROM artist_services WHERE artist_id = a.id), '{}') AS services,
             COALESCE((SELECT array_agg(locality_id) FROM artist_service_areas WHERE artist_id = a.id), '{}') AS localities,

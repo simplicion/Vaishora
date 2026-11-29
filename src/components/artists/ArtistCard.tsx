@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { PublicArtist } from "@/server/catalog";
+import { SocialLinks } from "./SocialLinks";
 
 export function initials(name: string) {
   return name
@@ -22,27 +23,30 @@ export function ArtistCard({ artist, className = "" }: { artist: PublicArtist; c
         {artist.portfolio.length === 0 && <div className="col-span-3 aspect-[3/1] bg-blush/70" />}
       </div>
       <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-center gap-3">
-          {artist.photo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={artist.photo_url} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-full object-cover" />
-          ) : (
-            <span className="grid h-12 w-12 place-items-center rounded-full bg-plum font-display text-lg text-ivory" aria-hidden>
-              {initials(artist.name)}
-            </span>
-          )}
-          <div className="min-w-0">
-            <h3 className="truncate text-[1.45rem]">{artist.name}</h3>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              {artist.verified && <span className="font-semibold text-success">Verified</span>}
-              {artist.is_demo && <span className="sample-badge">Sample profile</span>}
-              {artist.rating != null && artist.review_count > 0 && (
-                <span className="text-muted">
-                  ★ {artist.rating} ({artist.review_count})
-                </span>
-              )}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            {artist.photo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={artist.photo_url} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-full object-cover" />
+            ) : (
+              <span className="grid h-12 w-12 place-items-center rounded-full bg-plum font-display text-lg text-ivory" aria-hidden>
+                {initials(artist.name)}
+              </span>
+            )}
+            <div className="min-w-0">
+              <h3 className="truncate text-[1.45rem]">{artist.name}</h3>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {artist.verified && <span className="font-semibold text-success">Verified</span>}
+                {artist.is_demo && <span className="sample-badge">Sample profile</span>}
+                {artist.rating != null && artist.review_count > 0 && (
+                  <span className="text-muted">
+                    ★ {artist.rating} ({artist.review_count})
+                  </span>
+                )}
+              </div>
             </div>
           </div>
+          <SocialLinks instagram={artist.instagram} facebook={artist.facebook} youtube={artist.youtube} />
         </div>
         {artist.specialties.length > 0 && <p className="mt-3 text-sm text-plum-ink line-clamp-2">{artist.specialties.slice(0, 4).join(", ")}</p>}
         {artist.experience_years != null && <p className="text-sm text-muted">{artist.experience_years} years of experience</p>}
