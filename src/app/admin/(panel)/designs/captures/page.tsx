@@ -9,7 +9,7 @@ export const metadata = { title: "Photo review queue" };
 
 async function Content() {
   await connection();
-  await requireRole(["admin"]);
+  await requireRole(["admin", "staff"]);
   const db = await getDb();
   // Latest run of every capture: undecided first, then the ones the model was least sure about.
   const rows = await db.query<CaptureRow>(

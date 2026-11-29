@@ -52,7 +52,7 @@ export async function logoutAction() {
 }
 
 export async function changePasswordAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireRole(["admin", "staff", "artist"]);
+  const user = await requireRole(["admin", "staff"]);
   const pw = s(form.get("password"));
   if (pw.length < 10) return { error: "Use at least 10 characters." };
   const db = await getDb();
@@ -152,7 +152,7 @@ const designSchema = z.object({
 });
 
 export async function saveDesignAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   let id = s(form.get("id"));
   try {
     const d = designSchema.parse({
@@ -213,7 +213,7 @@ export async function saveDesignAction(_: ActionState, form: FormData): Promise<
 }
 
 export async function saveCategoryAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   try {
     const slug = z.string().regex(/^[a-z0-9-]{2,40}$/, "Slug: lowercase letters, numbers and dashes").parse(s(form.get("slug")));
     const name = z.string().min(2).max(60).parse(s(form.get("name")));
@@ -234,7 +234,7 @@ export async function saveCategoryAction(_: ActionState, form: FormData): Promis
 
 // ------------------------------------------------------------------ artists
 export async function saveArtistAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   let id = s(form.get("id"));
   try {
     const data = z
@@ -541,7 +541,7 @@ export async function moderateReviewAction(_: ActionState, form: FormData): Prom
 
 /** Record a review genuinely received outside the site (Google, WhatsApp…), with evidence. */
 export async function addExternalReviewAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   try {
     const data = z
       .object({
@@ -600,7 +600,7 @@ function jsonField(v: FormDataEntryValue | null): unknown {
  * the henna mask ('palm'/'back') and the fitted photo ('palm_photo'/'back_photo').
  */
 export async function createDesignFromPhotoAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   let id = "";
   try {
     if (form.get("rights") !== "on") return { error: "Confirm you own the photo or have permission to use it." };
@@ -686,7 +686,7 @@ export async function createDesignFromPhotoAction(_: ActionState, form: FormData
 
 // ------------------------------------------------------------------ artist verification
 export async function reviewArtistAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   try {
     const id = z.string().uuid().parse(s(form.get("artistId")));
     const decision = z.enum(["approve", "reject", "suspend", "reactivate"]).parse(s(form.get("decision")));
@@ -969,7 +969,7 @@ export async function adminReplyTicketAction(_: ActionState, form: FormData): Pr
  * result here; a new capture run is recorded so every asset stays traceable to its source.
  */
 export async function reprojectDesignAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   try {
     const runId = z.string().uuid().parse(s(form.get("run_id")));
     const frameVersion = z.coerce.number().int().min(1).max(1000).parse(s(form.get("frame_version")));
@@ -1021,7 +1021,7 @@ export async function reprojectDesignAction(_: ActionState, form: FormData): Pro
  * (exported only when the photo owner consented), "rejected" keeps it out, "pending" undoes the decision.
  */
 export async function reviewCaptureAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   try {
     const runId = z.string().uuid().parse(s(form.get("run_id")));
     const status = z.enum(["approved", "rejected", "pending"]).parse(s(form.get("status")));

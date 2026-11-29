@@ -157,10 +157,16 @@ async function Dashboard() {
   );
 }
 
-export default function AdminHome() {
+export default async function AdminHome(props: { searchParams?: Promise<{ unauthorized?: string }> }) {
+  const sp = props.searchParams ? await props.searchParams : undefined;
   return (
     <>
       <h1 className="text-[2.25rem] sm:text-4xl">Dashboard</h1>
+      {sp?.unauthorized && (
+        <p className="mt-3 rounded-[var(--radius-sm)] bg-danger/10 px-4 py-2.5 text-sm text-danger font-medium">
+          Access restricted: That page is only available to system administrators.
+        </p>
+      )}
       <div className="mt-5">
         <Suspense fallback={<AdaptiveSkeleton />}>
           <Dashboard />

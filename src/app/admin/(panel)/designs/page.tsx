@@ -15,7 +15,7 @@ export const metadata = { title: "Designs" };
 async function Content({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   await connection();
   const [designs, categories, user, sp] = await Promise.all([listDesigns({ includeInactive: true }), listCategories({ includeInactive: true }), currentUser(), searchParams]);
-  const isAdmin = user?.role === "admin";
+  const canManage = user?.role === "admin" || user?.role === "staff";
   return (
     <>
       {sp.saved && <p className="mt-3 rounded-[var(--radius-sm)] bg-success/10 px-4 py-2 text-sm text-success">Saved “{sp.saved}”.</p>}
@@ -23,7 +23,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ saved?: strin
         {designs.map((d) => {
           const art = d.region === "feet" ? d.assets.feet : d.assets.palm ?? d.assets.back;
           return (
-            <Link key={d.id} href={isAdmin ? `/admin/designs/${d.id}` : `/designs/${d.slug}`} className="card overflow-hidden hover:border-rose">
+            <Link key={d.id} href={canManage ? `/admin/designs/${d.id}` : `/designs/${d.slug}`} className="card overflow-hidden hover:border-rose">
               <div className="bg-blush/60">
                 <HandIllustration side={d.region === "feet" ? "feet" : d.assets.palm ? "palm" : "back"} art={art ?? null} />
               </div>
@@ -42,7 +42,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ saved?: strin
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           {categories.map((c) => (
             <div key={c.slug} className="card p-4">
-              {isAdmin ? (
+              {canManage ? (
                 <ActionForm action={saveCategoryAction} submitLabel="Save" className="grid gap-2 sm:grid-cols-2">
                   <input type="hidden" name="slug" value={c.slug} />
                   <input name="name" defaultValue={c.name} className="input" aria-label="Name" />
@@ -55,7 +55,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ saved?: strin
               )}
             </div>
           ))}
-          {isAdmin && (
+          {canManage && (
             <div className="card border-dashed p-4">
               <p className="mb-2 text-sm font-semibold">New category</p>
               <ActionForm action={saveCategoryAction} submitLabel="Add category" className="grid gap-2 sm:grid-cols-2">

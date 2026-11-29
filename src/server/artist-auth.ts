@@ -1,16 +1,21 @@
 import "server-only";
 import crypto from "node:crypto";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb, Queryable } from "./db";
-import { currentUser, startSession } from "./auth";
-import { hashPassword } from "./crypto";
+import { COOKIE as ADMIN_SESSION_COOKIE } from "./auth";
+import { hashPassword, randomToken, sha256 } from "./crypto";
 import type { VerifiedIdentity } from "./one-eighty";
 
 // Artists sign in with 180 Identity, matched to their application by verified email (and, after the
-// first sign-in, by the bound 180 subject). They then get a normal staff session with role 'artist'.
+// first sign-in, by the bound 180 subject). They receive a dedicated artist session cookie (vsh_artist)
+// so artist and admin/staff sessions never collide.
 
 export type ArtistStatus = "pending" | "active" | "suspended" | "rejected";
+
+export const ARTIST_COOKIE = "vsh_artist";
+const ARTIST_SESSION_DAYS = 30;
 
 export interface ArtistAccount {
   id: string;
@@ -72,9 +77,34 @@ export async function findArtistForIdentity(q: Queryable, id: VerifiedIdentity) 
   return (await matchArtistForIdentity(q, id)).artistId;
 }
 
+export async function startArtistSessionCookie(userId: string) {
+  const db = await getDb();
+  const token = randomToken();
+  const expires = new Date(Date.now() + ARTIST_SESSION_DAYS * 86400_000);
+  await db.query(`INSERT INTO sessions(id, user_id, expires_at) VALUES ($1, $2, $3)`, [sha256(token), userId, expires.toISOString()]);
+  await db.query(`DELETE FROM sessions WHERE expires_at < now()`);
+  (await cookies()).set(ARTIST_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    expires,
+  });
+}
+
+export async function logoutArtist() {
+  const jar = await cookies();
+  const token = jar.get(ARTIST_COOKIE)?.value;
+  if (token) {
+    const db = await getDb();
+    await db.query(`DELETE FROM sessions WHERE id = $1`, [sha256(token)]);
+  }
+  jar.delete(ARTIST_COOKIE);
+}
+
 /**
  * Ensures the artist has a login user (role 'artist', no usable password: sign-in is through
- * 180 Identity) and starts a session for it.
+ * 180 Identity) and starts an artist-specific session for it.
  */
 export async function startArtistSession(artistId: string, identitySub: string | null) {
   const db = await getDb();
@@ -108,17 +138,22 @@ export async function startArtistSession(artistId: string, identitySub: string |
     await q.query(`UPDATE artists SET user_id = $2 WHERE id = $1`, [artistId, uid]);
     return uid;
   });
-  await startSession(userId);
+  await startArtistSessionCookie(userId);
 }
 
-/** The signed-in artist, or null (memoised per request). */
+/** The signed-in artist, or null (memoised per request). Checks vsh_artist first, with vsh_session legacy fallback. */
 export const currentArtist = cache(async (): Promise<ArtistAccount | null> => {
-  const user = await currentUser();
-  if (!user || user.role !== "artist" || !user.artist_id) return null;
+  const jar = await cookies();
+  const token = jar.get(ARTIST_COOKIE)?.value ?? jar.get(ADMIN_SESSION_COOKIE)?.value;
+  if (!token) return null;
   const db = await getDb();
   const rows = await db.query<ArtistAccount>(
-    `SELECT id, user_id, slug, name, email, phone, status, rejection_reason, photo_url FROM artists WHERE id = $1`,
-    [user.artist_id],
+    `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     JOIN artists a ON a.user_id = u.id
+     WHERE s.id = $1 AND s.expires_at > now() AND u.active AND u.role = 'artist'`,
+    [sha256(token)],
   );
   return rows[0] ?? null;
 });

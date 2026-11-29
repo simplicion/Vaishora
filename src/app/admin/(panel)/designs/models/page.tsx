@@ -10,7 +10,7 @@ export const metadata = { title: "Henna detector versions" };
 
 async function Content() {
   await connection();
-  await requireRole(["admin"]);
+  await requireRole(["admin", "staff"]);
   const db = await getDb();
   const rows = await db.query<ModelRow>(
     `SELECT version, method, metrics, trained_on, status, decision, created_at::text AS created_at, promoted_at::text AS promoted_at, (promoted_by IS NULL AND status IN ('live','retired') AND version > 0) AS auto

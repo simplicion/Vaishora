@@ -27,7 +27,7 @@ interface ArtistRow {
 
 async function Editor({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
   await connection();
-  await requireRole(["admin"]);
+  await requireRole(["admin", "staff"]);
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const isNew = id === "new";
   if (!isNew && !/^[0-9a-f-]{36}$/.test(id)) notFound();

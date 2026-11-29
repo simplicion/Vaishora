@@ -14,7 +14,7 @@ export interface SessionUser {
   artist_id: string | null;
 }
 
-const COOKIE = "vsh_session";
+export const COOKIE = "vsh_session";
 const SESSION_DAYS = 7;
 
 export async function login(email: string, password: string): Promise<SessionUser | null> {
@@ -32,7 +32,7 @@ export async function login(email: string, password: string): Promise<SessionUse
   return { id: u.id, email: u.email, name: u.name, role: u.role, artist_id: u.artist_id };
 }
 
-/** Starts a staff/artist session for a user whose identity was already verified (password or 180 Identity). */
+/** Starts a staff/admin session for a user whose identity was already verified (password or 180 Identity). */
 export async function startSession(userId: string) {
   const db = await getDb();
   const token = randomToken();
@@ -65,7 +65,7 @@ export async function currentUser(): Promise<SessionUser | null> {
   const rows = await db.query<SessionUser>(
     `SELECT u.id, u.email, u.name, u.role, a.id AS artist_id
      FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN artists a ON a.user_id = u.id
-     WHERE s.id = $1 AND s.expires_at > now() AND u.active`,
+     WHERE s.id = $1 AND s.expires_at > now() AND u.active AND u.role IN ('admin', 'staff')`,
     [sha256(token)],
   );
   return rows[0] ?? null;
@@ -75,7 +75,7 @@ export async function currentUser(): Promise<SessionUser | null> {
 export async function requireRole(roles: Role[], loginPath = "/admin/login"): Promise<SessionUser> {
   const user = await currentUser();
   if (!user) redirect(roles.length === 1 && roles[0] === "artist" && loginPath === "/admin/login" ? "/account?artist=1" : loginPath);
-  if (!roles.includes(user.role)) redirect(user.role === "artist" ? "/artist-portal" : "/admin");
+  if (!roles.includes(user.role)) redirect("/admin?unauthorized=1");
   return user;
 }
 

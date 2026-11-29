@@ -11,7 +11,7 @@ export const metadata = { title: "Realistic 3D" };
 
 async function Content() {
   await connection();
-  await requireRole(["admin"]);
+  await requireRole(["admin", "staff"]);
   const db = await getDb();
   // Designs with uploaded hand artwork (artist uploads and admin photo imports), newest first.
   const designs = await db.query<LabDesign>(

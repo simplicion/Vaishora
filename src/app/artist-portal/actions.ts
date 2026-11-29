@@ -3,9 +3,9 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { audit, logout } from "@/server/auth";
+import { audit } from "@/server/auth";
 import { getDb } from "@/server/db";
-import { ArtistAccessError, artistForAction } from "@/server/artist-auth";
+import { ArtistAccessError, artistForAction, logoutArtist } from "@/server/artist-auth";
 import { saveSchedule, uniqueDesignSlug } from "@/server/artist-portal";
 import { transitionBooking, BookingError } from "@/server/bookings";
 import { LedgerError, requestPayout } from "@/server/ledger";
@@ -45,7 +45,7 @@ function refreshPublic() {
 
 // ------------------------------------------------------------------ session
 export async function artistSignOutAction() {
-  await logout();
+  await logoutArtist();
   redirect("/"); // back to the website
 }
 

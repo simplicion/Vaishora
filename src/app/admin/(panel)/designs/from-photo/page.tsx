@@ -10,7 +10,7 @@ export const metadata = { title: "Add design from photo" };
 
 async function Content() {
   await connection();
-  await requireRole(["admin"]);
+  await requireRole(["admin", "staff"]);
   const categories = await listCategories({ includeInactive: true });
   return <PhotoDesignImporter categories={categories.map((c) => ({ slug: c.slug, name: c.name }))} />;
 }

@@ -9,7 +9,7 @@ export type MlActionState = { ok?: string; error?: string } | null;
 
 /** Admin: make a model version live (promote a candidate, or roll back to an older version). */
 export async function makeModelLiveAction(_: MlActionState, form: FormData): Promise<MlActionState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   try {
     const version = z.coerce.number().int().min(0).parse(form.get("version"));
     await promote(version, user.id, "Made live by an admin.");

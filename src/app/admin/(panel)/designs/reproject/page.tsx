@@ -10,7 +10,7 @@ export const metadata = { title: "Rebuild photo designs" };
 
 async function Content() {
   await connection();
-  await requireRole(["admin"]);
+  await requireRole(["admin", "staff"]);
   const db = await getDb();
   // Latest capture run of every photo design (one per design side).
   const rows = await db.query<ReprojectItem>(

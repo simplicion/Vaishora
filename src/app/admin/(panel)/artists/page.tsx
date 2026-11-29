@@ -28,7 +28,7 @@ async function List({ searchParams }: { searchParams: Promise<{ status?: string 
      FROM artists a ${filter === "all" ? "" : "WHERE a.status = $1"} ORDER BY a.status, a.name`,
     filter === "all" ? [] : [filter],
   );
-  const admin = user?.role === "admin";
+  const canManage = user?.role === "admin" || user?.role === "staff";
   return (
     <>
     <nav className="scroller mt-4 gap-2" aria-label="Filter by status">
@@ -43,7 +43,7 @@ async function List({ searchParams }: { searchParams: Promise<{ status?: string 
         <li key={a.id} className="card relative p-4 text-sm">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              {admin ? (
+              {canManage ? (
                 <Link href={`/admin/artists/${a.id}`} className="link stretched-link font-semibold">
                   {a.name}
                 </Link>
@@ -71,7 +71,7 @@ async function List({ searchParams }: { searchParams: Promise<{ status?: string 
           {rows.map((a) => (
             <tr key={a.id} className="border-b hairline last:border-0">
               <td className="p-3">
-                {user?.role === "admin" ? <Link href={`/admin/artists/${a.id}`} className="link font-semibold">{a.name}</Link> : <span className="font-semibold">{a.name}</span>}
+                {canManage ? <Link href={`/admin/artists/${a.id}`} className="link font-semibold">{a.name}</Link> : <span className="font-semibold">{a.name}</span>}
                 {a.is_demo && <span className="sample-badge ml-2">Demo</span>}
                 <span className="block text-xs text-muted">{a.phone}</span>
               </td>

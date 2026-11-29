@@ -11,7 +11,7 @@ export type LabState = { ok?: string; error?: string } | null;
 
 /** Admin: show or hide the Realistic 3D hand for customers (feature flag). */
 export async function setRealisticLiveAction(_: LabState, form: FormData): Promise<LabState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   try {
     const on = z.enum(["on", "off"]).parse(form.get("state")) === "on";
     if (on && form.get("confirm") !== "on") return { error: "Tick the box to confirm you checked the designs." };
@@ -26,7 +26,7 @@ export async function setRealisticLiveAction(_: LabState, form: FormData): Promi
 
 /** Admin: store a 3D model texture built in the browser for a design that does not have one yet. */
 export async function saveModelTextureAction(_: LabState, form: FormData): Promise<LabState> {
-  const user = await requireRole(["admin"]);
+  const user = await requireRole(["admin", "staff"]);
   try {
     const designId = z.string().uuid().parse(form.get("design_id"));
     const side = z.enum(["palm", "back"]).parse(form.get("side"));

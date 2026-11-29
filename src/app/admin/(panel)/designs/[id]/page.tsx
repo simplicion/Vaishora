@@ -11,7 +11,7 @@ import { AdaptiveSkeleton } from "@/components/admin/AdaptiveSkeleton";
 
 async function Editor({ params }: { params: Promise<{ id: string }> }) {
   await connection();
-  await requireRole(["admin"]);
+  await requireRole(["admin", "staff"]);
   const { id } = await params;
   const isNew = id === "new";
   if (!isNew && !/^[0-9a-f-]{36}$/.test(id)) notFound();
