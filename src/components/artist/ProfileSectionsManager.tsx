@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Drawer } from "@/components/ui/Drawer";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { PhotoInput } from "@/components/artist/PhotoInput";
-import { AreaSearch } from "@/components/artist/AreaSearch";
 import { MultiLocationPicker } from "@/components/address/MultiLocationPicker";
 import { Badge } from "@/components/artist/ui";
 import type { ArtistProfile } from "@/server/artist-portal";
@@ -155,10 +154,6 @@ export function ProfileSectionsManager({
               {p.max_bookings_per_day ? `${p.max_bookings_per_day} bookings / day` : "No limit"}
             </span>
           </div>
-        </div>
-
-        <div className="mt-3">
-          <AreaSearch />
         </div>
       </section>
 
