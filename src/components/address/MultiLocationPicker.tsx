@@ -53,35 +53,72 @@ const TOP_HYDERABAD_AREAS = [
   "Dilsukhnagar",
 ];
 
+function dedupeLocalities<T extends { id?: number; name: string; zone?: string }>(
+  list: T[]
+): T[] {
+  const seenIds = new Set<number>();
+  const seenNames = new Set<string>();
+  const out: T[] = [];
+  for (const item of list) {
+    const norm = item.name.trim().toLowerCase();
+    if (!norm) continue;
+    if (item.id != null && seenIds.has(item.id)) continue;
+    if (seenNames.has(norm)) continue;
+    if (item.id != null) seenIds.add(item.id);
+    seenNames.add(norm);
+    out.push(item);
+  }
+  return out;
+}
+
 function parseInitial(
   initial?: string | number[] | LocationTag[],
   knownList?: Array<{ id: number; name: string; zone?: string }>
 ): LocationTag[] {
   if (!initial) return [];
+  const list: LocationTag[] = [];
+  const seenIds = new Set<number>();
+  const seenNames = new Set<string>();
+
+  const add = (tag: LocationTag) => {
+    const norm = tag.name.trim().toLowerCase();
+    if (!norm) return;
+    if (tag.id != null && seenIds.has(tag.id)) return;
+    if (seenNames.has(norm)) return;
+    if (tag.id != null) seenIds.add(tag.id);
+    seenNames.add(norm);
+    list.push(tag);
+  };
+
   if (Array.isArray(initial)) {
     if (initial.length === 0) return [];
     if (typeof initial[0] === "number") {
       const ids = initial as number[];
-      return ids.map((id) => {
+      for (const id of ids) {
         const found = knownList?.find((k) => k.id === id);
-        return { id, name: found?.name ?? `Area #${id}`, zone: found?.zone };
-      });
+        add({ id, name: found?.name ?? `Area #${id}`, zone: found?.zone });
+      }
+      return list;
     }
     if (typeof initial[0] === "object") {
-      return initial as LocationTag[];
+      for (const tag of initial as LocationTag[]) {
+        add(tag);
+      }
+      return list;
     }
   }
   if (typeof initial === "string") {
-    return initial
+    const raw = initial
       .split(/[,;\n]/)
       .map((s) => s.trim())
-      .filter(Boolean)
-      .map((name) => {
-        const found = knownList?.find(
-          (k) => k.name.toLowerCase() === name.toLowerCase()
-        );
-        return { id: found?.id, name: found?.name ?? name, zone: found?.zone };
-      });
+      .filter(Boolean);
+    for (const name of raw) {
+      const found = knownList?.find(
+        (k) => k.name.toLowerCase() === name.toLowerCase()
+      );
+      add({ id: found?.id, name: found?.name ?? name, zone: found?.zone });
+    }
+    return list;
   }
   return [];
 }
@@ -118,7 +155,9 @@ export function MultiLocationPicker({
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [searching, setSearching] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
-  const [knownLocalities, setKnownLocalities] = useState(availableLocalities);
+  const [knownLocalities, setKnownLocalities] = useState(() =>
+    dedupeLocalities(availableLocalities)
+  );
   const [errorMsg, setErrorMsg] = useState("");
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -132,14 +171,15 @@ export function MultiLocationPicker({
       .then((r) => r.json())
       .then((j) => {
         if (Array.isArray(j.localities)) {
-          setKnownLocalities(j.localities);
+          const raw = j.localities as Array<{ id: number; name: string; zone?: string }>;
+          const deduped = dedupeLocalities(raw);
+          setKnownLocalities(deduped);
           // If we had initial tags that didn't have IDs yet, match them
           setInternalTags((prev) =>
             prev.map((t) => {
               if (t.id) return t;
-              const match = j.localities.find(
-                (k: { id: number; name: string }) =>
-                  k.name.toLowerCase() === t.name.toLowerCase()
+              const match = deduped.find(
+                (k) => k.name.toLowerCase() === t.name.toLowerCase()
               );
               return match ? { ...t, id: match.id, zone: match.zone } : t;
             })
@@ -205,30 +245,40 @@ export function MultiLocationPicker({
     onChange?.(next);
   }
 
-  function removeTag(name: string, e?: React.MouseEvent) {
+  function removeTag(name: string, id?: number, e?: React.MouseEvent) {
     e?.stopPropagation();
-    const next = tags.filter((t) => t.name.toLowerCase() !== name.toLowerCase());
+    const norm = name.trim().toLowerCase();
+    const next = tags.filter((t) => {
+      if (id != null && t.id != null && t.id === id) return false;
+      return t.name.trim().toLowerCase() !== norm;
+    });
     updateTags(next);
   }
 
   async function addTag(tag: { name: string; placeId?: string; id?: number }) {
     const cleanName = tag.name.trim();
     if (!cleanName) return;
-    const exists = tags.some(
-      (t) => t.name.toLowerCase() === cleanName.toLowerCase()
-    );
-    if (exists) {
-      // Toggle off if already selected
-      removeTag(cleanName);
-      return;
-    }
 
     // Check if locality is known in DB
     const known = knownLocalities.find(
-      (k) => k.name.toLowerCase() === cleanName.toLowerCase()
+      (k) =>
+        (tag.id != null && k.id === tag.id) ||
+        k.name.toLowerCase() === cleanName.toLowerCase()
     );
 
     let localityId = tag.id ?? known?.id;
+
+    // Check if already selected by name OR by locality id
+    const exists = tags.some(
+      (t) =>
+        t.name.toLowerCase() === cleanName.toLowerCase() ||
+        (localityId != null && t.id != null && t.id === localityId)
+    );
+    if (exists) {
+      // Toggle off if already selected
+      removeTag(cleanName, localityId);
+      return;
+    }
 
     // If in ID mode and localityId is missing but we have a placeId, resolve it
     if (mode === "id" && !localityId && tag.placeId) {
@@ -242,10 +292,16 @@ export function MultiLocationPicker({
         const j = await res.json();
         if (j.locality?.id) {
           localityId = j.locality.id;
-          setKnownLocalities((prev) => [
-            ...prev,
-            { id: j.locality.id, name: j.locality.name },
-          ]);
+          // If this resolved ID is already in tags, don't duplicate
+          if (tags.some((t) => t.id === localityId)) {
+            return;
+          }
+          setKnownLocalities((prev) => {
+            if (prev.some((k) => k.id === j.locality.id || k.name.toLowerCase() === j.locality.name.toLowerCase())) {
+              return prev;
+            }
+            return [...prev, { id: j.locality.id, name: j.locality.name }];
+          });
         }
       } catch {
         // Fallback gracefully
@@ -270,8 +326,14 @@ export function MultiLocationPicker({
   }
 
   const commaSeparated = tags.map((t) => t.name).join(", ");
-  const isSelected = (name: string) =>
-    tags.some((t) => t.name.toLowerCase() === name.toLowerCase());
+  const isSelected = (name: string, id?: number) => {
+    const norm = name.trim().toLowerCase();
+    return tags.some(
+      (t) =>
+        (id != null && t.id != null && t.id === id) ||
+        t.name.trim().toLowerCase() === norm
+    );
+  };
 
   return (
     <div className={`field ${className}`}>
@@ -329,15 +391,15 @@ export function MultiLocationPicker({
           </div>
         ) : (
           <div className="flex w-full flex-wrap items-center gap-1.5">
-            {tags.map((t) => (
+            {tags.map((t, i) => (
               <span
-                key={t.name}
+                key={`tag-chip-${t.id ?? t.name}-${i}`}
                 className="inline-flex items-center gap-1 rounded-full border border-plum/20 bg-blush/60 px-2.5 py-1 text-xs font-medium text-plum-ink shadow-2xs transition hover:bg-blush"
               >
                 <span>{t.name}</span>
                 <button
                   type="button"
-                  onClick={(e) => removeTag(t.name, e)}
+                  onClick={(e) => removeTag(t.name, t.id, e)}
                   className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-plum-ink/60 hover:bg-plum/10 hover:text-plum-ink"
                   aria-label={`Remove ${t.name}`}
                 >
@@ -391,9 +453,14 @@ export function MultiLocationPicker({
         />
       ) : (
         <>
-          {tags.map((t) =>
+          {tags.map((t, i) =>
             t.id ? (
-              <input key={t.id} type="hidden" name={name} value={t.id} />
+              <input
+                key={`tag-input-${t.id}-${t.name}-${i}`}
+                type="hidden"
+                name={name}
+                value={t.id}
+              />
             ) : null
           )}
           {/* Also provide comma-separated names under {name}_names for clarity */}
@@ -483,15 +550,15 @@ export function MultiLocationPicker({
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
-                    {tags.map((t) => (
+                    {tags.map((t, i) => (
                       <span
-                        key={t.name}
+                        key={`modal-tag-${t.id ?? t.name}-${i}`}
                         className="inline-flex items-center gap-1.5 rounded-full border border-plum/30 bg-blush px-3 py-1 text-xs font-medium text-plum-ink animate-fade-in"
                       >
                         <span>{t.name}</span>
                         <button
                           type="button"
-                          onClick={(e) => removeTag(t.name, e)}
+                          onClick={(e) => removeTag(t.name, t.id, e)}
                           className="inline-flex h-4 w-4 items-center justify-center rounded-full text-plum-ink/60 hover:bg-plum/20 hover:text-plum-ink"
                           aria-label={`Remove ${t.name}`}
                         >
@@ -582,11 +649,11 @@ export function MultiLocationPicker({
                     Google Maps Results
                   </div>
                   <ul className="divide-y hairline max-h-56 overflow-y-auto">
-                    {suggestions.map((s) => {
+                    {suggestions.map((s, i) => {
                       const selected = isSelected(s.main);
                       const isResolving = resolvingId === s.placeId;
                       return (
-                        <li key={s.placeId}>
+                        <li key={`sugg-${s.placeId}-${i}`}>
                           <button
                             type="button"
                             onClick={() => addTag({ name: s.main, placeId: s.placeId })}
@@ -626,11 +693,11 @@ export function MultiLocationPicker({
                   Popular Areas in Hyderabad
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {TOP_HYDERABAD_AREAS.map((area) => {
+                  {TOP_HYDERABAD_AREAS.map((area, i) => {
                     const selected = isSelected(area);
                     return (
                       <button
-                        key={area}
+                        key={`top-area-${area}-${i}`}
                         type="button"
                         onClick={() => addTag({ name: area })}
                         className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
@@ -660,11 +727,11 @@ export function MultiLocationPicker({
                     <span className="text-rose-deep group-open:rotate-180 transition-transform">▾</span>
                   </summary>
                   <div className="mt-3 flex flex-wrap gap-1.5 pt-2 border-t hairline max-h-48 overflow-y-auto">
-                    {knownLocalities.map((loc) => {
-                      const selected = isSelected(loc.name);
+                    {knownLocalities.map((loc, i) => {
+                      const selected = isSelected(loc.name, loc.id);
                       return (
                         <button
-                          key={loc.id}
+                          key={`known-loc-${loc.id}-${loc.name}-${i}`}
                           type="button"
                           onClick={() => addTag({ id: loc.id, name: loc.name })}
                           className={`rounded-full px-2.5 py-0.5 text-xs transition ${

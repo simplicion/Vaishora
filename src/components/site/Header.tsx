@@ -36,7 +36,9 @@ export function Header() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          <HeaderAccount />
+          <div className="hidden sm:block">
+            <HeaderAccount />
+          </div>
           <Link href="/designs" className="btn btn-primary btn-sm hidden sm:inline-flex">
             Book an artist
           </Link>
