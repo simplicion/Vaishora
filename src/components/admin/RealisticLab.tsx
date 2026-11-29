@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { LazyHandViewer3D } from "@/components/hand/LazyHandViewer3D";
-import { saveModelTextureAction, setRealisticLiveAction, type LabState } from "@/app/admin/realistic-actions";
+import { saveModelTextureAction, setRealisticLiveAction, setShow3DPreviewAction, type LabState } from "@/app/admin/realistic-actions";
 
 type Assets = { palm?: string; back?: string; palm_photo?: string; back_photo?: string; model_front?: string; model_back?: string };
 export interface LabDesign {
@@ -63,7 +63,39 @@ function LiveSwitch({ live }: { live: boolean }) {
   );
 }
 
-export function RealisticLab({ designs, live, pendingReview, detector }: { designs: LabDesign[]; live: boolean; pendingReview: number; detector: string | null }) {
+function Global3DPreviewSwitch({ show3D }: { show3D: boolean }) {
+  const [state, action, pending] = useActionState<LabState, FormData>(setShow3DPreviewAction, null);
+  return (
+    <form action={action} className="card space-y-3 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm text-muted">3D Photo & 3D Model on design pages</p>
+          <p className={`text-2xl font-semibold ${show3D ? "text-success" : "text-amber-800"}`}>
+            {show3D ? "Live on website" : "Hidden from customers"}
+          </p>
+        </div>
+        {show3D ? (
+          <button name="state" value="off" className="btn btn-secondary border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100" disabled={pending}>
+            Hide 3D view from customers
+          </button>
+        ) : (
+          <button name="state" value="on" className="btn btn-primary" disabled={pending}>
+            Make 3D view live
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-muted">
+        {show3D
+          ? "Customers see the 3D hand view and the Photos/3D toggle on design pages. Click above to hide 3D photos and 3D models completely."
+          : "3D hand view and Photos/3D toggle are currently hidden from customers. Design pages show real photos and videos only."}
+      </p>
+      {state?.error && <p className="text-sm text-danger" role="alert">{state.error}</p>}
+      {state?.ok && <p className="text-sm text-success" role="status">{state.ok}</p>}
+    </form>
+  );
+}
+
+export function RealisticLab({ designs, live, show3D = true, pendingReview, detector }: { designs: LabDesign[]; live: boolean; show3D?: boolean; pendingReview: number; detector: string | null }) {
   const [selected, setSelected] = useState<string | null>(designs[0]?.id ?? null);
   const [build, setBuild] = useState<Record<string, string>>({});
   const d = designs.find((x) => x.id === selected) ?? null;
@@ -101,7 +133,10 @@ export function RealisticLab({ designs, live, pendingReview, detector }: { desig
 
   return (
     <div className="space-y-6">
-      <LiveSwitch live={live} />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Global3DPreviewSwitch show3D={show3D} />
+        <LiveSwitch live={live} />
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-4">
         {[

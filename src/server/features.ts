@@ -1,13 +1,16 @@
 import "server-only";
 import { getDb, Queryable } from "./db";
 
-// Feature flags (settings table, key "feature_flags"). Off unless an admin switches them on.
+// Feature flags (settings table, key "feature_flags").
 //   realistic3d: show the "Realistic 3D" hand to customers (hero, design pages). While off it is only visible in
 //                the admin Realistic 3D page; customers see the 3D model only.
+//   show_3d_preview: show the 3D photo / 3D model viewer on design pages for customers. When off, customers only
+//                    see real photos and videos.
 export interface Features {
   realistic3d: boolean;
+  show_3d_preview: boolean;
 }
-export const DEFAULT_FEATURES: Features = { realistic3d: false };
+export const DEFAULT_FEATURES: Features = { realistic3d: false, show_3d_preview: true };
 
 export async function getFeatures(q?: Queryable): Promise<Features> {
   const db = q ?? (await getDb());

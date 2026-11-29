@@ -6,8 +6,9 @@ import { useSyncExternalStore } from "react";
 // until the answer arrives, so a hidden feature never flashes on screen.
 export interface Features {
   realistic3d: boolean;
+  show_3d_preview: boolean;
 }
-const OFF: Features = { realistic3d: false };
+const OFF: Features = { realistic3d: false, show_3d_preview: true };
 let current: Features = OFF;
 let started = false;
 const subs = new Set<() => void>();
@@ -32,6 +33,6 @@ export function useFeature(name: keyof Features): boolean {
       return () => subs.delete(cb);
     },
     () => current[name],
-    () => false,
+    () => OFF[name],
   );
 }

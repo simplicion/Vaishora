@@ -12,6 +12,7 @@ import type { Metadata } from "next";
 import { JsonLd } from "@/components/site/JsonLd";
 import { abs, CITY, designDescription, designImage, SITE_NAME } from "@/server/seo";
 import { youTubeId, youTubeThumb } from "@/lib/youtube";
+import { getFeatures } from "@/server/features";
 
 async function findDesign(slug: string) {
   const designs = (await cachedDesigns()) as StudioDesign[];
@@ -90,7 +91,7 @@ const REGION_LABEL = { palm: "Palm", back: "Back of hand", palm_back: "Palm and 
 
 async function Detail({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { designs, d } = await findDesign(slug);
+  const [{ designs, d }, features] = await Promise.all([findDesign(slug), getFeatures()]);
   if (!d) notFound();
   const related = designs.filter((x) => x.slug !== d.slug && (x.category_slug === d.category_slug || x.featured)).slice(0, 4);
   const isFeet = d.region === "feet";
@@ -105,7 +106,17 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
       <div className="container-v grid min-w-0 gap-6 pb-6 md:gap-8 md:pb-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] short-land:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)]">
         <div className="arch relative min-w-0 h-[clamp(260px,52svh,600px)] overflow-hidden bg-plum lg:h-[72svh] lg:max-h-[640px] short-land:sticky short-land:top-[calc(var(--header-h)+8px)] short-land:h-[calc(100svh-var(--header-h)-16px)]">
           <div aria-hidden className="pointer-events-none absolute inset-[7px] arch border border-gold/35" />
-          <DesignMedia name={d.name} slug={d.slug} region={d.region} photos={d.photos} videoUrl={d.video_url} assets={d.assets} custom={!!d.artist_name} className="absolute inset-0" />
+          <DesignMedia
+            name={d.name}
+            slug={d.slug}
+            region={d.region}
+            photos={d.photos}
+            videoUrl={d.video_url}
+            assets={d.assets}
+            has3D={features.show_3d_preview}
+            custom={!!d.artist_name}
+            className="absolute inset-0"
+          />
         </div>
         <div className="min-w-0 lg:pt-4">
           <p className="text-sm font-semibold text-rose-deep">{d.category_name}</p>

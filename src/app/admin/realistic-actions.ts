@@ -24,6 +24,22 @@ export async function setRealisticLiveAction(_: LabState, form: FormData): Promi
   }
 }
 
+/** Admin: show or hide the 3D photo / 3D model for customers on design pages (feature flag). */
+export async function setShow3DPreviewAction(_: LabState, form: FormData): Promise<LabState> {
+  const user = await requireRole(["admin", "staff"]);
+  try {
+    const on = z.enum(["on", "off"]).parse(form.get("state")) === "on";
+    await setFeature(await getDb(), "show_3d_preview", on);
+    await audit(user.id, "feature_flag", "feature", "show_3d_preview", { on });
+    updateTag("catalog");
+    revalidatePath("/admin/designs/realistic");
+    revalidatePath("/designs");
+    return { ok: on ? "3D photo & 3D model is now live for customers." : "3D photo & 3D model is now hidden from customers." };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Could not change the setting." };
+  }
+}
+
 /** Admin: store a 3D model texture built in the browser for a design that does not have one yet. */
 export async function saveModelTextureAction(_: LabState, form: FormData): Promise<LabState> {
   const user = await requireRole(["admin", "staff"]);

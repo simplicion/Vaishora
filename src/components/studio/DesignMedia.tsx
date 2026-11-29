@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LazyHandViewer3D } from "@/components/hand/LazyHandViewer3D";
 import { youTubeId } from "@/lib/youtube";
+import { useFeature } from "@/lib/features";
 
 type Assets = { palm?: string; back?: string; feet?: string; palm_photo?: string; back_photo?: string; model_front?: string; model_back?: string };
 
@@ -34,15 +35,18 @@ export function DesignMedia({
   custom?: boolean;
   className?: string;
 }) {
+  const feature3D = useFeature("show_3d_preview");
   const vid = youTubeId(videoUrl);
   const hasPhotos = photos.length > 0 || !!vid;
-  const show3D = has3D ?? (!!(assets.palm || assets.back || assets.feet || assets.model_front || assets.model_back) || !hasPhotos);
+  const allow3D = has3D !== undefined ? has3D : feature3D;
+  const show3D = allow3D && (!!(assets.palm || assets.back || assets.feet || assets.model_front || assets.model_back) || !hasPhotos);
   const [view, setView] = useState<"photos" | "3d">(hasPhotos ? "photos" : "3d");
+  const activeView = show3D ? view : "photos";
   const isFeet = region === "feet";
 
   return (
     <div className={`${className || "relative h-full"} overflow-hidden bg-plum`}>
-      {view === "photos" && hasPhotos ? (
+      {activeView === "photos" ? (
         <Carousel name={name} photos={photos} videoId={vid} />
       ) : (
         <LazyHandViewer3D
@@ -71,9 +75,9 @@ export function DesignMedia({
               key={k}
               type="button"
               role="radio"
-              aria-checked={view === k}
+              aria-checked={activeView === k}
               onClick={() => setView(k)}
-              className={`min-h-9 rounded-full px-3.5 transition-colors ${view === k ? "bg-ivory text-plum" : "text-blush hover:text-ivory"}`}
+              className={`min-h-9 rounded-full px-3.5 transition-colors ${activeView === k ? "bg-ivory text-plum" : "text-blush hover:text-ivory"}`}
             >
               {l}
             </button>
@@ -101,6 +105,14 @@ function Carousel({ name, photos, videoId }: { name: string; photos: string[]; v
     const el = track.current;
     if (el) el.scrollTo({ left: Math.max(0, Math.min(count - 1, i)) * el.clientWidth, behavior: "smooth" });
   };
+
+  if (count === 0) {
+    return (
+      <div className="flex h-full w-full items-center justify-center p-6 text-center text-ivory/60" role="region" aria-label={`Media for ${name}`}>
+        <p className="text-sm">Photos coming soon for {name}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="absolute inset-0" role="region" aria-roledescription="carousel" aria-label={`Video and photos of ${name}`}>

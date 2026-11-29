@@ -32,7 +32,7 @@ async function Content() {
     )
   )[0].n;
   const [features, live] = await Promise.all([getFeatures(db), liveModel()]);
-  return <RealisticLab designs={designs} live={features.realistic3d} pendingReview={queue} detector={live ? live.method : null} />;
+  return <RealisticLab designs={designs} live={features.realistic3d} show3D={features.show_3d_preview} pendingReview={queue} detector={live ? live.method : null} />;
 }
 
 export default function RealisticPage() {
