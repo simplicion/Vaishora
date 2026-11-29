@@ -73,11 +73,15 @@ export function DesignCard({
             {design.category_name}
             {design.artist_name ? <span className="font-normal text-muted"> · by {design.artist_name}</span> : null}
           </p>
-          {design.complexity && (
+          {design.artist_is_published === false ? (
+            <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800 flex-none">
+              Paused
+            </span>
+          ) : design.complexity ? (
             <span className="text-[10px] uppercase tracking-wider font-semibold text-muted flex-none">
               {design.complexity}
             </span>
-          )}
+          ) : null}
         </div>
 
         <h3 className="text-[1.2rem] leading-tight sm:text-[1.45rem] break-words">

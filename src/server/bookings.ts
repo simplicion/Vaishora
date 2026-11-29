@@ -41,8 +41,9 @@ export async function quoteForDesign(q: Queryable, slug: string, options: QuoteO
   const design = await getDesignBySlug(slug, q);
   if (!design || design.status === "draft" || design.review_status !== "approved") throw new BookingError("This design is not available.", "not_found", 404);
   if (design.artist_id) {
-    const owner = await q.query(`SELECT 1 FROM artists WHERE id = $1 AND status = 'active'`, [design.artist_id]);
-    if (!owner.length) throw new BookingError("This artist is not taking bookings right now.", "unavailable", 409);
+    const owner = (await q.query<{ id: string; status: string; is_published: boolean }>(`SELECT id, status, is_published FROM artists WHERE id = $1`, [design.artist_id]))[0];
+    if (!owner || owner.status !== "active") throw new BookingError("This artist is not taking bookings right now.", "unavailable", 409);
+    if (!owner.is_published) throw new BookingError("This artist is not currently taking bookings.", "unavailable", 409);
     if (design.status !== "active") throw new BookingError("This design is not available for booking right now.", "unavailable", 409);
   }
   if (design.status === "unavailable") throw new BookingError("This design is temporarily unavailable for booking.", "unavailable", 409);

@@ -100,6 +100,11 @@ async function Profile({ params }: Params) {
             <SocialLinks instagram={a.instagram} facebook={a.facebook} youtube={a.youtube} />
           </div>
           <div className="mt-1.5 flex flex-wrap gap-2 text-sm">
+            {!a.is_published && (
+              <span className="rounded bg-amber-100 border border-amber-300 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                Not taking bookings
+              </span>
+            )}
             {a.verified && <span className="font-semibold text-success">Verified by VAISHORA</span>}
             {a.is_demo && <span className="sample-badge rounded-[var(--radius-sm)] py-1">Sample profile for development — not a real artist</span>}
             {a.rating != null && a.review_count > 0 && (
@@ -110,6 +115,17 @@ async function Profile({ params }: Params) {
           </div>
         </div>
       </div>
+      {!a.is_published && (
+        <div className="mt-4 rounded-[var(--radius-md)] border border-amber-300/80 bg-amber-50 p-4 text-sm text-amber-900" role="status">
+          <div className="flex items-center gap-2 font-semibold text-amber-950">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse" />
+            <span>Not currently taking bookings</span>
+          </div>
+          <p className="mt-1 text-xs text-amber-900/85 sm:text-sm">
+            {a.name} is not currently accepting new booking appointments on VAISHORA. You can still explore their designs and portfolio below.
+          </p>
+        </div>
+      )}
       <ExpandableBio bio={a.bio} />
       <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-3">
         {a.specialties.length > 0 && (

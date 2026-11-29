@@ -409,6 +409,11 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
                       <div className="min-w-0">
                         <h3 className="truncate text-[1.35rem]">{artist.name}</h3>
                         <div className="flex flex-wrap items-center gap-2 text-xs">
+                          {!artist.is_published && (
+                            <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                              Not taking bookings
+                            </span>
+                          )}
                           {artist.verified && <span className="font-semibold text-success">Verified ✓</span>}
                           {artist.skill_level === "bridal_specialist" && (
                             <span className="rounded bg-rose-deep/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-deep">

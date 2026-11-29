@@ -20,7 +20,13 @@ export async function POST(req: Request) {
     const locality = await resolveLocality(db, place);
     const served = (
       await db.query(
-        `SELECT 1 FROM artist_service_areas sa JOIN artists a ON a.id = sa.artist_id WHERE sa.locality_id = $1 AND a.status = 'active' AND a.is_published = true LIMIT 1`,
+        `SELECT 1 FROM artists a
+         WHERE a.status = 'active' AND a.is_published = true
+           AND (
+             EXISTS (SELECT 1 FROM artist_service_areas sa WHERE sa.artist_id = a.id AND sa.locality_id = $1)
+             OR NOT EXISTS (SELECT 1 FROM artist_service_areas sa WHERE sa.artist_id = a.id)
+           )
+         LIMIT 1`,
         [locality.id],
       )
     ).length > 0;

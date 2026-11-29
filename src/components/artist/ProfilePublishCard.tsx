@@ -51,8 +51,8 @@ export function ProfilePublishCard({ status, isPublished: initialPublished, slug
               </span>
             )}
             {status === "active" && !published && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 border border-gray-200">
-                Unpublished (Draft)
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 border border-amber-200">
+                Bookings Paused
               </span>
             )}
             {status === "rejected" && (
@@ -70,7 +70,7 @@ export function ProfilePublishCard({ status, isPublished: initialPublished, slug
           <p className="text-xs text-muted sm:text-sm">
             {status === "pending" && "Controls whether your profile appears in search results and the artists directory on the main website."}
             {status === "active" && published && "Your profile is currently visible to customers in Hyderabad who can browse your designs and book you."}
-            {status === "active" && !published && "Your profile is verified but hidden from the website. Turn on when you are ready to take bookings."}
+            {status === "active" && !published && "Your profile and portfolio remain visible to customers, but bookings are paused and marked as 'Not currently taking bookings'. Turn on when you are ready to accept new appointments."}
             {status === "rejected" && "Your application was not approved. Profile publishing is disabled."}
             {status === "suspended" && "Your account is paused. Profile publishing is temporarily disabled."}
           </p>

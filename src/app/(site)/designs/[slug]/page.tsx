@@ -144,8 +144,22 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
             </p>
           )}
           <p className="mt-3 text-sm text-muted">Mehndi stains deepen over 24–48 hours; final colour varies with skin and aftercare.</p>
-          {d.status === "unavailable" ? (
-            <p className="mt-6 font-semibold text-muted">This design is currently unavailable for booking.</p>
+          {d.status === "unavailable" || (d.artist_id && d.artist_is_published === false) ? (
+            <div className="mt-6 rounded-[var(--radius-md)] border border-amber-300/80 bg-amber-50 p-4 text-sm text-amber-900">
+              <p className="font-semibold text-amber-950 flex items-center gap-1.5">
+                <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
+                <span>
+                  {d.artist_id && d.artist_is_published === false
+                    ? `${d.artist_name || "The artist"} is not currently taking bookings`
+                    : "This design is currently unavailable for booking"}
+                </span>
+              </p>
+              <p className="mt-1 text-xs text-amber-800 sm:text-sm">
+                {d.artist_id && d.artist_is_published === false
+                  ? "This artist has paused accepting new bookings. You can still browse designs or explore our catalogue for available artists."
+                  : "Check back later or explore other designs in our catalogue."}
+              </p>
+            </div>
           ) : (
             // Phones: sticks to the bottom of the screen while the details are on screen, then rests
             // in place at the end of them. Static from sm up.

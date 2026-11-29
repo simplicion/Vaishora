@@ -136,7 +136,7 @@ export async function togglePublishAction(): Promise<{ ok?: string; error?: stri
     refreshPublic();
     revalidatePath("/artist-portal", "layout");
     revalidatePath("/artist-portal/profile");
-    return { ok: nextState ? "Your profile is now published and live on the website!" : "Your profile is now unpublished (hidden from customers).", is_published: nextState };
+    return { ok: nextState ? "Your profile is now accepting bookings live on the website!" : "Bookings are paused. Your public profile and portfolio remain visible with 'Not currently taking bookings'.", is_published: nextState };
   } catch (e) {
     return { error: (e as Error).message || "Could not update publishing status." };
   }

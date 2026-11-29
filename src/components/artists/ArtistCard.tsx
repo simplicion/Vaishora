@@ -36,6 +36,11 @@ export function ArtistCard({ artist, className = "" }: { artist: PublicArtist; c
             <div className="min-w-0">
               <h3 className="truncate text-[1.45rem]">{artist.name}</h3>
               <div className="flex flex-wrap items-center gap-2 text-xs">
+                {!artist.is_published && (
+                  <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                    Not taking bookings
+                  </span>
+                )}
                 {artist.verified && <span className="font-semibold text-success">Verified</span>}
                 {artist.is_demo && <span className="sample-badge">Sample profile</span>}
                 {artist.rating != null && artist.review_count > 0 && (

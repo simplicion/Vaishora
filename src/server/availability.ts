@@ -63,9 +63,13 @@ async function candidates(q: Queryable, s: SlotQuery, settings: BusinessSettings
                AND ((b.starts_at AT TIME ZONE 'UTC') + interval '330 minutes')::date = $7::date) AS day_count
      FROM artists a
      JOIN artist_availability av ON av.artist_id = a.id AND av.weekday = $1
-     JOIN artist_service_areas sa ON sa.artist_id = a.id AND sa.locality_id = $2
      WHERE a.status = 'active' AND a.is_published = true AND (NOT a.is_demo OR $4)
-       AND ${own ? "a.id = $5::uuid AND $3::text IS NOT NULL" : "$5::uuid IS NULL AND EXISTS (SELECT 1 FROM artist_services sv WHERE sv.artist_id = a.id AND sv.category_slug = $3::text)"}`,
+       AND (
+         EXISTS (SELECT 1 FROM artist_service_areas sa WHERE sa.artist_id = a.id AND sa.locality_id = $2)
+         OR NOT EXISTS (SELECT 1 FROM artist_service_areas sa WHERE sa.artist_id = a.id)
+         OR ${own ? "true" : "false"}
+       )
+       AND ${own ? "a.id = $5::uuid AND $3::text IS NOT NULL" : "$5::uuid IS NULL AND (EXISTS (SELECT 1 FROM artist_services sv WHERE sv.artist_id = a.id AND sv.category_slug = $3::text) OR NOT EXISTS (SELECT 1 FROM artist_services sv WHERE sv.artist_id = a.id))"}`,
     [weekday, s.localityId, s.categorySlug, settings.allow_demo_artists, s.artistId ?? null, ACTIVE_HOLD_STATUSES, s.date],
   );
   const map = new Map<string, Candidate>();

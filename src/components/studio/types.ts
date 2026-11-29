@@ -14,8 +14,10 @@ export interface StudioDesign {
   assets: { palm?: string; back?: string; feet?: string; palm_photo?: string; back_photo?: string; model_front?: string; model_back?: string };
   /** Artist's own design: real photos (first = cover) and the artist it is booked with. */
   photos?: string[];
+  artist_id?: string | null;
   artist_name?: string | null;
   artist_slug?: string | null;
+  artist_is_published?: boolean;
   includes?: string;
   video_url?: string | null;
   localities?: string[];
