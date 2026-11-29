@@ -100,3 +100,6 @@ export function reviewBadge(d: { review_status: string; status: string; has_pend
 }
 
 export const ticketTone = (s: string): keyof typeof TONES => (s === "awaiting_reply" ? "warning" : s === "resolved" || s === "closed" ? "success" : "neutral");
+
+export { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+export type { ToggleSwitchProps } from "@/components/ui/ToggleSwitch";

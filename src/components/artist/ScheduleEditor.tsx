@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import type { ActionState } from "@/app/admin/actions";
+import { ToggleSwitch } from "./ui";
 
 type Win = { start: number; end: number };
 type Day = { weekday: number; windows: Win[] };
@@ -37,19 +38,22 @@ export function ScheduleEditor({ initial, action }: { initial: Day[]; action: (s
           const d = days.find((x) => x.weekday === wd)!;
           const on = d.windows.length > 0;
           return (
-            <li key={wd} className="card p-4">
+            <li key={wd} className={`card p-4 transition-colors ${on ? "border-plum/20 bg-white" : "bg-white/70"}`}>
               <div className="flex items-center justify-between gap-3">
-                <span className="font-semibold text-plum-ink">{DAY_NAMES[wd]}</span>
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={on}
-                  aria-label={`Working on ${DAY_NAMES[wd]}`}
                   onClick={() => set(wd, on ? [] : [{ ...DEFAULT }])}
-                  className={`relative h-8 w-14 flex-none rounded-full transition-colors ${on ? "bg-plum" : "bg-[rgb(75_29_63/0.18)]"}`}
+                  className="group/day text-left focus:outline-none"
                 >
-                  <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-transform ${on ? "translate-x-7" : "translate-x-1"}`} />
+                  <span className="font-semibold text-plum-ink transition-colors group-hover/day:text-plum cursor-pointer">
+                    {DAY_NAMES[wd]}
+                  </span>
                 </button>
+                <ToggleSwitch
+                  checked={on}
+                  onChange={(checked) => set(wd, checked ? [{ ...DEFAULT }] : [])}
+                  label={`Working on ${DAY_NAMES[wd]}`}
+                />
               </div>
               {on ? (
                 <div className="mt-3 space-y-2">
