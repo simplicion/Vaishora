@@ -86,6 +86,15 @@ function isFeetPlacement(r: CategoryPlacementRate): boolean {
   return group === "feet" || group === "half_leg" || r.placement_code === "bridal_full_feet";
 }
 
+const HAND_SIDE_PAIRS: Partial<Record<PlacementCode, { front: PlacementCode; back: PlacementCode }>> = {
+  front_palm: { front: "front_palm", back: "back_palm" },
+  back_palm: { front: "front_palm", back: "back_palm" },
+  front_wrist: { front: "front_wrist", back: "back_wrist" },
+  back_wrist: { front: "front_wrist", back: "back_wrist" },
+  front_arm: { front: "front_arm", back: "back_arm" },
+  back_arm: { front: "front_arm", back: "back_arm" },
+};
+
 function getSelectedGroup(
   selections: QuoteSelection[],
   rates: CategoryPlacementRate[],
@@ -870,16 +879,59 @@ export function BulkBookingFlow({
                 const feetSel = getSelectedGroup(sels, designRates, true);
                 const peopleCount = item.options.people ?? 1;
 
+                const rateByCode = new Map(designRates.map((r) => [r.placement_code, r]));
+                const handSels = sels.filter((s) => {
+                  const r = rateByCode.get(s.placement);
+                  return r && !isFeetPlacement(r);
+                });
+                const feetSels = sels.filter((s) => {
+                  const r = rateByCode.get(s.placement);
+                  return r && isFeetPlacement(r);
+                });
+
+                const handPair = handSel ? HAND_SIDE_PAIRS[handSel.rate.placement_code] : undefined;
+                const hasFrontRate = !!(handPair && rateByCode.has(handPair.front));
+                const hasBackRate = !!(handPair && rateByCode.has(handPair.back));
+                const hasFrontSel = !!(handPair && handSels.some((s) => s.placement === handPair.front));
+                const hasBackSel = !!(handPair && handSels.some((s) => s.placement === handPair.back));
+                const handSideMode: "front" | "back" | "both" =
+                  hasFrontRate && hasBackRate
+                    ? hasFrontSel && hasBackSel
+                      ? "both"
+                      : hasBackSel
+                        ? "back"
+                        : "front"
+                    : (handSel?.quantity ?? 1) >= 2
+                      ? "both"
+                      : hasBackRate && !hasFrontRate
+                        ? "back"
+                        : "front";
+
                 const updateGroupSelection = (feet: boolean, code: PlacementCode | "", quantity?: number) => {
-                  const other = feet ? handSel : feetSel;
-                  if (!code && !other) return; // Always keep at least one placement
-                  const nextSels: QuoteSelection[] = [];
-                  if (other) nextSels.push({ placement: other.rate.placement_code, quantity: other.quantity });
+                  const otherSels = feet ? handSels : feetSels;
+                  if (!code && otherSels.length === 0) return; // Always keep at least one placement
+                  const nextSels: QuoteSelection[] = [...otherSels];
                   if (code) {
-                    const targetRate = designRates.find((r) => r.placement_code === code);
+                    const targetRate = rateByCode.get(code);
                     const maxQ = targetRate?.unit_mode === "pair_package" ? 1 : 2;
                     const q = Math.min(maxQ, Math.max(1, quantity ?? (targetRate?.unit_mode === "pair_package" ? 1 : 2)));
                     nextSels.push({ placement: code, quantity: q });
+                  }
+                  updateItemOptions(item.itemId, { ...item.options, selections: nextSels });
+                };
+
+                const updateHandSideMode = (mode: "front" | "back" | "both") => {
+                  if (!handSel) return;
+                  const nextSels: QuoteSelection[] = [...feetSels];
+                  if (handPair && hasFrontRate && hasBackRate) {
+                    if (mode === "front") nextSels.push({ placement: handPair.front, quantity: 1 });
+                    else if (mode === "back") nextSels.push({ placement: handPair.back, quantity: 1 });
+                    else {
+                      nextSels.push({ placement: handPair.front, quantity: 1 });
+                      nextSels.push({ placement: handPair.back, quantity: 1 });
+                    }
+                  } else {
+                    nextSels.push({ placement: handSel.rate.placement_code, quantity: mode === "both" ? 2 : 1 });
                   }
                   updateItemOptions(item.itemId, { ...item.options, selections: nextSels });
                 };
@@ -979,18 +1031,24 @@ export function BulkBookingFlow({
                                   ]}
                                 />
                                 {handSel && handSel.rate.unit_mode === "per_side" && (
-                                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Hand sides">
-                                    {[1, 2].map((qty) => (
-                                      <button
-                                        key={qty}
-                                        type="button"
-                                        onClick={() => updateGroupSelection(false, handSel.rate.placement_code, qty)}
-                                        className={`chip text-xs py-1 min-h-8 ${handSel.quantity === qty ? "border-plum bg-plum text-ivory" : ""}`}
-                                      >
-                                        {qty === 1 ? "1 side (Front / Back)" : "Both sides (Front & Back)"}
-                                      </button>
-                                    ))}
-                                  </div>
+                                  <CustomSelect
+                                    size="sm"
+                                    ariaLabel={`Hand side for ${design.name}`}
+                                    value={handSideMode}
+                                    onChange={(v) => updateHandSideMode(v as "front" | "back" | "both")}
+                                    options={
+                                      hasFrontRate && hasBackRate
+                                        ? [
+                                            { value: "front", label: "Front" },
+                                            { value: "back", label: "Back" },
+                                            { value: "both", label: "Front & Back" },
+                                          ]
+                                        : [
+                                            { value: hasBackRate ? "back" : "front", label: hasBackRate ? "Back (1 side)" : "Front (1 side)" },
+                                            { value: "both", label: "Front & Back (Both sides)" },
+                                          ]
+                                    }
+                                  />
                                 )}
                                 {handSel && handSel.rate.unit_mode === "pair_package" && (
                                   <p className="text-[11px] text-muted">Complete both-hands package included</p>
@@ -1023,18 +1081,16 @@ export function BulkBookingFlow({
                                   ]}
                                 />
                                 {feetSel && feetSel.rate.unit_mode === "per_side" && (
-                                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Feet count">
-                                    {[1, 2].map((qty) => (
-                                      <button
-                                        key={qty}
-                                        type="button"
-                                        onClick={() => updateGroupSelection(true, feetSel.rate.placement_code, qty)}
-                                        className={`chip text-xs py-1 min-h-8 ${feetSel.quantity === qty ? "border-plum bg-plum text-ivory" : ""}`}
-                                      >
-                                        {qty === 1 ? "1 foot" : "Both feet"}
-                                      </button>
-                                    ))}
-                                  </div>
+                                  <CustomSelect
+                                    size="sm"
+                                    ariaLabel={`Feet count for ${design.name}`}
+                                    value={String(feetSel.quantity)}
+                                    onChange={(v) => updateGroupSelection(true, feetSel.rate.placement_code, Number(v))}
+                                    options={[
+                                      { value: "1", label: feetSel.rate.placement_code === "half_leg" ? "1 Leg" : "1 Foot" },
+                                      { value: "2", label: feetSel.rate.placement_code === "half_leg" ? "Both Legs" : "Both Feet" },
+                                    ]}
+                                  />
                                 )}
                               </div>
                             )}
