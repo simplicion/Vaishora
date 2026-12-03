@@ -28,11 +28,15 @@ async function Profile() {
   const quickNav = (
     <nav className="mt-4 grid grid-cols-3 gap-2" aria-label="More">
       {[
-        ["/artist-portal/schedule", "Working hours"],
-        ["/artist-portal/payouts", "Payouts & bank"],
+        ["/artist-portal/schedule", "Hours"],
+        ["/artist-portal/payouts", "Payouts"],
         ["/artist-portal/support", tickets[0].n ? `Support (${tickets[0].n})` : "Support"],
       ].map(([href, label]) => (
-        <Link key={href} href={href} className="card flex min-h-14 items-center justify-center px-2 text-center text-sm font-semibold text-plum hover:bg-blush/50">
+        <Link
+          key={href}
+          href={href}
+          className="card flex min-h-11 items-center justify-center px-2 text-center text-xs font-semibold whitespace-nowrap text-plum hover:bg-blush/50 sm:text-sm"
+        >
           {label}
         </Link>
       ))}

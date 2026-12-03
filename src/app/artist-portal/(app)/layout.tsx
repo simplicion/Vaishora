@@ -70,8 +70,21 @@ async function Shell({ children }: { children: React.ReactNode }) {
             <img src="/brand/emblem.png" alt="" className="h-7 w-auto" />
             <span className="font-display text-xl">Artist</span>
           </Link>
-          <div className="ml-auto flex items-center">
+          <div className="ml-auto flex items-center gap-2">
             <PortalLiveToggle status={a.status} isPublished={a.is_published} />
+            <a
+              href={mainSiteHref("/")}
+              title="Visit VAISHORA website"
+              aria-label="Visit VAISHORA website"
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-white/25 bg-white/10 px-2.5 text-xs font-semibold whitespace-nowrap text-ivory transition-colors hover:bg-white/20 md:border-plum/20 md:bg-blush/60 md:text-plum md:hover:bg-blush"
+            >
+              <span>Website</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
+            </a>
           </div>
         </div>
       </header>
