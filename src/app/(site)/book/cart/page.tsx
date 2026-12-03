@@ -12,7 +12,7 @@ import {
 import { googleAuthConfigured } from "@/server/google-auth";
 
 export const metadata: Metadata = {
-  title: "Bulk booking cart",
+  title: "Booking cart",
   description: "Customize multiple mehendi designs and check out together in Hyderabad.",
   robots: { index: false },
 };

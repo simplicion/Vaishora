@@ -18,7 +18,7 @@ export function CartDrawerButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={`Open bulk booking cart (${items.length} ${items.length === 1 ? "design" : "designs"})`}
+        aria-label={`Open booking cart (${items.length} ${items.length === 1 ? "design" : "designs"})`}
         className="btn btn-ghost btn-sm relative inline-flex h-11 items-center gap-1.5 px-2.5 text-plum"
       >
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -37,7 +37,7 @@ export function CartDrawerButton() {
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
-        title="Bulk booking cart"
+        title="Booking cart"
         subtitle={
           items.length
             ? `${items.length} ${items.length === 1 ? "design" : "designs"} selected${uniqueArtists > 1 ? ` across ${uniqueArtists} artists` : ""}`
@@ -54,9 +54,9 @@ export function CartDrawerButton() {
                 <path d="M16 10a4 4 0 0 1-8 0" />
               </svg>
             </div>
-            <p className="font-display text-2xl text-plum">Your bulk cart is empty</p>
+            <p className="font-display text-2xl text-plum">Your cart is empty</p>
             <p className="mx-auto max-w-xs text-sm text-muted">
-              Tap <strong>+ Bulk cart</strong> on any design card — even from different artists — to customize and check out everything in one booking.
+              Tap <strong>+ Cart</strong> on any design card — even from different artists — to customize and check out everything in one booking.
             </p>
             <Link
               href="/designs"
@@ -134,7 +134,7 @@ export function CartDrawerButton() {
                   onClick={() => setOpen(false)}
                   className="btn btn-primary min-h-11 w-full text-sm"
                 >
-                  Bulk checkout ({items.length})
+                  Checkout ({items.length})
                 </Link>
               </div>
             </div>

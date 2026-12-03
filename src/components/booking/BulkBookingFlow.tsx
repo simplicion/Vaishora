@@ -329,7 +329,7 @@ export function BulkBookingFlow({
       })
         .then(async (r) => {
           const json = await r.json();
-          if (!r.ok) throw new Error(json.error ?? "Could not calculate bulk quote");
+          if (!r.ok) throw new Error(json.error ?? "Could not calculate quote");
           return json as BulkQuoteResponse;
         })
         .then((q) => {
@@ -683,7 +683,7 @@ export function BulkBookingFlow({
           setErrors({ slot: json.error });
         }
         if (json.code === "auth_required") setCustomer(null);
-        throw new Error(json.error ?? "Could not create bulk booking");
+        throw new Error(json.error ?? "Could not create booking");
       }
 
       // Clear cart and draft once the hold is safely created in DB.
@@ -719,7 +719,7 @@ export function BulkBookingFlow({
               <path d="M16 10a4 4 0 0 1-8 0" />
             </svg>
           </div>
-          <h1 className="text-3xl text-plum">Your bulk booking cart is empty</h1>
+          <h1 className="text-3xl text-plum">Your booking cart is empty</h1>
           <p className="text-sm text-muted leading-relaxed">
             Pick multiple mehendi designs — even across different artists — and customize placements, people count, address and time in a single checkout.
           </p>
@@ -750,13 +750,13 @@ export function BulkBookingFlow({
     <div className="container-page py-6 md:py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow">Bulk booking cart</p>
+          <p className="eyebrow">Booking cart</p>
           <h1 className="mt-1 text-3xl md:text-4xl">
             {cartItems.length} {cartItems.length === 1 ? "design" : "designs"} in one order
           </h1>
           <p className="mt-1 text-sm text-muted">
             {uniqueArtists > 1
-              ? `Across ${uniqueArtists} artists — paid and managed together under one bulk reference.`
+              ? `Across ${uniqueArtists} artists — paid and managed together under one order reference.`
               : "Customize every design individually and check out with a single advance payment."}
           </p>
         </div>
@@ -1475,7 +1475,7 @@ export function BulkBookingFlow({
               )}
 
               <div className="card p-4 sm:p-5 space-y-4">
-                <h2 className="font-display text-2xl text-plum">Review your bulk order</h2>
+                <h2 className="font-display text-2xl text-plum">Review your order</h2>
                 {address && (
                   <div className="rounded-[var(--radius-sm)] bg-blush/50 p-3 text-sm">
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted">Shared event location</p>
@@ -1542,7 +1542,7 @@ export function BulkBookingFlow({
                       ? "Reserving all slots and preparing your payment…"
                       : paymentPhase === "opening"
                         ? "Opening Razorpay checkout…"
-                        : "Verifying your bulk payment…"}
+                        : "Verifying your payment…"}
                   </p>
                 )}
               </div>

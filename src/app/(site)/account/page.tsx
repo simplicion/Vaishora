@@ -133,7 +133,7 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
                 </span>
                 <span className="block text-xs text-muted">
                   {b.code}
-                  {b.group_code ? ` · Bulk ${b.group_code}` : ""}
+                  {b.group_code ? ` · Order ${b.group_code}` : ""}
                   {b.artist ? ` · ${b.artist}` : ""}
                 </span>
               </span>

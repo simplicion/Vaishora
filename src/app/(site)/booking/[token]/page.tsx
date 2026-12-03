@@ -85,7 +85,7 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
             href={`/booking/bulk/${bookingGroupAccessToken(b.group_id)}`}
             className="inline-flex items-center rounded-full border hairline bg-white px-3 py-1 text-xs font-semibold text-plum-ink hover:border-plum"
           >
-            Part of bulk order {b.group_code} →
+            Part of order {b.group_code} →
           </Link>
         )}
       </div>
@@ -95,12 +95,12 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
         <div className="mt-6">
           {b.group_id && b.group_code ? (
             <div className="card p-5 space-y-3 border-plum/25 bg-blush/40">
-              <p className="text-sm font-semibold text-plum">Part of bulk order {b.group_code}</p>
+              <p className="text-sm font-semibold text-plum">Part of order {b.group_code}</p>
               <p className="text-sm text-muted">
-                This design was booked together with other designs in one order. Complete the combined advance payment from your bulk order page to confirm all sessions together.
+                This design was booked together with other designs in one order. Complete the combined advance payment from your order page to confirm all sessions together.
               </p>
               <Link href={`/booking/bulk/${bookingGroupAccessToken(b.group_id)}`} className="btn btn-primary btn-sm">
-                Go to bulk order payment →
+                Go to order payment →
               </Link>
             </div>
           ) : (

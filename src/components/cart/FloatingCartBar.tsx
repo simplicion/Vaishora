@@ -28,7 +28,7 @@ function FloatingCartInner() {
             {items.length}
           </span>
           <span className="truncate text-sm font-semibold">
-            {items.length === 1 ? "1 design in bulk cart" : `${items.length} designs in bulk cart`}
+            {items.length === 1 ? "1 design in cart" : `${items.length} designs in cart`}
           </span>
         </span>
         <span className="flex-none text-xs font-semibold text-gold whitespace-nowrap">

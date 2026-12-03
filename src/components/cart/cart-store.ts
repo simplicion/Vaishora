@@ -26,7 +26,8 @@ export interface BulkCartItem {
 
 const STORAGE_KEY = "vsh_bulk_cart_v1";
 const CHANGE_EVENT = "vsh:cart-change";
-const MAX_ITEMS = 12;
+export const MAX_CART_ITEMS = 12;
+const MAX_ITEMS = MAX_CART_ITEMS;
 const EMPTY_CART: BulkCartItem[] = [];
 
 let cachedRaw: string | null = null;
@@ -93,7 +94,7 @@ export function addToBulkCart(
 ): { ok: true; item: BulkCartItem } | { ok: false; error: string } {
   const cur = readStorage();
   if (cur.length >= MAX_ITEMS) {
-    return { ok: false, error: `You can book up to ${MAX_ITEMS} designs in one bulk order.` };
+    return { ok: false, error: `You can book up to ${MAX_ITEMS} designs in one order.` };
   }
   const item: BulkCartItem = {
     ...input,
@@ -112,6 +113,18 @@ export function updateBulkCartItem(itemId: string, patch: Partial<BulkCartItem>)
 export function removeFromBulkCart(itemId: string) {
   const cur = readStorage();
   writeStorage(cur.filter((it) => it.itemId !== itemId));
+}
+
+/** Removes the most recently added cart entry for `designSlug`, returning true if one existed. */
+export function removeLatestDesignFromBulkCart(designSlug: string): boolean {
+  const cur = readStorage();
+  for (let i = cur.length - 1; i >= 0; i--) {
+    if (cur[i].designSlug === designSlug) {
+      writeStorage([...cur.slice(0, i), ...cur.slice(i + 1)]);
+      return true;
+    }
+  }
+  return false;
 }
 
 export function clearBulkCart() {

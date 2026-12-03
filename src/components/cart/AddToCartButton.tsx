@@ -3,7 +3,12 @@
 import { useState } from "react";
 import { previewArt, type StudioDesign } from "@/components/studio/types";
 import type { QuoteOptions } from "@/lib/pricing";
-import { addToBulkCart, useBulkCart } from "./cart-store";
+import {
+  MAX_CART_ITEMS,
+  addToBulkCart,
+  removeLatestDesignFromBulkCart,
+  useBulkCart,
+} from "./cart-store";
 
 export type AddCartDesign = Pick<
   StudioDesign,
@@ -36,7 +41,13 @@ export function AddToCartButton({
 }) {
   const items = useBulkCart();
   const countInCart = items.filter((it) => it.designSlug === design.slug).length;
+  const atLimit = items.length >= MAX_CART_ITEMS;
   const [feedback, setFeedback] = useState<string>("");
+
+  const showFeedback = (msg: string) => {
+    setFeedback(msg);
+    window.setTimeout(() => setFeedback(""), 1600);
+  };
 
   const handleAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -58,34 +69,109 @@ export function AddToCartButton({
       specialRequirements,
     });
     if (!res.ok) {
-      setFeedback(res.error);
-    } else {
-      setFeedback("Added");
+      showFeedback(res.error);
     }
-    window.setTimeout(() => setFeedback(""), 1400);
+  };
+
+  const handleDecrease = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    removeLatestDesignFromBulkCart(design.slug);
   };
 
   if (variant === "card") {
+    if (countInCart > 0) {
+      return (
+        <div
+          role="group"
+          aria-label={`${design.name} quantity in cart`}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          className={`relative z-10 inline-flex h-8 items-center overflow-hidden rounded-full border border-plum bg-plum text-[11px] font-semibold text-ivory shadow-xs ${className}`}
+        >
+          <button
+            type="button"
+            onClick={handleDecrease}
+            aria-label={`Remove one ${design.name} from cart`}
+            className="grid h-full w-7 place-items-center transition-colors hover:bg-plum-deep active:scale-95"
+          >
+            −
+          </button>
+          <span className="min-w-4 px-0.5 text-center tabular-nums select-none" aria-live="polite">
+            {countInCart}
+          </span>
+          <button
+            type="button"
+            onClick={handleAdd}
+            disabled={atLimit}
+            aria-label={`Add one more ${design.name} to cart`}
+            title={atLimit ? `Maximum ${MAX_CART_ITEMS} designs per order` : `Add another ${design.name}`}
+            className="grid h-full w-7 place-items-center transition-colors hover:bg-plum-deep active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+          >
+            +
+          </button>
+        </div>
+      );
+    }
+
     return (
       <button
         type="button"
         onClick={handleAdd}
-        aria-label={`Add ${design.name} to bulk booking cart`}
-        title={feedback || (countInCart > 0 ? `In bulk cart (${countInCart}) — tap to add another` : "Add to bulk booking cart")}
-        className={`relative z-10 inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold shadow-xs transition-all active:scale-95 ${
-          countInCart > 0
-            ? "border-plum bg-plum text-ivory hover:bg-plum-deep"
-            : "border-plum/20 bg-white/95 text-plum backdrop-blur-xs hover:border-plum hover:bg-blush"
+        aria-label={`Add ${design.name} to cart`}
+        title={feedback || "Add to cart"}
+        className={`relative z-10 inline-flex h-8 items-center gap-1 rounded-full border border-plum/20 bg-white/95 px-2.5 text-[11px] font-semibold text-plum shadow-xs backdrop-blur-xs transition-all hover:border-plum hover:bg-blush active:scale-95 ${className}`}
+      >
+        <span>{feedback ? "Cart full" : "+ Cart"}</span>
+      </button>
+    );
+  }
+
+  if (countInCart > 0) {
+    const isGhost = variant === "ghost";
+    const displayClass = /\bhidden\b/.test(className) ? "" : "inline-flex";
+    return (
+      <div
+        role="group"
+        aria-label={`${design.name} quantity in cart`}
+        title={feedback || `${countInCart} in cart`}
+        className={`${displayClass} items-center overflow-hidden rounded-[var(--radius-sm)] border text-plum ${
+          isGhost
+            ? "min-h-[44px] border-plum/25 bg-white/80"
+            : "min-h-[48px] border-plum bg-white/85"
         } ${className}`}
       >
-        {feedback === "Added" ? (
-          <span>Added ✓</span>
-        ) : countInCart > 0 ? (
-          <span>In cart ({countInCart}) +</span>
-        ) : (
-          <span>+ Bulk cart</span>
-        )}
-      </button>
+        <button
+          type="button"
+          onClick={handleDecrease}
+          aria-label={`Remove one ${design.name} from cart`}
+          className={`grid place-items-center text-lg font-semibold text-plum transition-colors hover:bg-blush active:scale-95 ${
+            isGhost ? "h-[42px] w-9" : "h-[46px] w-10"
+          }`}
+        >
+          −
+        </button>
+        <span
+          className="min-w-[4.75rem] px-1.5 text-center text-xs sm:text-sm font-semibold tabular-nums text-plum-ink select-none"
+          aria-live="polite"
+        >
+          {countInCart} in cart
+        </span>
+        <button
+          type="button"
+          onClick={handleAdd}
+          disabled={atLimit}
+          aria-label={`Add one more ${design.name} to cart`}
+          title={atLimit ? `Maximum ${MAX_CART_ITEMS} designs per order` : `Add another ${design.name}`}
+          className={`grid place-items-center text-lg font-semibold text-plum transition-colors hover:bg-blush active:scale-95 disabled:opacity-40 disabled:pointer-events-none ${
+            isGhost ? "h-[42px] w-9" : "h-[46px] w-10"
+          }`}
+        >
+          +
+        </button>
+      </div>
     );
   }
 
@@ -95,13 +181,7 @@ export function AddToCartButton({
       onClick={handleAdd}
       className={`${variant === "ghost" ? "btn btn-ghost" : "btn btn-secondary"} ${className}`}
     >
-      {feedback
-        ? feedback === "Added"
-          ? "Added to bulk cart ✓"
-          : feedback
-        : countInCart > 0
-          ? `Add another (${countInCart} in cart)`
-          : "Add to bulk cart"}
+      {feedback || "Add to cart"}
     </button>
   );
 }

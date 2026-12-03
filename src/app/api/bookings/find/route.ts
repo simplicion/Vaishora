@@ -21,7 +21,7 @@ export async function POST(req: Request) {
         `SELECT g.id FROM booking_groups g JOIN customers c ON c.id = g.customer_id WHERE g.code = $1 AND c.phone = $2`,
         [code, phone],
       );
-      if (!grp[0]) return fail("We couldn’t find a bulk order with that ID and mobile number.", 404);
+      if (!grp[0]) return fail("We couldn’t find an order with that ID and mobile number.", 404);
       return ok({ groupToken: bookingGroupAccessToken(grp[0].id) });
     }
     const rows = await db.query<{ id: string }>(`SELECT b.id FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.code = $1 AND c.phone = $2`, [code, phone]);

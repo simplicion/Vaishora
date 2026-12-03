@@ -7,7 +7,7 @@ const schema = z
     bookingToken: z.string().min(20).max(100).optional(),
     groupToken: z.string().min(20).max(100).optional(),
   })
-  .refine((v) => !!(v.bookingToken || v.groupToken), "Missing booking or bulk order token");
+  .refine((v) => !!(v.bookingToken || v.groupToken), "Missing booking or order token");
 
 export async function POST(req: Request) {
   const limited = limit(req, "pay-order", 20, 10 * 60_000);

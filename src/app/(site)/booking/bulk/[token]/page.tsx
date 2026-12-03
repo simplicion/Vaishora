@@ -15,7 +15,7 @@ import { getDb } from "@/server/db";
 import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = {
-  title: "Bulk booking order",
+  title: "Booking order",
   robots: { index: false, follow: false },
 };
 
@@ -44,13 +44,13 @@ function summarizeGroupStatus(
   if (statuses.every((s) => s === "cancelled")) {
     return {
       label: "Cancelled",
-      description: "All bookings in this bulk order have been cancelled.",
+      description: "All bookings in this order have been cancelled.",
     };
   }
   if (statuses.every((s) => s === "completed")) {
     return {
       label: "Completed",
-      description: "All sessions in this bulk order are completed. Thank you for choosing VAISHORA.",
+      description: "All sessions in this order are completed. Thank you for choosing VAISHORA.",
     };
   }
   if (statuses.every((s) => s === "confirmed" || s === "in_progress" || s === "completed")) {
@@ -94,7 +94,7 @@ async function BulkOrderDetails({
     <div className="container-page py-8 md:py-12">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="eyebrow">Bulk booking order</p>
+          <p className="eyebrow">Booking order</p>
           <h1 className="mt-1 text-4xl md:text-5xl tracking-wide">{group.code}</h1>
           <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-blush px-3 py-1 text-sm font-semibold text-plum">
             {statusInfo.label}
@@ -240,13 +240,13 @@ async function BulkOrderDetails({
           </dl>
 
           <div className="border-t hairline pt-3 text-xs text-muted space-y-1">
-            <p className="font-semibold text-plum-ink">Need help with this bulk order?</p>
+            <p className="font-semibold text-plum-ink">Need help with this order?</p>
             <p>
               Quote <span className="font-semibold text-plum">{group.code}</span>.{" "}
               {support.whatsapp && (
                 <a
                   className="link"
-                  href={`https://wa.me/${support.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(`Bulk order ${group.code}`)}`}
+                  href={`https://wa.me/${support.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(`Order ${group.code}`)}`}
                   target="_blank"
                   rel="noopener"
                 >

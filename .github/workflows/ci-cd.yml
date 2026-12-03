@@ -133,3 +133,53 @@ jobs:
             echo "### Deployed to Production"
             echo "Live URL: $url"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy_cloudflare:
+    name: Deploy Edge Proxy (Cloudflare)
+    needs: [build]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+      CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Cloudflare credentials
+        id: check-cf
+        shell: bash
+        run: |
+          if [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]] || [[ -n "${CLOUDFLARE_EMAIL:-}" && -n "${CLOUDFLARE_API_KEY:-}" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Cloudflare Deploy Skipped"
+              echo "Add repository secrets to enable automatic Cloudflare Worker deployments on push to \`main\`:"
+              echo "- \`CLOUDFLARE_API_TOKEN\` (Recommended scoped Workers token) — or \`CLOUDFLARE_EMAIL\` + \`CLOUDFLARE_API_KEY\`"
+              echo "- \`CLOUDFLARE_ACCOUNT_ID\` (Optional Secret or Variable)"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Setup Node.js for Cloudflare Worker
+        if: steps.check-cf.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install Cloudflare Worker dependencies
+        if: steps.check-cf.outputs.ready == 'true'
+        working-directory: cloudflare
+        run: npm install --no-audit --no-fund
+
+      - name: Generate Worker types and typecheck
+        if: steps.check-cf.outputs.ready == 'true'
+        working-directory: cloudflare
+        run: npm run typegen && npm run typecheck
+
+      - name: Deploy Worker to Cloudflare
+        if: steps.check-cf.outputs.ready == 'true'
+        working-directory: cloudflare
+        run: npx wrangler deploy

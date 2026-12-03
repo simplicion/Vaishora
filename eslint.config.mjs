@@ -20,6 +20,7 @@ const eslintConfig = defineConfig([
     "scripts/**",
     "test-results/**",
     "playwright-report/**",
+    "cloudflare/**",
     "next-env.d.ts",
   ]),
 ]);
