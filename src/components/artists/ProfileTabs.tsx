@@ -9,8 +9,8 @@ import { useState } from "react";
 export function ProfileTabs({ designs, portfolio, designCount, portfolioCount }: { designs: React.ReactNode; portfolio: React.ReactNode; designCount: number; portfolioCount: number }) {
   const [tab, setTab] = useState<"designs" | "portfolio">(designCount || !portfolioCount ? "designs" : "portfolio");
   const tabs = [
-    ["designs", `Mehendi designs (${designCount})`],
-    ["portfolio", `Portfolio (${portfolioCount})`],
+    ["designs", "Mehendi designs"],
+    ["portfolio", "Portfolio"],
   ] as const;
   return (
     <section className="mt-10">
@@ -32,7 +32,7 @@ export function ProfileTabs({ designs, portfolio, designCount, portfolioCount }:
             aria-controls={`panel-${k}`}
             tabIndex={tab === k ? 0 : -1}
             onClick={() => setTab(k)}
-            className={`-mb-px min-h-12 border-b-2 px-2 font-display text-xl transition-all duration-200 ease-[var(--ease-spring)] sm:text-2xl ${tab === k ? "border-plum bg-blush/50 text-plum shadow-xs" : "border-transparent text-muted hover:text-plum hover:bg-blush/20"}`}
+            className={`-mb-px min-h-11 whitespace-nowrap border-b-2 px-2 font-display text-base transition-all duration-200 ease-[var(--ease-spring)] sm:min-h-12 sm:text-xl ${tab === k ? "border-plum bg-blush/50 text-plum shadow-xs" : "border-transparent text-muted hover:text-plum hover:bg-blush/20"}`}
           >
             {l}
           </button>

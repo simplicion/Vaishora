@@ -104,18 +104,18 @@ async function Profile({ params }: Params) {
           All artists
         </Link>
       </nav>
-      <div className="mt-3 flex items-start gap-4 sm:items-center">
+      <div className="mt-3 flex items-center gap-4 sm:gap-5">
         {a.photo_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={a.photo_url} alt={`${a.name}, mehendi artist in ${CITY}`} className="h-16 w-16 flex-none rounded-full object-cover sm:h-20 sm:w-20" />
+          <img src={a.photo_url} alt={`${a.name}, mehendi artist in ${CITY}`} className="h-20 w-20 flex-none rounded-full object-cover sm:h-24 sm:w-24" />
         ) : (
-          <span className="grid h-16 w-16 flex-none place-items-center rounded-full bg-plum font-display text-2xl text-ivory sm:h-20 sm:w-20 sm:text-3xl" aria-hidden>
+          <span className="grid h-20 w-20 flex-none place-items-center rounded-full bg-plum font-display text-3xl text-ivory sm:h-24 sm:w-24 sm:text-4xl" aria-hidden>
             {initials(a.name)}
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-[2.3rem] md:text-5xl break-words">{a.name}</h1>
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <h1 className="text-[1.7rem] leading-tight sm:text-4xl md:text-5xl break-words">{a.name}</h1>
             <SocialLinks instagram={a.instagram} facebook={a.facebook} youtube={a.youtube} />
           </div>
           <div className="mt-1.5 flex flex-wrap gap-2 text-sm">

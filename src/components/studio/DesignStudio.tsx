@@ -114,11 +114,11 @@ export function DesignStudio({
         </div>
 
         {/* 3. Call to Action Buttons (Directly below the video carousel) */}
-        <div className="mt-6 sm:mt-8 flex flex-wrap items-center justify-center gap-3">
-          <a href="#choose-design" className="btn btn-primary px-7 py-3 text-base shadow-sm">
+        <div className="mt-6 sm:mt-8 mx-auto grid max-w-md grid-cols-2 gap-2.5 sm:flex sm:max-w-none sm:items-center sm:justify-center sm:gap-3">
+          <a href="#choose-design" className="btn btn-primary px-3 py-2.5 text-sm whitespace-nowrap shadow-sm sm:px-7 sm:py-3 sm:text-base">
             Explore designs
           </a>
-          <Link href="/designs" className="btn btn-secondary px-7 py-3 text-base">
+          <Link href="/designs" className="btn btn-secondary px-3 py-2.5 text-sm whitespace-nowrap sm:px-7 sm:py-3 sm:text-base">
             Book an artist
           </Link>
         </div>
