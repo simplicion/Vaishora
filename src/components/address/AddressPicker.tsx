@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface PickedAddress {
   /** Set when the address is saved in the customer's account. */
@@ -44,20 +44,38 @@ export function AddressPicker({ onClose, onSaved, saveToAccount }: { onClose: ()
   const [place, setPlace] = useState<Resolved | null>(null);
   const [f, setF] = useState({ house: "", building: "", landmark: "", instructions: "", label: "Home", is_default: false });
   const [saving, setSaving] = useState(false);
+  const [visible, setVisible] = useState(true);
   const input = useRef<HTMLInputElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const triggerClose = useCallback(() => {
+    if (closeTimerRef.current !== null) return;
+    setVisible(false);
+    closeTimerRef.current = window.setTimeout(() => {
+      onClose();
+    }, 220);
+  }, [onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   // Lock page scroll while the page is open; Escape closes.
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && triggerClose();
     window.addEventListener("keydown", onKey);
     input.current?.focus();
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [triggerClose]);
 
   // Debounced suggestions.
   useEffect(() => {
@@ -148,10 +166,24 @@ export function AddressPicker({ onClose, onSaved, saveToAccount }: { onClose: ()
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Add an address" className="fixed inset-0 z-[70] flex justify-center bg-plum-ink/40 sm:items-center sm:p-6">
-      <div className="flex h-full w-full flex-col overflow-hidden bg-ivory sm:h-auto sm:max-h-[min(860px,100%)] sm:max-w-lg sm:rounded-[var(--radius-lg)] sm:shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Add an address"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) triggerClose();
+      }}
+      className={`fixed inset-0 z-[70] flex justify-center bg-plum-ink/40 sm:items-center sm:p-6 ${
+        visible ? "animate-backdrop-in" : "animate-backdrop-out pointer-events-none"
+      }`}
+    >
+      <div
+        className={`flex h-full w-full flex-col overflow-hidden bg-ivory sm:h-auto sm:max-h-[min(860px,100%)] sm:max-w-lg sm:rounded-[var(--radius-lg)] sm:shadow-2xl ${
+          visible ? "animate-sheet-up" : "animate-sheet-down pointer-events-none"
+        }`}
+      >
         <header className="flex items-center gap-2 border-b hairline px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-          <button type="button" onClick={place ? () => setPlace(null) : onClose} className="btn btn-ghost h-11 w-11 flex-none px-0" aria-label={place ? "Back to search" : "Close"}>
+          <button type="button" onClick={place ? () => setPlace(null) : triggerClose} className="btn btn-ghost h-11 w-11 flex-none px-0" aria-label={place ? "Back to search" : "Close"}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               {place ? <path d="M15 18l-6-6 6-6" /> : <path d="M18 6 6 18M6 6l12 12" />}
             </svg>
@@ -195,7 +227,7 @@ export function AddressPicker({ onClose, onSaved, saveToAccount }: { onClose: ()
                   {error}
                 </p>
               )}
-              <ul className="mt-2 divide-y hairline" aria-label="Suggestions" aria-busy={searching}>
+              <ul className={`mt-2 divide-y hairline ${shown.length > 0 ? "animate-fade-slide-up" : ""}`} aria-label="Suggestions" aria-busy={searching}>
                 {shown.map((s) => (
                   <li key={s.placeId}>
                     <button type="button" onClick={() => resolve({ placeId: s.placeId, session })} className="flex w-full items-start gap-3 px-2 py-3 text-left hover:bg-blush/50" disabled={resolving}>

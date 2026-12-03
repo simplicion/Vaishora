@@ -19,6 +19,7 @@ import { activeRatesForDesign, allowedSides, defaultSelectionsForDesign } from "
 import { CustomerLite, QuickProfile, SignInCard } from "./CheckoutAccount";
 import { AddressBook } from "@/components/address/AddressBook";
 import { addressText, type PickedAddress } from "@/components/address/AddressPicker";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { payForBooking } from "@/lib/one-eighty/pay-booking";
 
 interface RuleLite {
@@ -735,19 +736,15 @@ export function BookingFlow({
                             <label htmlFor="booking-hands-tier" className="block text-xs font-medium text-muted">
                               Hands
                             </label>
-                            <select
+                            <CustomSelect
                               id="booking-hands-tier"
                               value={selectedHandKey}
-                              onChange={(e) => selectHandOption(e.target.value)}
-                              className="input min-h-11 bg-white px-3 py-2 text-sm font-medium text-plum-ink"
-                            >
-                              {feetOptions.length > 0 && <option value="">Not selected</option>}
-                              {handOptions.map((o) => (
-                                <option key={o.value} value={o.value}>
-                                  {o.label}
-                                </option>
-                              ))}
-                            </select>
+                              onChange={selectHandOption}
+                              options={[
+                                ...(feetOptions.length > 0 ? [{ value: "", label: "Not selected" }] : []),
+                                ...handOptions,
+                              ]}
+                            />
                           </div>
                         )}
 
@@ -756,19 +753,15 @@ export function BookingFlow({
                             <label htmlFor="booking-feet-tier" className="block text-xs font-medium text-muted">
                               Feet &amp; Legs
                             </label>
-                            <select
+                            <CustomSelect
                               id="booking-feet-tier"
                               value={selectedFeetKey}
-                              onChange={(e) => selectFeetOption(e.target.value)}
-                              className="input min-h-11 bg-white px-3 py-2 text-sm font-medium text-plum-ink"
-                            >
-                              {handOptions.length > 0 && <option value="">Not selected</option>}
-                              {feetOptions.map((o) => (
-                                <option key={o.value} value={o.value}>
-                                  {o.label}
-                                </option>
-                              ))}
-                            </select>
+                              onChange={selectFeetOption}
+                              options={[
+                                ...(handOptions.length > 0 ? [{ value: "", label: "Not selected" }] : []),
+                                ...feetOptions,
+                              ]}
+                            />
                           </div>
                         )}
                       </div>
@@ -810,16 +803,18 @@ export function BookingFlow({
                                   Side
                                 </label>
                                 {fRate && bRate ? (
-                                  <select
+                                  <CustomSelect
                                     id={`side-${tier.key}`}
                                     value={sideMode}
-                                    onChange={(e) => setTwoSidedMode(tier.front, tier.back, e.target.value as "front" | "back" | "both", handsQty)}
-                                    className="input min-h-10 bg-white px-3 py-1.5 text-sm font-medium text-plum-ink"
-                                  >
-                                    <option value="front">Front</option>
-                                    <option value="back">Back</option>
-                                    <option value="both">Front &amp; Back</option>
-                                  </select>
+                                    onChange={(v) => setTwoSidedMode(tier.front, tier.back, v as "front" | "back" | "both", handsQty)}
+                                    menuMinWidth={160}
+                                    triggerClassName="min-h-10"
+                                    options={[
+                                      { value: "front", label: "Front" },
+                                      { value: "back", label: "Back" },
+                                      { value: "both", label: "Front & Back" },
+                                    ]}
+                                  />
                                 ) : (
                                   <p className="flex min-h-10 items-center rounded-[var(--radius-sm)] border hairline bg-white/70 px-3 text-sm text-muted">
                                     {fRate ? "Front only" : "Back only"}
@@ -831,15 +826,17 @@ export function BookingFlow({
                                 <label htmlFor={`hands-${tier.key}`} className="block text-xs font-medium text-muted">
                                   Number of hands
                                 </label>
-                                <select
+                                <CustomSelect
                                   id={`hands-${tier.key}`}
-                                  value={handsQty}
-                                  onChange={(e) => setTwoSidedMode(tier.front, tier.back, sideMode, Number(e.target.value))}
-                                  className="input min-h-10 bg-white px-3 py-1.5 text-sm font-medium text-plum-ink"
-                                >
-                                  <option value={1}>1 Hand</option>
-                                  <option value={2}>2 Hands</option>
-                                </select>
+                                  value={String(handsQty)}
+                                  onChange={(v) => setTwoSidedMode(tier.front, tier.back, sideMode, Number(v))}
+                                  menuMinWidth={150}
+                                  triggerClassName="min-h-10"
+                                  options={[
+                                    { value: "1", label: "1 Hand" },
+                                    { value: "2", label: "2 Hands" },
+                                  ]}
+                                />
                               </div>
                             </div>
                           </div>
@@ -869,15 +866,18 @@ export function BookingFlow({
                                 <label htmlFor={`qty-${code}`} className="block text-xs font-medium text-muted">
                                   {isLeg ? "Number of legs" : isFoot ? "Number of feet" : "Count"}
                                 </label>
-                                <select
+                                <CustomSelect
                                   id={`qty-${code}`}
-                                  value={sel.quantity}
-                                  onChange={(e) => setSingleQty(code, Number(e.target.value))}
-                                  className="input min-h-10 bg-white px-3 py-1.5 text-sm font-medium text-plum-ink sm:max-w-xs"
-                                >
-                                  <option value={1}>{isLeg ? "1 Leg (1 side)" : isFoot ? "1 Foot (1 side)" : "1"}</option>
-                                  <option value={2}>{isLeg ? "Both Legs (2 sides)" : isFoot ? "Both Feet (2 sides)" : "2"}</option>
-                                </select>
+                                  value={String(sel.quantity)}
+                                  onChange={(v) => setSingleQty(code, Number(v))}
+                                  menuMinWidth={200}
+                                  className="sm:max-w-xs"
+                                  triggerClassName="min-h-10"
+                                  options={[
+                                    { value: "1", label: isLeg ? "1 Leg (1 side)" : isFoot ? "1 Foot (1 side)" : "1" },
+                                    { value: "2", label: isLeg ? "Both Legs (2 sides)" : isFoot ? "Both Feet (2 sides)" : "2" },
+                                  ]}
+                                />
                               </div>
                             </div>
                           );

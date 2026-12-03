@@ -168,7 +168,7 @@ function SculptedHandViewer({ palmArt, backArt, region, designName, className = 
               side={fallbackSide}
               art={fallbackArt}
               className={`h-full max-h-full w-auto transition-opacity duration-500 ${mode === "3d" && !showFeetNote ? "opacity-60" : "opacity-100"}`}
-              label={`${designName} mehndi design${showFeetNote ? " for feet" : ""}`}
+              label={`${designName} mehendi design${showFeetNote ? " for feet" : ""}`}
             />
           </div>
         )}

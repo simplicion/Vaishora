@@ -11,6 +11,7 @@ import {
 } from "@/server/catalog";
 import { getSettings } from "@/server/settings";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
   deleteBundleRuleAction,
   saveBundleRuleAction,
@@ -119,15 +120,17 @@ async function Content() {
                                 />
                               </td>
                               <td className="py-2 pr-3">
-                                <select
+                                <CustomSelect
                                   name={`unit_${p.code}`}
+                                  size="sm"
+                                  menuMinWidth={160}
                                   defaultValue={unitMode}
-                                  className="input h-9 px-2 text-xs"
-                                  aria-label={`${cat.name} ${p.label} billing unit`}
-                                >
-                                  <option value="per_side">Per side (1–2)</option>
-                                  <option value="pair_package">Full package</option>
-                                </select>
+                                  ariaLabel={`${cat.name} ${p.label} billing unit`}
+                                  options={[
+                                    { value: "per_side", label: "Per side (1–2)" },
+                                    { value: "pair_package", label: "Full package" },
+                                  ]}
+                                />
                               </td>
                               <td className="py-2 text-center">
                                 <input
@@ -168,10 +171,17 @@ async function Content() {
                                     <input name={`price_${p.code}`} type="number" min={0} step={1} defaultValue={priceRupees} className="input h-9 px-2 text-sm" />
                                   </td>
                                   <td className="py-2 pr-3 w-36">
-                                    <select name={`unit_${p.code}`} defaultValue={unitMode} className="input h-9 px-2 text-xs">
-                                      <option value="per_side">Per side (1–2)</option>
-                                      <option value="pair_package">Full package</option>
-                                    </select>
+                                    <CustomSelect
+                                      name={`unit_${p.code}`}
+                                      size="sm"
+                                      menuMinWidth={160}
+                                      defaultValue={unitMode}
+                                      ariaLabel={`${cat.name} ${p.label} billing unit`}
+                                      options={[
+                                        { value: "per_side", label: "Per side (1–2)" },
+                                        { value: "pair_package", label: "Full package" },
+                                      ]}
+                                    />
                                   </td>
                                   <td className="py-2 text-center w-20">
                                     <input type="checkbox" name={`active_${p.code}`} defaultChecked={active} className="h-4 w-4 accent-plum" />
@@ -227,14 +237,15 @@ async function Content() {
         <details className="mt-4 card border-dashed p-4">
           <summary className="cursor-pointer text-sm font-semibold text-plum">+ Add combined package rule (optional)</summary>
           <ActionForm action={saveBundleRuleAction} submitLabel="Create package" className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="field">
+            <div className="field">
               <span className="label">Category</span>
-              <select name="category_slug" className="input" defaultValue={categories[0]?.slug ?? "bridal"}>
-                {categories.map((c) => (
-                  <option key={c.slug} value={c.slug}>{c.name}</option>
-                ))}
-              </select>
-            </label>
+              <CustomSelect
+                name="category_slug"
+                ariaLabel="Category"
+                defaultValue={categories[0]?.slug ?? "bridal"}
+                options={categories.map((c) => ({ value: c.slug, label: c.name }))}
+              />
+            </div>
             <label className="field lg:col-span-2">
               <span className="label">Package label</span>
               <input name="label" placeholder="e.g. Full Hands & Feet Combo" required className="input" />
@@ -305,7 +316,15 @@ async function Content() {
             <p className="text-sm font-semibold">Create or update a code</p>
             <ActionForm action={saveCouponAction} submitLabel="Save code" className="mt-2 grid gap-2 sm:grid-cols-2">
               <input name="code" placeholder="CODE" aria-label="Code" autoCapitalize="characters" autoComplete="off" spellCheck={false} required className="input uppercase" />
-              <select name="kind" aria-label="Discount type" className="input"><option value="percent">Percent off</option><option value="flat">Flat ₹ off</option></select>
+              <CustomSelect
+                name="kind"
+                ariaLabel="Discount type"
+                defaultValue="percent"
+                options={[
+                  { value: "percent", label: "Percent off" },
+                  { value: "flat", label: "Flat ₹ off" },
+                ]}
+              />
               <input name="value" type="number" inputMode="numeric" min={1} placeholder="Value (% or ₹)" aria-label="Value" required className="input" />
               <input name="min_order" type="number" inputMode="numeric" min={0} placeholder="Minimum order ₹" aria-label="Minimum order" className="input" />
               <input name="max_discount" type="number" inputMode="numeric" min={0} placeholder="Max discount ₹ (optional)" aria-label="Maximum discount" className="input" />

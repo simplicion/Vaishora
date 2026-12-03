@@ -1,6 +1,6 @@
 # VAISHORA
 
-Mehndi designs on an interactive 3D hand, transparent pricing, and real-time booking of mehndi artists in Hyderabad.
+Mehendi designs on an interactive 3D hand, transparent pricing, and real-time booking of mehendi artists in Hyderabad.
 
 ```bash
 pnpm install

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useId } from "react";
+import { useAnimatedPresence } from "@/lib/useAnimatedPresence";
 
 export interface LocationTag {
   id?: number;
@@ -147,6 +148,7 @@ export function MultiLocationPicker({
   const fieldId = explicitId || `loc-picker-${generatedId}`;
 
   const [open, setOpen] = useState(false);
+  const { rendered, closing } = useAnimatedPresence(open, 220);
   const [internalTags, setInternalTags] = useState<LocationTag[]>(() =>
     parseInitial(defaultValue, availableLocalities)
   );
@@ -466,14 +468,23 @@ export function MultiLocationPicker({
       )}
 
       {/* Centralized Location Search Modal (Full Overlay) */}
-      {open && (
+      {rendered && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Search and select locations"
-          className="fixed inset-0 z-[100] flex justify-center bg-plum-ink/60 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOpen(false);
+          }}
+          className={`fixed inset-0 z-[100] flex justify-center bg-plum-ink/60 backdrop-blur-xs sm:items-center sm:p-4 ${
+            closing ? "animate-backdrop-out pointer-events-none" : "animate-backdrop-in"
+          }`}
         >
-          <div className="flex h-full w-full flex-col overflow-hidden bg-ivory shadow-2xl sm:h-auto sm:max-h-[min(880px,94vh)] sm:max-w-2xl sm:rounded-[var(--radius-lg)] border border-plum/10">
+          <div
+            className={`flex h-full w-full flex-col overflow-hidden bg-ivory shadow-2xl sm:h-auto sm:max-h-[min(880px,94vh)] sm:max-w-2xl sm:rounded-[var(--radius-lg)] border border-plum/10 ${
+              closing ? "animate-sheet-down pointer-events-none" : "animate-sheet-up"
+            }`}
+          >
             {/* Modal Header */}
             <header className="flex items-center justify-between border-b hairline px-4 py-3.5 bg-white">
               <div className="flex items-center gap-2.5">
@@ -550,7 +561,7 @@ export function MultiLocationPicker({
                     {tags.map((t, i) => (
                       <span
                         key={`modal-tag-${t.id ?? t.name}-${i}`}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-plum/30 bg-blush px-3 py-1 text-xs font-medium text-plum-ink animate-fade-in"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-plum/30 bg-blush px-3 py-1 text-xs font-medium text-plum-ink animate-pop-in"
                       >
                         <span>{t.name}</span>
                         <button
@@ -641,7 +652,7 @@ export function MultiLocationPicker({
 
               {/* Google Maps Suggestions List */}
               {query.trim().length >= 2 && suggestions.length > 0 && (
-                <div className="rounded-[var(--radius-md)] border hairline bg-white overflow-hidden shadow-sm">
+                <div className="rounded-[var(--radius-md)] border hairline bg-white overflow-hidden shadow-sm animate-fade-slide-up">
                   <div className="bg-blush/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
                     Google Maps Results
                   </div>

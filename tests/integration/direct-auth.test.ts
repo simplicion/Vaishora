@@ -242,6 +242,61 @@ describe("Direct Email & Google Authentication integration", () => {
     expect(resolved?.user_id).toBeTruthy();
   });
 
+  it("auto-signs up a brand-new Google user not yet in the database and logs them in on repeat sign-in", async () => {
+    const db = await getDb();
+    const email = "brandnew.google@example.com";
+    const sub = "google-sub-brandnew-1";
+
+    const before = await db.query(`SELECT id FROM customers WHERE lower(email) = $1 OR google_sub = $2`, [email, sub]);
+    expect(before.length).toBe(0);
+
+    // First Google sign-in creates (signs up) the customer row in the database
+    const createdId = await db.tx((q) =>
+      resolveCustomerIdForIdentity(q, {
+        provider: "google",
+        sub,
+        email,
+        emailVerified: true,
+        name: "Priya Google",
+        phone: null,
+        phoneVerified: false,
+        avatarUrl: "https://example.com/priya.jpg",
+      }),
+    );
+    expect(createdId).toBeTruthy();
+
+    const rows = await db.query<{ id: string; google_sub: string; email: string; name: string; email_verified_at: string | null }>(
+      `SELECT id, google_sub, email, name, email_verified_at FROM customers WHERE id = $1`,
+      [createdId],
+    );
+    expect(rows[0]).toMatchObject({
+      id: createdId,
+      google_sub: sub,
+      email,
+      name: "Priya Google",
+    });
+    expect(rows[0].email_verified_at).toBeTruthy();
+
+    // Repeat Google sign-in resolves the same customer ID without duplicating
+    const loggedInId = await db.tx((q) =>
+      resolveCustomerIdForIdentity(q, {
+        provider: "google",
+        sub,
+        email,
+        emailVerified: true,
+        name: "Priya Google",
+        phone: null,
+        phoneVerified: false,
+      }),
+    );
+    expect(loggedInId).toBe(createdId);
+
+    // Attempting password login on that Google-only account returns google_only error code
+    await expect(verifyEmailPasswordLogin(db, { email, password: "SomePassword1" })).rejects.toMatchObject({
+      code: "google_only",
+    });
+  });
+
   it("resolves live siteUrl from environment variables without falling back to localhost on Vercel", () => {
     const orig = {
       NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,

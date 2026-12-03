@@ -14,7 +14,7 @@ import { googleAuthConfigured } from "@/server/google-auth";
 import type { StudioDesign } from "@/components/studio/types";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
 
-export const metadata: Metadata = { title: "Book a mehndi artist", robots: { index: false } };
+export const metadata: Metadata = { title: "Book a mehendi artist", robots: { index: false } };
 
 async function Flow({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

@@ -8,6 +8,7 @@ import { cachedSettings } from "@/server/cached";
 import { requireCustomerPage } from "@/components/account/gate";
 import { AccountShell } from "@/components/account/AccountShell";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
 import { createCustomerTicketAction } from "../actions";
 import { formatPhone, timeAgo } from "@/lib/format";
@@ -83,26 +84,26 @@ async function Support({ searchParams }: { searchParams: Promise<{ booking?: str
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="field">
             <label htmlFor="category">It is about</label>
-            <select id="category" name="category" className="input" defaultValue="booking">
-              {CATS.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
+            <CustomSelect
+              id="category"
+              name="category"
+              defaultValue="booking"
+              options={CATS.map(([v, l]) => ({ value: v, label: l }))}
+            />
           </div>
           <div className="field">
             <label htmlFor="booking_code">
               Booking <span className="font-normal text-muted">(optional)</span>
             </label>
-            <select id="booking_code" name="booking_code" className="input" defaultValue={booking ?? ""}>
-              <option value="">Not about a booking</option>
-              {bookings.map((b) => (
-                <option key={b.code} value={b.code}>
-                  {b.code} — {b.design}
-                </option>
-              ))}
-            </select>
+            <CustomSelect
+              id="booking_code"
+              name="booking_code"
+              defaultValue={booking ?? ""}
+              options={[
+                { value: "", label: "Not about a booking" },
+                ...bookings.map((b) => ({ value: b.code, label: `${b.code} — ${b.design}` })),
+              ]}
+            />
           </div>
         </div>
         <div className="field">

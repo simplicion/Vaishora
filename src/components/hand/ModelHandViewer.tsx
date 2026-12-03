@@ -51,7 +51,7 @@ export function ModelHandViewer({
       <div className="absolute inset-0">
         {(!ready || failed) && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumb} alt={`${name} mehndi on photographed hands`} className="pointer-events-none absolute inset-0 m-auto h-full w-auto object-contain p-4" />
+          <img src={thumb} alt={`${name} mehendi on photographed hands`} className="pointer-events-none absolute inset-0 m-auto h-full w-auto object-contain p-4" />
         )}
         {!failed && (
           <div className={`absolute inset-0 transition-opacity duration-700 ${ready ? "opacity-100" : "opacity-0 pointer-events-none"}`}>

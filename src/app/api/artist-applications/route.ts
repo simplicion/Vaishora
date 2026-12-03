@@ -124,7 +124,7 @@ export async function POST(req: Request) {
       subject: "We received your VAISHORA artist application",
       heading: `Thank you, ${applicantName.split(" ")[0]}`,
       paragraphs: [
-        "Your application to join VAISHORA as a mehndi artist has been received and is now under verification.",
+        "Your application to join VAISHORA as a mehendi artist has been received and is now under verification.",
         "Our team reviews your details, usually within 2–3 working days. We will email you as soon as your artist role is approved.",
         "Your regular VAISHORA profile remains unchanged, and you can open the Artist portal from your account or menu at any time to check your status.",
       ],

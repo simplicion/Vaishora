@@ -250,7 +250,7 @@ export function HeroCarouselManager({ initialSlides }: Props) {
                   <input
                     type="text"
                     name="title"
-                    placeholder="e.g. Bridal & Celebration Mehndi"
+                    placeholder="e.g. Bridal & Celebration Mehendi"
                     defaultValue={editingSlide?.title || ""}
                     className="w-full rounded-[var(--radius-sm)] border hairline p-2.5"
                   />

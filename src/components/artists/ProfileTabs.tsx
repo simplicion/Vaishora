@@ -9,7 +9,7 @@ import { useState } from "react";
 export function ProfileTabs({ designs, portfolio, designCount, portfolioCount }: { designs: React.ReactNode; portfolio: React.ReactNode; designCount: number; portfolioCount: number }) {
   const [tab, setTab] = useState<"designs" | "portfolio">(designCount || !portfolioCount ? "designs" : "portfolio");
   const tabs = [
-    ["designs", `Mehndi designs (${designCount})`],
+    ["designs", `Mehendi designs (${designCount})`],
     ["portfolio", `Portfolio (${portfolioCount})`],
   ] as const;
   return (

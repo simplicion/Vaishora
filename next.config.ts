@@ -38,6 +38,7 @@ const nextConfig: NextConfig = {
       { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/models/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/designs/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
+      { source: "/services/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
     ];
   },
 };

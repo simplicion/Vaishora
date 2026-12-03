@@ -6,6 +6,7 @@ import { getDb } from "@/server/db";
 import { requireRole } from "@/server/auth";
 import { listCategories, listLocalities } from "@/server/catalog";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { MultiLocationPicker } from "@/components/address/MultiLocationPicker";
 import { ledgerAdjustmentAction, reviewArtistAction, saveArtistAction, setArtistMarginAction, verifyBankAction } from "../../../actions";
 import { artistBalance } from "@/server/ledger";
@@ -82,13 +83,32 @@ async function Editor({ params, searchParams }: { params: Promise<{ id: string }
           <label className="field md:col-span-2"><span className="label">Bio</span><textarea name="bio" maxLength={800} defaultValue={a?.bio} className="input min-h-24" /></label>
           <label className="field"><span className="label">Years of experience</span><input name="experience_years" type="number" inputMode="numeric" min={0} max={60} defaultValue={a?.experience_years ?? ""} className="input" /></label>
           <label className="flex min-h-11 items-center gap-2 text-sm md:self-end md:pb-1"><input type="checkbox" name="experience_verified" defaultChecked={a?.experience_verified} /> Experience verified (shown publicly only when checked)</label>
-          <label className="field"><span className="label">Skill level</span>
-            <select name="skill_level" defaultValue={a?.skill_level ?? "standard"} className="input"><option value="standard">Standard</option><option value="senior">Senior</option><option value="bridal_specialist">Bridal specialist</option></select>
-          </label>
-          <label className="field"><span className="label">Status</span>
-            <select name="status" defaultValue={a?.status ?? "pending"} className="input"><option value="pending">Pending review</option><option value="active">Active (can take bookings)</option><option value="suspended">Suspended</option><option value="rejected">Rejected</option></select>
+          <div className="field"><span className="label">Skill level</span>
+            <CustomSelect
+              name="skill_level"
+              defaultValue={a?.skill_level ?? "standard"}
+              ariaLabel="Skill level"
+              options={[
+                { value: "standard", label: "Standard" },
+                { value: "senior", label: "Senior" },
+                { value: "bridal_specialist", label: "Bridal specialist" },
+              ]}
+            />
+          </div>
+          <div className="field"><span className="label">Status</span>
+            <CustomSelect
+              name="status"
+              defaultValue={a?.status ?? "pending"}
+              ariaLabel="Status"
+              options={[
+                { value: "pending", label: "Pending review" },
+                { value: "active", label: "Active (can take bookings)" },
+                { value: "suspended", label: "Suspended" },
+                { value: "rejected", label: "Rejected" },
+              ]}
+            />
             <span className="field-hint">To notify the artist by email, use the approve / reject / suspend buttons below instead.</span>
-          </label>
+          </div>
           <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="verified" defaultChecked={!!a?.verified_at} /> Identity and work verified (shows a Verified badge){a?.verified_at && ` — since ${formatIstDate(a.verified_at)}`}</label>
           <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="is_published" defaultChecked={a?.is_published} /> Profile published (visible to customers on main website)</label>
           <label className="field md:col-span-2"><span className="label">Verification notes (internal)</span><textarea name="verification_notes" defaultValue={a?.verification_notes ?? ""} className="input" placeholder="Documents checked, trial session, references" /></label>

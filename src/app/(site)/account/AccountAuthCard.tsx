@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AuthPanel, type ArtistCheck, type AuthSuccessPayload } from "@/components/auth/AuthPanel";
+import { AuthPanel, type ArtistCheck, type AuthMode, type AuthSuccessPayload } from "@/components/auth/AuthPanel";
 import { refreshSiteAccount } from "@/components/site/site-account";
 
 function artistHint(c: ArtistCheck | undefined): string {
@@ -38,6 +38,7 @@ export function AccountAuthCard({
   initialArtistError?: ArtistCheck;
 }) {
   const router = useRouter();
+  const [authMode, setAuthMode] = useState<AuthMode>(artistMode ? "otp_request" : "signin");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(
     initialArtistError
@@ -89,8 +90,20 @@ export function AccountAuthCard({
     }
   }
 
+  const pageHeading =
+    artistMode
+      ? "Sign in"
+      : authMode === "signup"
+        ? "Create account"
+        : authMode === "reset_request"
+          ? "Reset password"
+          : authMode === "verify"
+            ? "Verify email"
+            : "Sign in";
+
   return (
-    <div className="mt-6 space-y-4">
+    <div className="space-y-5">
+      <h1 className="text-[2.25rem] md:text-5xl">{pageHeading}</h1>
       {applied && (
         <div className="rounded-[var(--radius-md)] border border-success/30 bg-[#eef6f1] p-4 text-sm" role="status">
           <p className="font-semibold text-success">Application received</p>
@@ -100,44 +113,33 @@ export function AccountAuthCard({
         </div>
       )}
 
-      <div className="card p-5 sm:p-8">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-blush text-plum">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
-          </div>
-          <div>
-            <h2 className="font-display text-2xl text-plum">
-              {artistMode ? "Sign in to your artist portal" : "Sign in or create an account"}
-            </h2>
-            <p className="text-sm text-muted">
-              {artistMode
-                ? "Use Google or the email address from your artist application."
-                : "Sign in to manage your bookings, saved addresses and profile."}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-5 border-t hairline pt-5">
-          <AuthPanel
-            redirectTo={artistMode ? "/account?artist=1" : redirectTo}
-            as="auto"
-            artistMode={artistMode}
-            googleEnabled={googleEnabled}
-            initialError={error}
-            onAuthenticated={handleAuthenticated}
-          />
-
-          {!artistMode && (
-            <div className="mt-4 pt-3 border-t hairline text-center">
-              <Link href="/booking/find" className="btn btn-secondary min-h-11 w-full sm:w-auto px-5">
-                Find booking by ID & phone
-              </Link>
+      <div className="card p-5 sm:p-7">
+        {artistMode && (
+          <div className="mb-5 flex items-center gap-3 border-b hairline pb-5">
+            <div className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-blush text-plum">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
             </div>
-          )}
-        </div>
+            <div>
+              <h2 className="font-display text-2xl text-plum">Sign in to your artist portal</h2>
+              <p className="text-sm text-muted">Use Google or the email address from your artist application.</p>
+            </div>
+          </div>
+        )}
+
+        <AuthPanel
+          redirectTo={artistMode ? "/account?artist=1" : redirectTo}
+          as="auto"
+          artistMode={artistMode}
+          googleEnabled={googleEnabled}
+          findBookingHref={!artistMode ? "/booking/find" : undefined}
+          hideModeHeading={!artistMode}
+          initialError={error}
+          onModeChange={setAuthMode}
+          onAuthenticated={handleAuthenticated}
+        />
 
         {devLogin && (
           <form onSubmit={devSignIn} className="mt-6 rounded-[var(--radius-sm)] border border-dashed border-gold p-4">
@@ -154,24 +156,24 @@ export function AccountAuthCard({
           </form>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t hairline pt-4 text-sm text-muted">
-          {artistMode ? (
-            <>
-              <span>Not an artist with us yet?</span>
-              <Link href="/become-an-artist" className="link font-medium text-plum">
-                Apply to join VAISHORA →
-              </Link>
-            </>
-          ) : (
-            <>
-              <span>Don&rsquo;t have a booking yet?</span>
-              <Link href="/designs" className="link font-medium text-plum">
-                Browse designs & book an artist →
-              </Link>
-            </>
-          )}
-        </div>
+        {artistMode && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t hairline pt-4 text-sm text-muted">
+            <span>Not an artist with us yet?</span>
+            <Link href="/become-an-artist" className="link font-medium text-plum">
+              Apply to join VAISHORA →
+            </Link>
+          </div>
+        )}
       </div>
+
+      {!artistMode && (
+        <p className="text-center text-sm text-muted">
+          Don&rsquo;t have a booking yet?{" "}
+          <Link href="/designs" className="link font-medium text-plum">
+            Browse designs &amp; book an artist →
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

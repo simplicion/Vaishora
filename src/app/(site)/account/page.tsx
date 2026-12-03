@@ -42,8 +42,7 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
   const me = await currentCustomer();
   if (!me || sp.artist)
     return (
-      <div className="container-v max-w-2xl py-8 md:py-12">
-        <h1 className="text-[2.5rem] md:text-5xl">Sign in</h1>
+      <div className="container-v max-w-md py-6 md:py-12">
         <AccountAuthCard
           artistMode={!!sp.artist}
           applied={!!sp.applied}

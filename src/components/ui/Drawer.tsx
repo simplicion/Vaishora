@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { useAnimatedPresence } from "@/lib/useAnimatedPresence";
 
 export interface DrawerProps {
   open: boolean;
@@ -32,6 +33,7 @@ export function Drawer({
   maxWidth = "xl",
 }: DrawerProps) {
   const drawerRef = useRef<HTMLDivElement>(null);
+  const { rendered, closing } = useAnimatedPresence(open, 220);
 
   useEffect(() => {
     if (!open) return;
@@ -48,7 +50,7 @@ export function Drawer({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   return (
     <div
@@ -59,7 +61,9 @@ export function Drawer({
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-plum-deep/50 backdrop-blur-xs transition-opacity duration-300 animate-in fade-in"
+        className={`fixed inset-0 bg-plum-deep/50 backdrop-blur-xs ${
+          closing ? "animate-backdrop-out pointer-events-none" : "animate-backdrop-in"
+        }`}
         onClick={onClose}
         aria-hidden="true"
       />
@@ -67,7 +71,9 @@ export function Drawer({
       {/* Drawer content: Full screen on mobile, side drawer on PC */}
       <div
         ref={drawerRef}
-        className={`fixed inset-0 z-50 flex flex-col bg-ivory shadow-2xl transition-transform duration-300 ease-[var(--ease-out-soft)] animate-in slide-in-from-right md:inset-y-0 md:right-0 md:left-auto md:w-full ${MAX_WIDTHS[maxWidth]} md:rounded-l-2xl md:border-l md:border-plum/15`}
+        className={`fixed inset-0 z-50 flex flex-col bg-ivory shadow-2xl md:inset-y-0 md:right-0 md:left-auto md:w-full ${MAX_WIDTHS[maxWidth]} md:rounded-l-2xl md:border-l md:border-plum/15 ${
+          closing ? "animate-drawer-out pointer-events-none" : "animate-drawer-in"
+        }`}
       >
         {/* Sticky Header */}
         <header className="sticky top-0 z-20 flex items-start justify-between gap-4 border-b hairline bg-ivory/95 px-5 py-4 backdrop-blur-md sm:px-6">

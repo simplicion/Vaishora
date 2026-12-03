@@ -837,7 +837,7 @@ export async function reviewArtistAction(_: ActionState, form: FormData): Promis
         heading: `Welcome aboard, ${first}!`,
         paragraphs: [
           "Your artist account has been verified — you are now an official VAISHORA artist with full access to your artist portal.",
-          "You can now list your mehndi designs with photos, category and applying areas — VAISHORA sets standardized transparent placement pricing automatically. Configure your working days and service areas to start receiving bookings.",
+          "You can now list your mehendi designs with photos, category and applying areas — VAISHORA sets standardized transparent placement pricing automatically. Configure your working days and service areas to start receiving bookings.",
           "Every design you list is reviewed by our team before it goes live in the store, and you’ll get an email as soon as it’s published.",
           "Your regular user profile stays unchanged — open the Artist portal anytime from your account or side menu.",
         ],

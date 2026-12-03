@@ -20,7 +20,7 @@ with sync_playwright() as p:
 
     # Step 2: service — both hands + feet add-on + 2 people, price must update from server
     pg.get_by_role('radio', name=re.compile('Both hands')).click()
-    pg.get_by_role('checkbox', name=re.compile('Feet mehndi')).click()
+    pg.get_by_role('checkbox', name=re.compile('Feet mehendi')).click()
     pg.get_by_role('button', name='More people').click()
     pg.wait_for_timeout(800)
     summary = pg.locator('summary').first.inner_text() if width < 1024 else pg.locator('aside').inner_text()

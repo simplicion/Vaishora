@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect, useRef } from "react";
 import { HYDERABAD_LOCALITY_COORDS } from "@/lib/geo";
+import { useAnimatedPresence } from "@/lib/useAnimatedPresence";
 
 export interface LocationOption {
   name: string;
@@ -90,7 +91,17 @@ export function LocationSearchModal({
   const [query, setQuery] = useState("");
   const [locating, setLocating] = useState(false);
   const [locError, setLocError] = useState("");
+  const [prevOpen, setPrevOpen] = useState(open);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { rendered, closing } = useAnimatedPresence(open, 220);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setQuery("");
+      setLocError("");
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -99,7 +110,6 @@ export function LocationSearchModal({
   }, [open]);
 
   const closeModal = () => {
-    setQuery("");
     setLocError("");
     onClose();
   };
@@ -164,7 +174,7 @@ export function LocationSearchModal({
     );
   };
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   return (
     <div
@@ -175,13 +185,19 @@ export function LocationSearchModal({
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-plum-deep/50 backdrop-blur-xs transition-opacity duration-200 animate-in fade-in"
+        className={`fixed inset-0 bg-plum-deep/50 backdrop-blur-xs ${
+          closing ? "animate-backdrop-out pointer-events-none" : "animate-backdrop-in"
+        }`}
         onClick={closeModal}
         aria-hidden="true"
       />
 
       {/* Modal Dialog */}
-      <div className="relative z-50 flex max-h-[85svh] w-full max-w-lg flex-col rounded-t-[24px] sm:rounded-[24px] bg-ivory shadow-2xl border hairline animate-in slide-in-from-bottom sm:slide-in-from-bottom-4 duration-250">
+      <div
+        className={`relative z-50 flex max-h-[85svh] w-full max-w-lg flex-col rounded-t-[24px] sm:rounded-[24px] bg-ivory shadow-2xl border hairline ${
+          closing ? "animate-sheet-down pointer-events-none" : "animate-sheet-up"
+        }`}
+      >
         {/* Handle */}
         <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-plum/20 sm:hidden" aria-hidden />
 

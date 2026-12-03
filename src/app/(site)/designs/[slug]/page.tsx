@@ -23,15 +23,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const { d } = await findDesign(slug);
   if (!d) return { title: "Design not found", robots: { index: false } };
-  const title = `${d.name} — ${d.category_name} mehndi design${d.artist_name ? ` by ${d.artist_name}` : ""}`;
+  const title = `${d.name} — ${d.category_name} mehendi design${d.artist_name ? ` by ${d.artist_name}` : ""}`;
   const description = designDescription(d);
   const img = designImage(d);
-  const images = img ? [{ url: abs(img), alt: `${d.name} mehndi design` }] : undefined;
+  const images = img ? [{ url: abs(img), alt: `${d.name} mehendi design` }] : undefined;
   return {
     title,
     description,
     alternates: { canonical: `/designs/${d.slug}` },
-    keywords: [`${d.category_name} mehndi`, `${d.name} mehndi design`, `mehndi artist ${CITY}`, "mehndi design price"],
+    keywords: [`${d.category_name} mehendi`, `${d.name} mehendi design`, `mehendi artist ${CITY}`, "mehendi design price"],
     openGraph: { type: "website", title, description, url: `/designs/${d.slug}`, siteName: SITE_NAME, images },
     twitter: { card: images ? "summary_large_image" : "summary", title, description, images: images?.map((i) => i.url) },
   };
@@ -47,10 +47,10 @@ function designSchema(d: StudioDesign) {
       "@context": "https://schema.org",
       "@type": "Product",
       "@id": `${url}#design`,
-      name: `${d.name} mehndi design`,
+      name: `${d.name} mehendi design`,
       description,
       image: images,
-      category: `${d.category_name} mehndi`,
+      category: `${d.category_name} mehendi`,
       brand: { "@type": "Brand", name: SITE_NAME },
       ...(d.artist_name && d.artist_slug ? { creator: { "@type": "Person", name: d.artist_name, url: abs(`/artists/${d.artist_slug}`) } } : {}),
       offers: {
@@ -66,7 +66,7 @@ function designSchema(d: StudioDesign) {
         ? {
             subjectOf: {
               "@type": "VideoObject",
-              name: `${d.name} — mehndi design video`,
+              name: `${d.name} — mehendi design video`,
               description,
               thumbnailUrl: youTubeThumb(vid),
               embedUrl: `https://www.youtube.com/embed/${vid}`,
@@ -80,7 +80,7 @@ function designSchema(d: StudioDesign) {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
-        { "@type": "ListItem", position: 2, name: "Mehndi designs", item: abs("/designs") },
+        { "@type": "ListItem", position: 2, name: "Mehendi designs", item: abs("/designs") },
         { "@type": "ListItem", position: 3, name: d.name, item: url },
       ],
     },
@@ -155,7 +155,7 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
               <span className="text-muted">Includes:</span> {d.includes}
             </p>
           )}
-          <p className="mt-3 text-sm text-muted">Mehndi stains deepen over 24–48 hours; final colour varies with skin and aftercare.</p>
+          <p className="mt-3 text-sm text-muted">Mehendi stains deepen over 24–48 hours; final colour varies with skin and aftercare.</p>
           {d.status === "unavailable" || (d.artist_id && d.artist_is_published === false) ? (
             <div className="mt-6 rounded-[var(--radius-md)] border border-amber-300/80 bg-amber-50 p-4 text-sm text-amber-900">
               <p className="font-semibold text-amber-950 flex items-center gap-1.5">

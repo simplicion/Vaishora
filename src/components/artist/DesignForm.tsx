@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { DesignPhotoManager } from "./DesignPhotoManager";
 import { DesignMediaFields } from "./DesignMediaFields";
 import type { ArtistDesign } from "@/server/artist-portal";
@@ -36,167 +37,25 @@ function CustomDesignCategorySelect({
   value: string;
   onChange: (slug: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(() =>
-    Math.max(
-      0,
-      categories.findIndex((c) => c.slug === value),
-    ),
-  );
-  const containerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
   const selected = categories.find((c) => c.slug === value) ?? categories[0];
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!containerRef.current?.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  function selectSlug(slug: string) {
-    onChange(slug);
-    setOpen(false);
-    triggerRef.current?.focus();
-  }
-
-  function handleTriggerKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
-    if (!categories.length) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      if (!open) {
-        const idx = Math.max(
-          0,
-          categories.findIndex((c) => c.slug === value),
-        );
-        setActiveIndex(idx);
-        setOpen(true);
-        return;
-      }
-      setActiveIndex((prev) =>
-        e.key === "ArrowDown"
-          ? (prev + 1) % categories.length
-          : (prev - 1 + categories.length) % categories.length,
-      );
-    } else if (open && (e.key === "Enter" || e.key === " ")) {
-      e.preventDefault();
-      const target = categories[activeIndex];
-      if (target) selectSlug(target.slug);
-    }
-  }
-
   return (
-    <div ref={containerRef} className="relative">
-      <input type="hidden" name="category_slug" value={selected?.slug ?? value} />
-      <button
-        ref={triggerRef}
+    <div className="space-y-1">
+      <CustomSelect
         id="design-category-trigger"
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-labelledby="design-category-label"
-        onClick={() => {
-          const idx = Math.max(
-            0,
-            categories.findIndex((c) => c.slug === value),
-          );
-          setActiveIndex(idx);
-          setOpen((v) => !v);
-        }}
-        onKeyDown={handleTriggerKeyDown}
-        className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-[var(--radius-sm)] border bg-white px-3.5 py-2.5 text-left transition-colors ${
-          open ? "border-plum ring-2 ring-rose/40" : "hairline hover:border-rose/60"
-        }`}
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-plum-ink">
-            {selected?.name ?? "Select a design"}
-          </span>
-          {selected?.description && (
-            <span className="mt-0.5 block truncate text-xs text-muted">{selected.description}</span>
-          )}
-        </span>
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={`flex-none text-plum transition-transform ${open ? "rotate-180" : ""}`}
-          aria-hidden
-        >
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
-      </button>
-
-      {open && (
-        <ul
-          role="listbox"
-          aria-labelledby="design-category-label"
-          className="absolute left-0 right-0 z-30 mt-1.5 max-h-72 overflow-y-auto rounded-[var(--radius-md)] border border-plum/20 bg-white p-1.5 shadow-lg"
-        >
-          {categories.map((c, idx) => {
-            const isSelected = c.slug === selected?.slug;
-            const isActive = idx === activeIndex;
-            return (
-              <li key={c.slug} role="option" aria-selected={isSelected}>
-                <button
-                  type="button"
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => selectSlug(c.slug)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-[var(--radius-sm)] px-3 py-2.5 text-left transition-colors ${
-                    isSelected
-                      ? "bg-blush/70 text-plum"
-                      : isActive
-                        ? "bg-blush/35 text-plum-ink"
-                        : "text-plum-ink hover:bg-blush/30"
-                  }`}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold">{c.name}</span>
-                    {c.description && (
-                      <span className="mt-0.5 block text-xs text-muted line-clamp-2">{c.description}</span>
-                    )}
-                  </span>
-                  {isSelected && (
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="flex-none text-plum"
-                      aria-hidden
-                    >
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        name="category_slug"
+        ariaLabelledBy="design-category-label"
+        value={selected?.slug ?? value}
+        onChange={onChange}
+        placeholder="Select a design"
+        options={categories.map((c) => ({
+          value: c.slug,
+          label: c.name,
+          description: c.description,
+        }))}
+      />
+      {selected?.description && (
+        <p className="text-xs text-muted">{selected.description}</p>
       )}
     </div>
   );

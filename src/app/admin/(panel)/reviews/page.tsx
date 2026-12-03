@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { getDb } from "@/server/db";
 import { currentUser } from "@/server/auth";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { addExternalReviewAction, moderateReviewAction } from "../../actions";
 import { formatIstDate } from "@/lib/time";
 import { AdaptiveSkeleton } from "@/components/admin/AdaptiveSkeleton";
@@ -85,13 +86,28 @@ async function Content() {
           <p className="mt-1 text-xs text-muted">Only genuine reviews you actually received (Google, WhatsApp, Instagram…). Paste the text exactly; keep the evidence. Inventing or editing reviews is misleading advertising.</p>
           <ActionForm action={addExternalReviewAction} submitLabel="Add review" className="mt-3 space-y-2">
             <input name="reviewer_name" className="input" placeholder="Reviewer name (as on the original)" required />
-            <select name="rating" className="input" defaultValue="5">
-              {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} star{n > 1 ? "s" : ""}</option>)}
-            </select>
+            <CustomSelect
+              name="rating"
+              defaultValue="5"
+              ariaLabel="Rating"
+              options={[5, 4, 3, 2, 1].map((n) => ({
+                value: String(n),
+                label: `${n} star${n > 1 ? "s" : ""}`,
+              }))}
+            />
             <textarea name="body" className="input min-h-28" placeholder="Review text, exactly as written" required />
-            <select name="source" className="input" defaultValue="google">
-              <option value="google">Google</option><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="other">Other</option>
-            </select>
+            <CustomSelect
+              name="source"
+              defaultValue="google"
+              ariaLabel="Review source"
+              options={[
+                { value: "google", label: "Google" },
+                { value: "whatsapp", label: "WhatsApp" },
+                { value: "instagram", label: "Instagram" },
+                { value: "facebook", label: "Facebook" },
+                { value: "other", label: "Other" },
+              ]}
+            />
             <input name="source_url" className="input" placeholder="Link to the original review (if public)" />
             <input name="evidence_note" className="input" placeholder="Where the evidence is kept (e.g. WhatsApp screenshot in Drive)" />
             <label className="field"><span className="label">Date of review</span><input name="reviewed_on" type="date" className="input" /></label>

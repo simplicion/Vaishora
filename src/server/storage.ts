@@ -28,7 +28,7 @@ export async function storeImage(file: File, folder: "designs" | "portfolio" | "
   const buf = Buffer.from(await file.arrayBuffer());
   const kind = sniff(buf);
   if (!kind) throw new UploadError("Upload a PNG, WebP or JPEG image.");
-  if (opts.requireAlpha && kind.ext === "jpg") throw new UploadError("Mehndi artwork must be a transparent PNG or WebP.");
+  if (opts.requireAlpha && kind.ext === "jpg") throw new UploadError("Mehendi artwork must be a transparent PNG or WebP.");
   const name = `${folder}/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${kind.ext}`;
   return putFile(name, buf, kind.type);
 }

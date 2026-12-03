@@ -127,7 +127,7 @@ function Carousel({ name, photos, videoId }: { name: string; photos: string[]; v
           return (
             <li key={u} className="relative h-full w-full flex-none snap-center" aria-roledescription="slide" aria-label={`Photo, ${n} of ${count}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={u} alt={`${name} — mehndi design photo ${i + 1}`} className="h-full w-full object-cover" loading={n === 1 ? "eager" : "lazy"} decoding="async" draggable={false} />
+              <img src={u} alt={`${name} — mehendi design photo ${i + 1}`} className="h-full w-full object-cover" loading={n === 1 ? "eager" : "lazy"} decoding="async" draggable={false} />
             </li>
           );
         })}

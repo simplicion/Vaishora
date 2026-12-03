@@ -66,7 +66,7 @@ export function ReviewForm({
   return (
     <form onSubmit={submit} className="card space-y-4 p-5">
       <div>
-        <h2 className="font-sans text-lg font-semibold text-plum-ink">{first ? `How was your mehndi with ${first}?` : "How was your mehndi?"}</h2>
+        <h2 className="font-sans text-lg font-semibold text-plum-ink">{first ? `How was your mehendi with ${first}?` : "How was your mehendi?"}</h2>
         <p className="text-sm text-muted">Your rating helps other customers choose and helps your artist grow.</p>
       </div>
       <div>

@@ -105,10 +105,10 @@ export function VideoShowcase({ videos }: { videos: ShowcaseVideo[] }) {
       <div className="sticky top-[var(--header-h)] flex h-[calc(100svh-var(--header-h))] flex-col justify-center overflow-hidden py-6">
         <div className="container-v">
           <h2 id="videos-title" className="text-3xl text-ivory md:text-5xl">
-            Real mehndi, real hands
+            Real mehendi, real hands
           </h2>
           <p className="mt-1 max-w-xl text-sm text-blush/80 md:text-base">
-            Scroll to play. Mehndi videos from artists across India — each video belongs to its creator, credited below.
+            Scroll to play. Mehendi videos from artists across India — each video belongs to its creator, credited below.
           </p>
         </div>
 
@@ -117,7 +117,7 @@ export function VideoShowcase({ videos }: { videos: ShowcaseVideo[] }) {
           onScroll={onTrackScroll}
           className="mt-5 flex min-h-0 flex-1 items-center gap-4 snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] px-[18vw] md:gap-6 md:px-[calc(50vw-150px)]"
           role="list"
-          aria-label="Mehndi videos"
+          aria-label="Mehendi videos"
         >
           {videos.map((v, i) => {
             const isActive = i === active;

@@ -6,7 +6,7 @@ export default function TermsPage() {
   return (
     <LegalPage title="Terms and conditions">
       <h2>About the service</h2>
-      <p>VAISHORA is an online platform that helps customers in Hyderabad discover mehndi designs and book independent mehndi artists who travel to the customer’s location.</p>
+      <p>VAISHORA is an online platform that helps customers in Hyderabad discover mehendi designs and book independent mehendi artists who travel to the customer’s location.</p>
       <h2>Bookings</h2>
       <ul>
         <li>A booking is reserved when the advance payment is confirmed by our payment partner. Unpaid bookings are released automatically.</li>
@@ -15,9 +15,9 @@ export default function TermsPage() {
         <li>The balance amount is payable to the artist after the session.</li>
       </ul>
       <h2>Designs and results</h2>
-      <p>3D previews are illustrations. Hand-applied mehndi will vary from the preview. Stain colour depends on skin type, henna quality and aftercare.</p>
+      <p>3D previews are illustrations. Hand-applied mehendi will vary from the preview. Stain colour depends on skin type, henna quality and aftercare.</p>
       <h2>Health and safety</h2>
-      <p>Tell us about any allergies or skin conditions in “Special requirements”. Artists may decline to apply mehndi where they believe it is unsafe.</p>
+      <p>Tell us about any allergies or skin conditions in “Special requirements”. Artists may decline to apply mehendi where they believe it is unsafe.</p>
       <h2>Cancellations and refunds</h2>
       <p>See the Cancellation and refund policy, which forms part of these terms.</p>
       <h2>Conduct</h2>

@@ -112,8 +112,8 @@ export function BottomSheet({
     >
       {/* Backdrop with smooth fade in / fade out */}
       <div
-        className={`fixed inset-0 bg-plum-deep/50 backdrop-blur-xs transition-opacity duration-260 ease-out ${
-          closing ? "opacity-0 pointer-events-none" : "opacity-100 animate-in fade-in"
+        className={`fixed inset-0 bg-plum-deep/50 backdrop-blur-xs ${
+          closing ? "animate-backdrop-out pointer-events-none" : "animate-backdrop-in"
         }`}
         onClick={handleClose}
         aria-hidden="true"
@@ -125,10 +125,8 @@ export function BottomSheet({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className={`relative z-50 flex max-h-[88svh] w-full flex-col rounded-t-[24px] sm:rounded-[24px] bg-ivory shadow-2xl transition-all duration-260 ease-[cubic-bezier(0.32,0.72,0,1)] sm:max-w-xl sm:border hairline ${
-          closing
-            ? "translate-y-full opacity-0 pointer-events-none sm:translate-y-6 sm:scale-95"
-            : "translate-y-0 opacity-100 animate-in slide-in-from-bottom sm:slide-in-from-bottom-6 sm:zoom-in-95"
+        className={`relative z-50 flex max-h-[88svh] w-full flex-col rounded-t-[24px] sm:rounded-[24px] bg-ivory shadow-2xl sm:max-w-xl sm:border hairline ${
+          closing ? "animate-sheet-down pointer-events-none" : "animate-sheet-up"
         }`}
       >
         {/* Mobile Drag Indicator Handle */}

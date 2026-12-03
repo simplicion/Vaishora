@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { HeaderAccount } from "./HeaderAccount";
 import { useSiteAccount } from "./site-account";
 
@@ -15,7 +17,13 @@ const SECONDARY = [
 ];
 
 export function MobileNavigation({ items }: { items: { href: string; label: string }[] }) {
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [prevPath, setPrevPath] = useState(pathname);
+  if (prevPath !== pathname) {
+    setPrevPath(pathname);
+    if (open) setOpen(false);
+  }
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const account = useSiteAccount();
@@ -69,49 +77,55 @@ export function MobileNavigation({ items }: { items: { href: string; label: stri
           )}
         </svg>
       </button>
-      {open && (
-        <div
-          id="mobile-menu"
-          ref={panel}
-          className="fixed inset-x-0 bottom-0 z-50 overflow-y-auto overscroll-contain bg-ivory"
-          style={{ top: "var(--header-h)", paddingBottom: "env(safe-area-inset-bottom)" }}
-        >
-          <nav aria-label="Mobile" className="container-v flex min-h-full flex-col pb-6 pt-2">
-            <ul>
-              {items.map((n) => (
-                <li key={n.href}>
-                  <Link href={n.href} onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
-                    {n.label}
-                  </Link>
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            id="mobile-menu"
+            ref={panel}
+            className="fixed inset-x-0 bottom-0 z-50 overflow-y-auto overscroll-contain bg-ivory"
+            style={{
+              top: "calc(var(--header-h) + env(safe-area-inset-top, 0px))",
+              paddingBottom: "env(safe-area-inset-bottom, 0px)",
+            }}
+          >
+            <nav aria-label="Mobile" className="container-v flex min-h-full flex-col pb-6 pt-2">
+              <ul>
+                {items.map((n) => (
+                  <li key={n.href}>
+                    <Link href={n.href} onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
+                      {n.label}
+                    </Link>
+                  </li>
+                ))}
+                <li>
+                  <HeaderAccount mobile onNavigate={close} />
+                  {showBecomeArtist && (
+                    <Link href="/become-an-artist" onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
+                      Become an artist
+                    </Link>
+                  )}
                 </li>
-              ))}
-              <li>
-                <HeaderAccount mobile onNavigate={close} />
-                {showBecomeArtist && (
-                  <Link href="/become-an-artist" onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
-                    Become an artist
-                  </Link>
-                )}
-              </li>
-            </ul>
-            <ul className="mt-3 flex flex-wrap gap-x-5">
-              {SECONDARY.map((n) => (
-                <li key={n.href}>
-                  <Link href={n.href} onClick={close} className="tap-link text-[0.95rem] text-plum-ink/80 underline decoration-rose underline-offset-4">
-                    {n.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            {/* Pinned to the bottom of the sheet, where a thumb reaches it. */}
-            <div className="mt-auto pt-6">
-              <Link href="/designs" onClick={close} className="btn btn-primary w-full">
-                Book an artist
-              </Link>
-            </div>
-          </nav>
-        </div>
-      )}
+              </ul>
+              <ul className="mt-3 flex flex-wrap gap-x-5">
+                {SECONDARY.map((n) => (
+                  <li key={n.href}>
+                    <Link href={n.href} onClick={close} className="tap-link text-[0.95rem] text-plum-ink/80 underline decoration-rose underline-offset-4">
+                      {n.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {/* Pinned to the bottom of the sheet, where a thumb reaches it. */}
+              <div className="mt-auto pt-6">
+                <Link href="/designs" onClick={close} className="btn btn-primary w-full">
+                  Book an artist
+                </Link>
+              </div>
+            </nav>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -100,12 +100,12 @@ export function DesignStudio({
     <div className="w-full">
       {/* 1. Hero Section */}
       <section className="container-v pt-6 sm:pt-10 pb-8 text-center max-w-4xl mx-auto">
-        <p className="eyebrow text-[1.05rem] sm:text-[1.15rem]">Mehndi artists in Hyderabad</p>
+        <p className="eyebrow text-[1.05rem] sm:text-[1.15rem]">Mehendi artists in Hyderabad</p>
         <h1 className="mt-2 text-[clamp(2.1rem,6.5vw,3.75rem)] font-display text-plum leading-tight">
-          Your mehndi. Your design. Your style.
+          Your mehendi. Your design. Your style.
         </h1>
         <p className="mt-2 text-sm sm:text-base text-muted max-w-xl mx-auto">
-          Discover handcrafted mehndi designs, watch artistry in motion, and book verified Hyderabad artists for your celebration.
+          Discover handcrafted mehendi designs, watch artistry in motion, and book verified Hyderabad artists for your celebration.
         </p>
 
         {/* 2. Hero Media Carousel (Auto-scrolling videos & images controlled from Admin) */}
@@ -168,7 +168,7 @@ export function DesignStudio({
         </div>
 
         {/* Designs Scroller / Grid */}
-        <div className="scroller scroller-bleed mt-2 pt-3 pb-4 gap-4" aria-label="Mehndi designs list">
+        <div className="scroller scroller-bleed mt-2 pt-3 pb-4 gap-4" aria-label="Mehendi designs list">
           {visibleDesigns.map((d) => {
             const coverPhoto = d.photos?.[0];
             const art = previewArt(d);

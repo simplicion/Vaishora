@@ -19,11 +19,11 @@ const manrope = Manrope({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: "VAISHORA — Mehndi artists in Hyderabad, booked online", template: "%s · VAISHORA" },
+  title: { default: "VAISHORA — Mehendi artists in Hyderabad, booked online", template: "%s · VAISHORA" },
   description:
-    "Explore mehndi designs on an interactive 3D hand, see transparent prices and book a mehndi artist at home in Hyderabad.",
+    "Explore mehendi designs on an interactive 3D hand, see transparent prices and book a mehendi artist at home in Hyderabad.",
   applicationName: "VAISHORA",
-  keywords: ["mehndi artist Hyderabad", "mehndi designs", "bridal mehndi", "henna artist at home", "Arabic mehndi", "mehndi booking"],
+  keywords: ["mehendi artist Hyderabad", "mehendi designs", "bridal mehendi", "henna artist at home", "Arabic mehendi", "mehendi booking"],
   category: "beauty",
   openGraph: { siteName: "VAISHORA", locale: "en_IN", type: "website" },
   twitter: { card: "summary_large_image" },

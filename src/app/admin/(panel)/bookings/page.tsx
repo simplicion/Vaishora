@@ -5,6 +5,7 @@ import { getDb } from "@/server/db";
 import { BOOKING_STATUSES, STATUS_LABEL, BookingStatus } from "@/lib/booking-status";
 import { formatPaise } from "@/lib/money";
 import { formatIstDate, formatIstTime } from "@/lib/time";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { AdaptiveSkeleton } from "@/components/admin/AdaptiveSkeleton";
 
 export const metadata = { title: "Bookings" };
@@ -115,15 +116,17 @@ export default function BookingsPage(props: { searchParams: Promise<{ status?: s
       <h1 className="text-[2.25rem] sm:text-4xl">Bookings</h1>
       <form className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap" role="search">
         <input name="q" type="search" enterKeyHint="search" autoComplete="off" aria-label="Search bookings" className="input col-span-2 sm:max-w-xs" placeholder="Booking ID, name or phone" />
-        <select name="status" aria-label="Status" className="input sm:max-w-[16rem]">
-          <option value="">All statuses</option>
-          <option value="needs_action">Needs action</option>
-          {BOOKING_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABEL[s]}
-            </option>
-          ))}
-        </select>
+        <CustomSelect
+          name="status"
+          ariaLabel="Status"
+          defaultValue=""
+          className="sm:min-w-[14rem] sm:max-w-[16rem]"
+          options={[
+            { value: "", label: "All statuses" },
+            { value: "needs_action", label: "Needs action" },
+            ...BOOKING_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] })),
+          ]}
+        />
         <button className="btn btn-secondary">Filter</button>
       </form>
       <Suspense fallback={<AdaptiveSkeleton />}>

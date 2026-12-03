@@ -12,7 +12,7 @@ export function PopularDesigns({ designs }: { designs: StudioDesign[] }) {
     <section className="container-v py-14 md:py-24" aria-labelledby="popular-title">
       <div className="flex items-end justify-between gap-6">
         <div>
-          <h2 id="popular-title" className="text-4xl md:text-5xl">Popular mehndi designs</h2>
+          <h2 id="popular-title" className="text-4xl md:text-5xl">Popular mehendi designs</h2>
         </div>
         <Link href="/designs" className="link hidden whitespace-nowrap sm:inline">
           Browse all designs
@@ -30,14 +30,14 @@ export function PopularDesigns({ designs }: { designs: StudioDesign[] }) {
   );
 }
 
-const SERVICES: { title: string; text: string; category: string; side: "palm" | "back" | "feet" }[] = [
-  { title: "Bridal mehndi", text: "Full, intricate coverage for the wedding day, by bridal specialists.", category: "bridal", side: "palm" },
-  { title: "Indian Traditional", text: "Dense, symmetric patterns with lattice fills and paisleys.", category: "indian-traditional", side: "palm" },
-  { title: "Jewelry & Floral", text: "Hand-harness cuffs, rings, roses and leafy vines.", category: "jewelry-floral", side: "palm" },
-  { title: "Arabic mehndi", text: "Flowing trails with bold florals and open skin.", category: "arabic", side: "back" },
-  { title: "Mandala mehndi", text: "A centred mandala framed by crisp detailing.", category: "mandala", side: "palm" },
-  { title: "Minimalistic & Modern", text: "Light, clean and contemporary geometric or negative-space motifs.", category: "minimal-modern", side: "palm" },
-  { title: "Feet mehndi", text: "Matching designs for feet, for brides and festivals.", category: "indian-traditional", side: "feet" },
+const SERVICES: { title: string; text: string; category: string; side: "palm" | "back" | "feet"; image?: string }[] = [
+  { title: "Bridal mehendi", text: "Full, intricate coverage for the wedding day, by bridal specialists.", category: "bridal", side: "palm", image: "/services/bridal.webp" },
+  { title: "Indian Traditional", text: "Dense, symmetric patterns with lattice fills and paisleys.", category: "indian-traditional", side: "palm", image: "/services/indian-traditional.webp" },
+  { title: "Jewelry & Floral", text: "Hand-harness cuffs, rings, roses and leafy vines.", category: "jewelry-floral", side: "palm", image: "/services/jewelry-floral.webp" },
+  { title: "Arabic mehendi", text: "Flowing trails with bold florals and open skin.", category: "arabic", side: "back", image: "/services/arabic.webp" },
+  { title: "Mandala mehendi", text: "A centred mandala framed by crisp detailing.", category: "mandala", side: "palm", image: "/services/mandala.webp" },
+  { title: "Minimalistic & Modern", text: "Light, clean and contemporary geometric or negative-space motifs.", category: "minimal-modern", side: "palm", image: "/services/minimal-modern.webp" },
+  { title: "Feet mehendi", text: "Matching designs for feet, for brides and festivals.", category: "indian-traditional", side: "feet", image: "/services/feet.webp" },
 ];
 
 export function Services({ designs }: { designs: StudioDesign[] }) {
@@ -47,13 +47,28 @@ export function Services({ designs }: { designs: StudioDesign[] }) {
         <h2 id="services-title" className="text-4xl md:text-5xl">Services</h2>
         <ul className="mt-8 grid grid-cols-1 gap-px overflow-hidden rounded-[var(--radius-md)] border hairline bg-[var(--color-line)] sm:grid-cols-2 lg:grid-cols-4">
           {SERVICES.map((s) => {
-            const d = designs.find((x) => x.category_slug === s.category);
+            const d =
+              s.side === "feet"
+                ? designs.find((x) => x.region === "feet" || !!x.assets.feet)
+                : designs.find((x) => x.category_slug === s.category);
+            const photo = s.image ?? d?.photos?.[0] ?? null;
             const art = d ? (s.side === "feet" ? d.assets.feet : s.side === "back" ? d.assets.back ?? d.assets.palm : d.assets.palm ?? d.assets.back) : null;
             return (
               <li key={s.title} className="bg-ivory">
-                <Link href={`/designs?category=${s.category}`} className="flex h-full items-center gap-4 p-4 hover:bg-white">
-                  <div className="w-20 flex-none rounded-[6px] bg-blush/70">
-                    <HandIllustration side={s.side} art={art ?? null} />
+                <Link href={`/designs?category=${s.category}`} className="group flex h-full items-center gap-4 p-4 hover:bg-white">
+                  <div className="aspect-square w-20 flex-none overflow-hidden rounded-[6px] bg-blush/70">
+                    {photo ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={photo}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover transition-transform duration-500 ease-[var(--ease-out-soft)] group-hover:scale-[1.04]"
+                      />
+                    ) : (
+                      <HandIllustration side={s.side} art={art ?? null} />
+                    )}
                   </div>
                   <div>
                     <h3 className="text-[1.4rem]">{s.title}</h3>
@@ -147,7 +162,7 @@ export function ArtistShowcase({ artists }: { artists: PublicArtist[] }) {
           <p className="font-display text-2xl text-plum">Artist profiles are coming soon</p>
           <p className="mt-2 text-muted">We are onboarding artists now. You can still book a design and our team will assign an artist.</p>
           <Link href="/become-an-artist" className="link mt-4 inline-block">
-            Are you a mehndi artist? Join VAISHORA
+            Are you a mehendi artist? Join VAISHORA
           </Link>
         </div>
       )}
@@ -196,7 +211,7 @@ export function FinalCta() {
       <img src="/brand/emblem.png" alt="" className="mx-auto h-12 w-auto opacity-90" />
       <h2 id="final-title" className="mx-auto mt-4 max-w-2xl text-4xl md:text-6xl">Make your special moments more beautiful.</h2>
       <Link href="/designs" className="btn btn-primary mt-8">
-        Find your mehndi artist
+        Find your mehendi artist
       </Link>
     </section>
   );

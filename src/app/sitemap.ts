@@ -33,7 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           priority: d.featured ? 0.85 : 0.75,
           images: images.length ? images : designImage(d) ? [abs(designImage(d)!)] : undefined,
           videos: vid
-            ? [{ title: `${d.name} — mehndi design video`, thumbnail_loc: youTubeThumb(vid), description: designDescription(d), player_loc: `https://www.youtube.com/embed/${vid}` }]
+            ? [{ title: `${d.name} — mehendi design video`, thumbnail_loc: youTubeThumb(vid), description: designDescription(d), player_loc: `https://www.youtube.com/embed/${vid}` }]
             : undefined,
         };
       }),

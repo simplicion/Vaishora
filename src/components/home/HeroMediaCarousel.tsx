@@ -123,7 +123,7 @@ export function HeroMediaCarousel({ slides }: Props) {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={slide.media_url}
-                    alt={slide.title || "VAISHORA Mehndi Design"}
+                    alt={slide.title || "VAISHORA Mehendi Design"}
                     loading={isActive ? "eager" : "lazy"}
                     className="h-full w-full object-cover"
                   />

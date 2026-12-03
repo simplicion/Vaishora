@@ -6,6 +6,7 @@ import { requireRole } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { getTicket, TICKET_CATEGORY_LABEL, TICKET_PRIORITIES, TICKET_STATUS_LABEL, TICKET_STATUSES } from "@/server/support";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { adminReplyTicketAction } from "../../../actions";
 import { formatIstDate, formatIstTime } from "@/lib/time";
 import { AdaptiveSkeleton } from "@/components/admin/AdaptiveSkeleton";
@@ -60,20 +61,33 @@ async function Ticket({ params }: { params: Promise<{ id: string }> }) {
           <textarea id="body" name="body" maxLength={3000} className="input min-h-28" />
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <label className="field">
+          <div className="field">
             <span className="label">Set status</span>
-            <select name="status" className="input" defaultValue="">
-              <option value="">Automatic (waiting for artist after a reply)</option>
-              {TICKET_STATUSES.map((s) => <option key={s} value={s}>{TICKET_STATUS_LABEL[s]}</option>)}
-            </select>
-          </label>
-          <label className="field">
+            <CustomSelect
+              name="status"
+              defaultValue=""
+              ariaLabel="Set status"
+              options={[
+                { value: "", label: "Automatic (waiting for artist after a reply)" },
+                ...TICKET_STATUSES.map((s) => ({ value: s, label: TICKET_STATUS_LABEL[s] })),
+              ]}
+            />
+          </div>
+          <div className="field">
             <span className="label">Priority</span>
-            <select name="priority" className="input" defaultValue="">
-              <option value="">Keep ({t.priority})</option>
-              {TICKET_PRIORITIES.map((p) => <option key={p} value={p} className="capitalize">{p}</option>)}
-            </select>
-          </label>
+            <CustomSelect
+              name="priority"
+              defaultValue=""
+              ariaLabel="Priority"
+              options={[
+                { value: "", label: `Keep (${t.priority})` },
+                ...TICKET_PRIORITIES.map((p) => ({
+                  value: p,
+                  label: p.charAt(0).toUpperCase() + p.slice(1),
+                })),
+              ]}
+            />
+          </div>
         </div>
       </ActionForm>
     </div>

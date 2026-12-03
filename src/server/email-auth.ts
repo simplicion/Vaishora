@@ -91,7 +91,7 @@ async function deliverOtpEmail(
     heading: copy.heading,
     paragraphs: copy.paragraphs,
     otpCode: code,
-    footer: "VAISHORA · Handcrafted mehndi artistry in Hyderabad.",
+    footer: "VAISHORA · Handcrafted mehendi artistry in Hyderabad.",
   });
 
   if (status === "failed") {
@@ -335,9 +335,10 @@ export async function verifyEmailPasswordLogin(
     if (!artistRow.email_verified_at && !custRow?.password_hash) {
       verifyPassword(input.password, DUMMY_HASH);
       throw new EmailAuthError(
-        "No password is set for this email yet. Click 'Continue with Google' or use 'Email sign-in code'.",
+        "No password is set for this email yet. Sign in with Google or use an email sign-in code.",
         400,
         "password",
+        "no_password",
       );
     }
     throw new EmailAuthError("Incorrect email or password.", 401, "password");
@@ -358,9 +359,10 @@ export async function verifyEmailPasswordLogin(
   verifyPassword(input.password, DUMMY_HASH);
   if (custRow?.google_sub) {
     throw new EmailAuthError(
-      "This email uses Google Sign-In. Click 'Continue with Google' or set a password with 'Forgot password'.",
+      "This email uses Google Sign-In. Click 'Google' below or set a password with 'Forgot password?'.",
       400,
       "password",
+      "google_only",
     );
   }
   throw new EmailAuthError("Incorrect email or password.", 401, "password");

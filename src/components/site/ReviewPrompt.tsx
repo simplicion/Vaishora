@@ -57,7 +57,7 @@ export function ReviewPrompt() {
           )}
           <div className="min-w-0">
             <h2 id="rate-title" className="text-2xl leading-tight">
-              How was your mehndi with {first}?
+              How was your mehendi with {first}?
             </h2>
             <p className="truncate text-sm text-muted">{due.design}</p>
           </div>

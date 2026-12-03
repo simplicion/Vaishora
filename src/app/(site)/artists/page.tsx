@@ -5,10 +5,10 @@ import { cachedArtists, cachedCategories, cachedLocalities } from "@/server/cach
 import { ArtistDirectory } from "@/components/artists/ArtistDirectory";
 
 export const metadata: Metadata = {
-  title: "Mehndi artists in Hyderabad — verified, book at home",
-  description: "Meet verified mehndi artists across Hyderabad. See their designs and portfolios, check live availability in your area and book at home.",
+  title: "Mehendi artists in Hyderabad — verified, book at home",
+  description: "Meet verified mehendi artists across Hyderabad. See their designs and portfolios, check live availability in your area and book at home.",
   alternates: { canonical: "/artists" },
-  openGraph: { title: "Mehndi artists in Hyderabad", url: "/artists" },
+  openGraph: { title: "Mehendi artists in Hyderabad", url: "/artists" },
 };
 
 async function List() {
@@ -34,7 +34,7 @@ export default function ArtistsPage() {
         <List />
       </Suspense>
       <p className="mt-10 text-sm">
-        Are you a mehndi artist? <Link href="/become-an-artist" className="link">Apply to join VAISHORA</Link>
+        Are you a mehendi artist? <Link href="/become-an-artist" className="link">Apply to join VAISHORA</Link>
       </p>
     </div>
   );

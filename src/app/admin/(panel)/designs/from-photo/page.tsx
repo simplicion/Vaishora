@@ -21,7 +21,7 @@ export default function FromPhotoPage() {
       <Link href="/admin/designs" className="link text-sm">All designs</Link>
       <h1 className="mt-2 text-[2.25rem] sm:text-4xl">Add a design from a photo</h1>
       <p className="mt-1 max-w-2xl text-sm text-muted">
-        Upload a photo of real mehndi on a hand. We find the hand, fit the photo onto our 3D hand and extract the henna, so the design appears on the 3D
+        Upload a photo of real mehendi on a hand. We find the hand, fit the photo onto our 3D hand and extract the henna, so the design appears on the 3D
         hand and in the catalogue.
       </p>
       <div className="mt-6">

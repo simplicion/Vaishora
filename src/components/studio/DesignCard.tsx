@@ -38,7 +38,7 @@ export function DesignCard({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={design.photos[0]}
-            alt={`${design.name} — ${design.category_name} mehndi design`}
+            alt={`${design.name} — ${design.category_name} mehendi design`}
             loading="lazy"
             decoding="async"
             className="aspect-[4/5] w-full object-cover transition-transform duration-500 ease-[var(--ease-out-soft)] group-hover:scale-[1.03]"

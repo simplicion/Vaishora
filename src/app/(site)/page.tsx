@@ -40,7 +40,7 @@ async function SiteSchema() {
           url: abs("/"),
           logo: abs("/brand/emblem.png"),
           image: abs("/opengraph-image"),
-          description: `Book a verified mehndi artist at home in ${CITY}: bridal, Arabic, mandala and minimal mehndi with transparent prices.`,
+          description: `Book a verified mehendi artist at home in ${CITY}: bridal, Arabic, mandala and minimal mehendi with transparent prices.`,
           areaServed: { "@type": "City", name: CITY },
           address: { "@type": "PostalAddress", addressLocality: CITY, addressRegion: "Telangana", addressCountry: "IN" },
           priceRange: "₹₹",

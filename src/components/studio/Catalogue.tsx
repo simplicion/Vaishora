@@ -7,6 +7,7 @@ import type { StudioCategory, StudioDesign } from "./types";
 import { smartSearch } from "@/lib/search";
 import { getProximityToAreas } from "@/lib/geo";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
   LocationSearchModal,
   resolveLocalityCoord,
@@ -532,18 +533,15 @@ export function Catalogue({
             <label htmlFor="sort-select" className="text-muted flex-none whitespace-nowrap">
               Sort:
             </label>
-            <select
+            <CustomSelect
               id="sort-select"
-              className="input min-h-8 w-auto py-0.5 pl-2 pr-6 text-xs bg-white rounded border hairline flex-none"
+              size="sm"
+              align="right"
+              menuMinWidth={190}
               value={effectiveSort}
-              onChange={(e) => setSort(e.target.value as Sort)}
-            >
-              {sortOptions.map((o) => (
-                <option key={o.val} value={o.val}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setSort(v as Sort)}
+              options={sortOptions.map((o) => ({ value: o.val, label: o.label }))}
+            />
           </div>
         )}
       </div>

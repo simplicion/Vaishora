@@ -8,7 +8,7 @@ export default function BecomeArtistPage() {
   return (
     <div className="container-v grid max-w-5xl gap-8 py-8 md:grid-cols-[1fr_1.2fr] md:gap-10 md:py-16">
       <div>
-        <h1 className="text-[2.3rem] md:text-5xl">Grow your mehndi work with VAISHORA</h1>
+        <h1 className="text-[2.3rem] md:text-5xl">Grow your mehendi work with VAISHORA</h1>
         <p className="mt-3 text-muted">Bookings with the advance already paid, your own working hours, your own designs and prices, and payouts straight to your bank.</p>
         <h2 className="mt-8 text-2xl">How joining works</h2>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-muted">

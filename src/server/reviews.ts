@@ -121,8 +121,8 @@ export async function sendDueReviewRequests(q: Queryable, limit = 50): Promise<n
       to: r.email,
       template: "review_request",
       bookingId: r.id,
-      subject: `How was your mehndi with ${first}?`,
-      heading: `How was your mehndi${r.customer ? `, ${r.customer.split(" ")[0]}` : ""}?`,
+      subject: `How was your mehendi with ${first}?`,
+      heading: `How was your mehendi${r.customer ? `, ${r.customer.split(" ")[0]}` : ""}?`,
       paragraphs: [
         `We hope you love your ${r.design}! Please take a few seconds to rate ${r.artist}.`,
         "Your rating helps other customers choose, and helps your artist grow. It takes one tap.",

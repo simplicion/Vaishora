@@ -21,7 +21,7 @@ const REGION_TEXT: Record<string, string> = { palm: "palm", back: "back of the h
 export function designDescription(d: { name: string; category_name: string; description: string; region: string; base_price_paise: number; artist_name?: string | null }) {
   const price = `₹${Math.round(d.base_price_paise / 100).toLocaleString("en-IN")}`;
   const by = d.artist_name ? ` by ${d.artist_name}` : "";
-  return clip(`${d.name}${by}: ${d.category_name.toLowerCase()} mehndi design for the ${REGION_TEXT[d.region] ?? "hands"}, from ${price}. ${d.description} Book a mehndi artist at home in ${CITY}.`);
+  return clip(`${d.name}${by}: ${d.category_name.toLowerCase()} mehendi design for the ${REGION_TEXT[d.region] ?? "hands"}, from ${price}. ${d.description} Book a mehendi artist at home in ${CITY}.`);
 }
 
 /** Best image for previews: real photo, else fitted hand photo, else henna artwork. */

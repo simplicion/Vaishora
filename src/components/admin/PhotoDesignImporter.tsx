@@ -2,6 +2,7 @@
 
 import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createDesignFromPhotoAction, type ActionState } from "@/app/admin/actions";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { emptyEdits, FRAME_VERSION, paintEdit, Pt, Side } from "@/lib/photo-import/warp";
 import { canvasBlob, dataBlob, Extractor, imageData, normaliseSource, OUT, SourceResult, templatePoints, warpSource } from "@/lib/photo-import/browser";
 import { loadHennaModel } from "@/lib/photo-import/henna-model";
@@ -333,7 +334,7 @@ export function PhotoDesignImporter({ categories }: { categories: { slug: string
   return (
     <div className="space-y-6">
       <section className="card p-5">
-        <h2 className="font-sans text-base font-semibold">1. Upload a mehndi photo</h2>
+        <h2 className="font-sans text-base font-semibold">1. Upload a mehendi photo</h2>
         <p className="mt-1 text-sm text-muted">
           One hand with the whole palm (or back) and all fingers visible, good light, little blur. Left or right hand both work. Use only photos you own or have
           permission to use.
@@ -396,23 +397,24 @@ export function PhotoDesignImporter({ categories }: { categories: { slug: string
               </button>
             )}
             {hands.length > 1 && (
-              <label className="field">
+              <div className="field">
                 <span className="label">Hand</span>
-                <select
-                  className="input w-auto"
-                  value={handIdx}
-                  onChange={(e) => {
-                    const i = Number(e.target.value);
+                <CustomSelect
+                  ariaLabel="Hand"
+                  menuMinWidth={160}
+                  value={String(handIdx)}
+                  onChange={(v) => {
+                    const i = Number(v);
                     setHandIdx(i);
                     setPts(hands[i].pts);
                     setPtsEdited(false);
                   }}
-                >
-                  {hands.map((h, i) => (
-                    <option key={i} value={i}>Hand {i + 1}{h.label ? ` (${h.label.toLowerCase()})` : ""}</option>
-                  ))}
-                </select>
-              </label>
+                  options={hands.map((h, i) => ({
+                    value: String(i),
+                    label: `Hand ${i + 1}${h.label ? ` (${h.label.toLowerCase()})` : ""}`,
+                  }))}
+                />
+              </div>
             )}
             {pts && (
               <>
@@ -482,19 +484,31 @@ export function PhotoDesignImporter({ categories }: { categories: { slug: string
         <div className="mt-3 grid gap-4 md:grid-cols-2">
           <label className="field"><span className="label">Name</span><input name="name" required className="input" /></label>
           <label className="field"><span className="label">Slug (URL)</span><input name="slug" required pattern="[a-z0-9\-]{3,60}" className="input" placeholder="e.g. peacock-bridal" /></label>
-          <label className="field"><span className="label">Category</span>
-            <select name="category_slug" required defaultValue="" className="input">
-              <option value="" disabled>Choose</option>
-              {categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
-            </select>
-          </label>
+          <div className="field"><span className="label">Category</span>
+            <CustomSelect
+              name="category_slug"
+              required
+              defaultValue=""
+              placeholder="Choose"
+              ariaLabel="Category"
+              options={categories.map((c) => ({ value: c.slug, label: c.name }))}
+            />
+          </div>
           <label className="field"><span className="label">Starting price (₹)</span><input name="price" type="number" min={0} required className="input" /></label>
           <input type="hidden" name="complexity" value="moderate" />
           <input type="hidden" name="duration_minutes" value="60" />
           <label className="field md:col-span-2"><span className="label">Description</span><textarea name="description" maxLength={600} className="input min-h-20" /></label>
-          <label className="field"><span className="label">Publish</span>
-            <select name="status" defaultValue="draft" className="input"><option value="draft">Save as draft (review first)</option><option value="active">Make live now</option></select>
-          </label>
+          <div className="field"><span className="label">Publish</span>
+            <CustomSelect
+              name="status"
+              defaultValue="draft"
+              ariaLabel="Publish"
+              options={[
+                { value: "draft", label: "Save as draft (review first)" },
+                { value: "active", label: "Make live now" },
+              ]}
+            />
+          </div>
           <div className="space-y-2 self-end text-sm">
             <label className="flex items-start gap-2"><input type="checkbox" name="rights" required className="mt-1" /> I own this photo or have the artist’s permission to use it.</label>
             <label className="flex items-start gap-2"><input type="checkbox" name="consent_training" className="mt-1" /> The owner also agrees VAISHORA may use this photo to improve its design detection (optional).</label>

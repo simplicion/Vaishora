@@ -480,7 +480,7 @@ export function ProfileSectionsManager({
         open={portfolioDrawerOpen}
         onClose={() => setPortfolioDrawerOpen(false)}
         title="Add photos to portfolio"
-        subtitle="Upload up to 8 photos at a time of your mehndi designs."
+        subtitle="Upload up to 8 photos at a time of your mehendi designs."
         maxWidth="lg"
       >
         <ActionForm
@@ -503,7 +503,7 @@ export function ProfileSectionsManager({
               name="caption"
               className="input"
               maxLength={120}
-              placeholder="e.g. Bridal mehndi, Kondapur, 2026"
+              placeholder="e.g. Bridal mehendi, Kondapur, 2026"
             />
           </div>
         </ActionForm>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { getDb } from "@/server/db";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { updateInboxAction } from "../../actions";
 import { formatPaise } from "@/lib/money";
 import { formatIstDate } from "@/lib/time";
@@ -109,7 +110,18 @@ async function Content({ searchParams }: { searchParams: Promise<{ q?: string }>
               <ActionForm action={updateInboxAction} submitLabel="Update" className="mt-1 flex items-end gap-2 [&>div]:mt-0">
                 <input type="hidden" name="table" value="artist_applications" />
                 <input type="hidden" name="id" value={r.id} />
-                <select name="status" aria-label="Application status" defaultValue={r.status} className="input min-h-11 min-w-0 flex-1 py-1"><option value="new">New</option><option value="contacted">Contacted</option><option value="onboarded">Onboarded</option><option value="declined">Declined</option></select>
+                <CustomSelect
+                  name="status"
+                  ariaLabel="Application status"
+                  defaultValue={r.status}
+                  className="min-w-0 flex-1"
+                  options={[
+                    { value: "new", label: "New" },
+                    { value: "contacted", label: "Contacted" },
+                    { value: "onboarded", label: "Onboarded" },
+                    { value: "declined", label: "Declined" },
+                  ]}
+                />
               </ActionForm>
             </div>
           ))}

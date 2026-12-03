@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Drawer } from "@/components/ui/Drawer";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { Badge, ticketTone } from "@/components/artist/ui";
 import {
   TICKET_CATEGORIES,
@@ -136,27 +137,26 @@ export function SupportTicketManager({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="field">
               <label htmlFor="category">Topic</label>
-              <select
+              <CustomSelect
                 id="category"
                 name="category"
-                className="input"
                 defaultValue={artistStatus === "active" ? "booking" : "account"}
-              >
-                {TICKET_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {TICKET_CATEGORY_LABEL[c]}
-                  </option>
-                ))}
-              </select>
+                options={TICKET_CATEGORIES.map((c) => ({ value: c, label: TICKET_CATEGORY_LABEL[c] }))}
+              />
             </div>
             <div className="field">
               <label htmlFor="priority">How urgent?</label>
-              <select id="priority" name="priority" className="input" defaultValue="normal">
-                <option value="low">Not urgent</option>
-                <option value="normal">Normal</option>
-                <option value="high">High — affects a booking soon</option>
-                <option value="urgent">Urgent — booking today</option>
-              </select>
+              <CustomSelect
+                id="priority"
+                name="priority"
+                defaultValue="normal"
+                options={[
+                  { value: "low", label: "Not urgent" },
+                  { value: "normal", label: "Normal" },
+                  { value: "high", label: "High — affects a booking soon" },
+                  { value: "urgent", label: "Urgent — booking today" },
+                ]}
+              />
             </div>
           </div>
           <div className="field">

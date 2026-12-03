@@ -712,3 +712,140 @@ p {
     opacity: 0;
   }
 }
+
+@keyframes drawer-slide-in-right {
+  0% {
+    transform: translateX(100%);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes drawer-slide-out-right {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0.7;
+  }
+}
+
+@keyframes dropdown-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dropdown-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+@keyframes dropdown-up-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dropdown-up-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+
+.animate-backdrop-in {
+  animation: sheet-backdrop-fade-in 0.22s var(--ease-out-soft) forwards;
+}
+
+.animate-backdrop-out {
+  animation: sheet-backdrop-fade-out 0.2s var(--ease-out-soft) forwards;
+}
+
+.animate-sheet-up {
+  animation: sheet-slide-up 0.26s var(--ease-spring) backwards;
+}
+
+.animate-sheet-down {
+  animation: sheet-slide-down 0.22s var(--ease-out-soft) forwards;
+}
+
+.animate-drawer-in {
+  animation: sheet-slide-up 0.28s var(--ease-out-soft) forwards;
+}
+
+.animate-drawer-out {
+  animation: sheet-slide-down 0.22s var(--ease-out-soft) forwards;
+}
+
+@media (min-width: 768px) {
+  .animate-drawer-in {
+    animation: drawer-slide-in-right 0.28s var(--ease-out-soft) forwards;
+  }
+
+  .animate-drawer-out {
+    animation: drawer-slide-out-right 0.22s var(--ease-out-soft) forwards;
+  }
+}
+
+.animate-dropdown-in {
+  transform-origin: top center;
+  animation: dropdown-enter 0.16s var(--ease-spring) forwards;
+}
+
+.animate-dropdown-out {
+  transform-origin: top center;
+  animation: dropdown-exit 0.13s var(--ease-out-soft) forwards;
+}
+
+.animate-dropdown-up-in {
+  transform-origin: bottom center;
+  animation: dropdown-up-enter 0.16s var(--ease-spring) forwards;
+}
+
+.animate-dropdown-up-out {
+  transform-origin: bottom center;
+  animation: dropdown-up-exit 0.13s var(--ease-out-soft) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-backdrop-in,
+  .animate-backdrop-out,
+  .animate-sheet-up,
+  .animate-sheet-down,
+  .animate-drawer-in,
+  .animate-drawer-out,
+  .animate-dropdown-in,
+  .animate-dropdown-out,
+  .animate-dropdown-up-in,
+  .animate-dropdown-up-out,
+  .animate-fade-slide-up,
+  .animate-pop-in {
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -48,7 +48,7 @@ export function Footer() {
             <img src="/brand/wordmark.png" alt="VAISHORA" loading="lazy" decoding="async" width={160} height={18} className="h-[18px] w-auto" />
           </div>
           <p className="mt-4 font-display text-xl italic text-rose">Beauty, made personal.</p>
-          <p className="mt-3 text-sm text-blush/75">Mehndi artists for weddings, festivals and celebrations across Hyderabad.</p>
+          <p className="mt-3 text-sm text-blush/75">Mehendi artists for weddings, festivals and celebrations across Hyderabad.</p>
           <div className="mt-3 flex gap-5">
             {instagram && (
               <a href={instagram} className="tap-link text-sm underline decoration-rose underline-offset-4" rel="noopener" target="_blank">

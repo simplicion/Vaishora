@@ -94,7 +94,7 @@ export const rules = [
   ["side_front_back", "side", "Front and back", "", 1.7, 0, 1.7, 0, false, 3],
   ["coverage_full", "coverage", "Full hand", "Fingertips to wrist, as shown", 1, 0, 1, 0, true, 1],
   ["coverage_half", "coverage", "Half hand", "Fingers and upper palm only", 0.65, 0, 0.65, 0, false, 2],
-  ["addon_feet", "addon", "Feet mehndi (pair)", "Matching design on both feet", 1, 699, 1, 45, false, 1],
+  ["addon_feet", "addon", "Feet mehendi (pair)", "Matching design on both feet", 1, 699, 1, 45, false, 1],
   ["addon_bridal_custom", "addon", "Bridal customisation", "Hidden initials, portraits or story elements", 1, 1499, 1, 60, false, 2],
   ["people_additional", "people", "Additional person", "Each extra person, same design and options", 0.85, 0, 0.9, 0, false, 1],
 ] as const;

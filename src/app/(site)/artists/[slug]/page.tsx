@@ -28,10 +28,10 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const data = await load(slug);
   if (!data) return { title: "Artist not found", robots: { index: false } };
   const { a, designs } = data;
-  const title = `${a.name} — mehndi artist in ${CITY}`;
+  const title = `${a.name} — mehendi artist in ${CITY}`;
   const description = clip(
     a.bio ||
-      `${a.name} is a ${a.verified ? "verified " : ""}mehndi artist in ${CITY}${a.specialties.length ? ` for ${a.specialties.slice(0, 4).join(", ").toLowerCase()} mehndi` : ""}${a.localities.length ? `, serving ${a.localities.slice(0, 5).join(", ")}` : ""}. See designs and portfolio and book at home.`,
+      `${a.name} is a ${a.verified ? "verified " : ""}mehendi artist in ${CITY}${a.specialties.length ? ` for ${a.specialties.slice(0, 4).join(", ").toLowerCase()} mehendi` : ""}${a.localities.length ? `, serving ${a.localities.slice(0, 5).join(", ")}` : ""}. See designs and portfolio and book at home.`,
   );
   const image = a.photo_url ?? designs.map((d) => designImage(d)).find(Boolean) ?? a.portfolio[0]?.image_url ?? null;
   return {
@@ -39,7 +39,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     description,
     alternates: { canonical: `/artists/${a.slug}` },
     robots: a.is_demo ? { index: false, follow: false } : undefined,
-    openGraph: { type: "profile", title, description, url: `/artists/${a.slug}`, siteName: SITE_NAME, images: image ? [{ url: abs(image), alt: `${a.name}, mehndi artist` }] : undefined },
+    openGraph: { type: "profile", title, description, url: `/artists/${a.slug}`, siteName: SITE_NAME, images: image ? [{ url: abs(image), alt: `${a.name}, mehendi artist` }] : undefined },
     twitter: { card: image ? "summary_large_image" : "summary", title, description, images: image ? [abs(image)] : undefined },
   };
 }
@@ -54,17 +54,17 @@ async function Profile({ params }: Params) {
     "@context": "https://schema.org",
     "@type": "ProfessionalService",
     "@id": abs(`/artists/${a.slug}#artist`),
-    name: `${a.name} — mehndi artist`,
+    name: `${a.name} — mehendi artist`,
     url: abs(`/artists/${a.slug}`),
     image: a.photo_url ? abs(a.photo_url) : undefined,
     description: a.bio || undefined,
     areaServed: a.localities.map((l) => ({ "@type": "Place", name: `${l}, ${CITY}` })),
-    knowsAbout: a.specialties.map((s) => `${s} mehndi`),
+    knowsAbout: a.specialties.map((s) => `${s} mehendi`),
     ...(a.rating != null && a.review_count > 0 ? { aggregateRating: { "@type": "AggregateRating", ratingValue: a.rating, reviewCount: a.review_count } } : {}),
     hasOfferCatalog: designs.length
       ? {
           "@type": "OfferCatalog",
-          name: `Mehndi designs by ${a.name}`,
+          name: `Mehendi designs by ${a.name}`,
           itemListElement: designs.map((d) => ({
             "@type": "Offer",
             url: abs(`/designs/${d.slug}`),
@@ -74,7 +74,7 @@ async function Profile({ params }: Params) {
           })),
         }
       : undefined,
-    subjectOf: a.portfolio.filter((p) => !p.image_url.endsWith(".svg")).map((p) => ({ "@type": "ImageObject", contentUrl: abs(p.image_url), caption: p.caption || `Mehndi by ${a.name}` })),
+    subjectOf: a.portfolio.filter((p) => !p.image_url.endsWith(".svg")).map((p) => ({ "@type": "ImageObject", contentUrl: abs(p.image_url), caption: p.caption || `Mehendi by ${a.name}` })),
   };
 
   return (
@@ -88,7 +88,7 @@ async function Profile({ params }: Params) {
       <div className="mt-3 flex items-start gap-4 sm:items-center">
         {a.photo_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={a.photo_url} alt={`${a.name}, mehndi artist in ${CITY}`} className="h-16 w-16 flex-none rounded-full object-cover sm:h-20 sm:w-20" />
+          <img src={a.photo_url} alt={`${a.name}, mehendi artist in ${CITY}`} className="h-16 w-16 flex-none rounded-full object-cover sm:h-20 sm:w-20" />
         ) : (
           <span className="grid h-16 w-16 flex-none place-items-center rounded-full bg-plum font-display text-2xl text-ivory sm:h-20 sm:w-20 sm:text-3xl" aria-hidden>
             {initials(a.name)}
@@ -184,7 +184,7 @@ async function Profile({ params }: Params) {
                 ) : (
                   <figure key={i}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.image_url} alt={p.caption || `Mehndi by ${a.name}, ${CITY} — portfolio photo ${i + 1}`} loading="lazy" decoding="async" className="aspect-square w-full rounded-[var(--radius-md)] object-cover" />
+                    <img src={p.image_url} alt={p.caption || `Mehendi by ${a.name}, ${CITY} — portfolio photo ${i + 1}`} loading="lazy" decoding="async" className="aspect-square w-full rounded-[var(--radius-md)] object-cover" />
                     {p.caption && <figcaption className="mt-1 text-xs text-muted">{p.caption}</figcaption>}
                   </figure>
                 ),

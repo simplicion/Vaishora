@@ -13,11 +13,11 @@ import {
 import type { StudioDesign } from "@/components/studio/types";
 
 export const metadata: Metadata = {
-  title: "Mehndi designs with prices — bridal, Arabic, mandala & more",
+  title: "Mehendi designs with prices — bridal, Arabic, mandala & more",
   description:
-    "Browse mehndi designs by Hyderabad artists — bridal, Arabic, mandala, floral, minimal and more — with photos, 3D previews, prices and application times. Book at home.",
+    "Browse mehendi designs by Hyderabad artists — bridal, Arabic, mandala, floral, minimal and more — with photos, 3D previews, prices and application times. Book at home.",
   alternates: { canonical: "/designs" },
-  openGraph: { title: "Mehndi designs with prices", url: "/designs" },
+  openGraph: { title: "Mehendi designs with prices", url: "/designs" },
 };
 
 async function List() {
@@ -52,7 +52,7 @@ async function List() {
 export default function DesignsPage() {
   return (
     <div className="container-v py-6 md:py-12">
-      <h1 className="text-[2.5rem] md:text-6xl">Mehndi designs</h1>
+      <h1 className="text-[2.5rem] md:text-6xl">Mehendi designs</h1>
       <Suspense fallback={<div className="mt-8 h-96 rounded bg-blush/50" />}>
         <List />
       </Suspense>

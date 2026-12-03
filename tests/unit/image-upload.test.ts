@@ -21,7 +21,7 @@ describe("image upload helpers", () => {
     expect(MAX_IMAGE_MB).toBe(10);
     expect(MAX_IMAGE_BYTES).toBe(10 * 1024 * 1024);
 
-    const ok = mockImageFile("mehndi.webp", 2 * 1024 * 1024, "image/webp");
+    const ok = mockImageFile("mehendi.webp", 2 * 1024 * 1024, "image/webp");
     expect(validateImageFile(ok)).toBeNull();
 
     const tooBig = mockImageFile("huge.jpg", MAX_IMAGE_BYTES + 1, "image/jpeg");

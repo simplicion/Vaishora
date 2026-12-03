@@ -6,6 +6,7 @@ import { getDb } from "@/server/db";
 import { getBookingById } from "@/server/bookings";
 import { currentUser } from "@/server/auth";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { assignArtistAction, changeBookingStatusAction, refundBookingAction } from "../../../actions";
 import { STATUS_LABEL, TRANSITIONS } from "@/lib/booking-status";
 import { formatPaise } from "@/lib/money";
@@ -127,14 +128,18 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
             {["awaiting_artist_assignment", "awaiting_artist_confirmation", "confirmed", "pending_payment"].includes(b.status) && (
               <ActionForm action={assignArtistAction} submitLabel={b.artist_id ? "Reassign" : "Assign artist"} className="mt-3">
                 <input type="hidden" name="bookingId" value={b.id} />
-                <select name="artistId" className="input" required defaultValue="">
-                  <option value="" disabled>Choose an artist serving {b.locality}</option>
-                  {artists.map((a) => (
-                    <option key={a.id} value={a.id} disabled={!a.free && a.id !== b.artist_id}>
-                      {a.name} — {a.skill_level.replace("_", " ")}{a.is_demo ? " (demo)" : ""}{!a.free ? " — busy" : ""}
-                    </option>
-                  ))}
-                </select>
+                <CustomSelect
+                  name="artistId"
+                  required
+                  defaultValue=""
+                  placeholder={`Choose an artist serving ${b.locality}`}
+                  ariaLabel={`Choose an artist serving ${b.locality}`}
+                  options={artists.map((a) => ({
+                    value: a.id,
+                    label: `${a.name} — ${a.skill_level.replace("_", " ")}${a.is_demo ? " (demo)" : ""}${!a.free ? " — busy" : ""}`,
+                    disabled: !a.free && a.id !== b.artist_id,
+                  }))}
+                />
                 <p className="mt-1 text-xs text-muted">Busy artists have an overlapping booking (including travel buffer).</p>
               </ActionForm>
             )}
@@ -145,12 +150,14 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
               <h2 className="font-sans text-base font-semibold">Change status</h2>
               <ActionForm action={changeBookingStatusAction} submitLabel="Update status" className="mt-3 space-y-2">
                 <input type="hidden" name="bookingId" value={b.id} />
-                <select name="status" className="input" required defaultValue="">
-                  <option value="" disabled>Choose next status</option>
-                  {next.map((s) => (
-                    <option key={s} value={s}>{STATUS_LABEL[s]}</option>
-                  ))}
-                </select>
+                <CustomSelect
+                  name="status"
+                  required
+                  defaultValue=""
+                  placeholder="Choose next status"
+                  ariaLabel="Choose next status"
+                  options={next.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+                />
                 <input name="note" className="input" placeholder="Note (optional)" maxLength={300} />
                 {b.paid_paise > 0 && next.includes("cancelled") && <p className="text-xs text-muted">Cancelling a paid booking here does not refund it. Use the refund form for that.</p>}
               </ActionForm>
