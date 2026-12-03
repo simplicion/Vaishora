@@ -3,7 +3,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cachedArtists, cachedCategories, cachedDesigns, cachedLocalities } from "@/server/cached";
-import { abs, CITY, clip, localitySlug, SITE_NAME } from "@/server/seo";
+import { abs, BUSINESS_ID, CITY, clip, faqSchema, isPublicArtist, localitySlug, rupees, SITE_NAME } from "@/server/seo";
+import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { ArtistCard } from "@/components/artists/ArtistCard";
 import { DesignCard } from "@/components/studio/DesignCard";
 import type { StudioDesign } from "@/components/studio/types";
@@ -21,13 +22,22 @@ async function loadLocality(slug: string) {
   ]);
   const locality = localities.find((l) => localitySlug(l.name) === slug);
   if (!locality) return null;
-  const publicArtists = artists.filter((a) => !a.is_demo && a.is_published && a.localities.includes(locality.name));
+  const publicArtists = artists.filter((a) => isPublicArtist(a) && a.localities.includes(locality.name));
   const artistSlugs = new Set(publicArtists.map((a) => a.slug));
-  const matchingDesigns = (designs as StudioDesign[])
-    .filter((d) => d.status === "active" && (!d.artist_slug || artistSlugs.has(d.artist_slug)))
+  const available = (designs as StudioDesign[]).filter((d) => d.status === "active" && (!d.artist_slug || artistSlugs.has(d.artist_slug)));
+  // Real "from" prices per style for this area, computed from the designs bookable here.
+  const priceByCategory = categories
+    .map((c) => {
+      const list = available.filter((d) => d.category_slug === c.slug);
+      return { slug: c.slug, name: c.name, count: list.length, from: list.length ? Math.min(...list.map((d) => d.base_price_paise)) : null };
+    })
+    .filter((r) => r.count > 0);
+  const servedSlugs = new Set(artists.filter(isPublicArtist).flatMap((a) => a.localities));
+  const nearby = localities
+    .filter((l) => l.id !== locality.id && l.zone === locality.zone)
+    .sort((a, b) => Number(servedSlugs.has(b.name)) - Number(servedSlugs.has(a.name)))
     .slice(0, 8);
-  const nearby = localities.filter((l) => l.id !== locality.id && l.zone === locality.zone).slice(0, 8);
-  return { locality, artists: publicArtists, designs: matchingDesigns, categories, nearby };
+  return { locality, artists: publicArtists, designs: available.slice(0, 8), categories, nearby, priceByCategory };
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -35,6 +45,9 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const data = await loadLocality(slug);
   if (!data) return { title: "Area not found", robots: { index: false } };
   const { locality, artists } = data;
+  // An area page is only worth indexing when real artists serve it; otherwise it would be a
+  // near-duplicate template (a doorway page). It stays reachable and followable for people.
+  const indexable = artists.length > 0;
   const title = `Mehendi artist in ${locality.name}, ${CITY} — book at home`;
   const description = clip(
     `Book ${artists.length > 0 ? `${artists.length}+ verified ` : "verified "}mehendi artists in ${locality.name}, ${CITY} for bridal, Arabic, mandala and festive mehendi at home with transparent prices.`,
@@ -50,6 +63,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       `mehendi artist ${CITY}`,
     ],
     alternates: { canonical: `/hyderabad/${slug}` },
+    ...(indexable ? {} : { robots: { index: false, follow: true } }),
     openGraph: { title, description, url: `/hyderabad/${slug}`, siteName: SITE_NAME },
   };
 }
@@ -58,20 +72,36 @@ async function LocalityContent({ params }: Params) {
   const { slug } = await params;
   const data = await loadLocality(slug);
   if (!data) notFound();
-  const { locality, artists, designs, categories, nearby } = data;
+  const { locality, artists, designs, categories, nearby, priceByCategory } = data;
+  const cheapest = priceByCategory.length ? Math.min(...priceByCategory.map((r) => r.from ?? Infinity)) : null;
+  const artistNames = artists.map((a) => a.name);
 
   const faqs = [
+    ...(cheapest
+      ? [
+          {
+            q: `How much does a mehendi artist cost in ${locality.name}, ${CITY}?`,
+            a: `On ${SITE_NAME}, mehendi designs bookable in ${locality.name} start from ${rupees(cheapest)}. ${priceByCategory
+              .map((r) => `${r.name} from ${rupees(r.from!)}`)
+              .join(", ")}. The final price depends on hand/feet coverage and the number of people, and the itemised total is shown before you pay.`,
+          },
+        ]
+      : []),
     {
       q: `How do I book a mehendi artist at home in ${locality.name}, ${CITY}?`,
       a: `Pick any mehendi design or verified artist serving ${locality.name}, choose your hand/feet coverage and date/time slot, and confirm online with a 30% advance or pay in full online for an instant 5% discount.`,
     },
     {
       q: `Do VAISHORA mehendi artists travel to ${locality.name}?`,
-      a: `Yes. Every artist listed on this page serves ${locality.name} (${locality.zone}, ${CITY}) and comes directly to your home or event venue.`,
+      a: artists.length
+        ? `Yes. ${artistNames.slice(0, 5).join(", ")}${artists.length > 5 ? ` and ${artists.length - 5} more` : ""} ${artists.length === 1 ? "serves" : "serve"} ${locality.name} (${locality.zone}, ${CITY}) and travel to your home or event venue.`
+        : `${locality.name} does not have a listed artist yet. You can still request a booking: our team assigns an available artist who covers ${locality.zone}, ${CITY}, or contact us to check availability.`,
     },
     {
       q: `What mehendi styles are available in ${locality.name}?`,
-      a: `You can book bridal mehendi, Arabic mehendi, Indian traditional, mandala, jewelry & floral, and minimal modern designs with transparent per-hand and per-person pricing.`,
+      a: priceByCategory.length
+        ? `Styles currently bookable in ${locality.name}: ${priceByCategory.map((r) => `${r.name} (${r.count} ${r.count === 1 ? "design" : "designs"})`).join(", ")}. Each design shows photos, a 3D hand preview and the starting price.`
+        : `Browse bridal, Arabic, Indian traditional, mandala, jewelry & floral and minimal mehendi designs; each shows photos, a 3D hand preview and the starting price.`,
     },
   ];
 
@@ -81,42 +111,29 @@ async function LocalityContent({ params }: Params) {
         data={[
           {
             "@context": "https://schema.org",
-            "@type": "BreadcrumbList",
-            itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
-              { "@type": "ListItem", position: 2, name: CITY, item: abs("/hyderabad") },
-              { "@type": "ListItem", position: 3, name: locality.name, item: abs(`/hyderabad/${slug}`) },
-            ],
-          },
-          {
-            "@context": "https://schema.org",
             "@type": "Service",
             name: `Mehendi artists in ${locality.name}, ${CITY}`,
-            provider: { "@id": abs("/#business") },
-            areaServed: { "@type": "Place", name: `${locality.name}, ${CITY}` },
+            serviceType: "At-home mehendi (henna) application",
+            provider: { "@id": abs(BUSINESS_ID) },
+            areaServed: { "@type": "Place", name: `${locality.name}, ${CITY}`, containedInPlace: { "@type": "City", name: CITY } },
             description: `At-home bridal, Arabic, mandala and festive mehendi artists in ${locality.name}, ${CITY}.`,
+            ...(cheapest ? { offers: { "@type": "AggregateOffer", priceCurrency: "INR", lowPrice: (cheapest / 100).toFixed(0), offerCount: designs.length } } : {}),
+            ...(artists.length ? { availableChannel: { "@type": "ServiceChannel", serviceUrl: abs(`/hyderabad/${slug}`) } } : {}),
           },
-          {
-            "@context": "https://schema.org",
-            "@type": "FAQPage",
-            mainEntity: faqs.map((f) => ({
-              "@type": "Question",
-              name: f.q,
-              acceptedAnswer: { "@type": "Answer", text: f.a },
-            })),
-          },
+          faqSchema(faqs),
         ]}
       />
 
       <div>
-        <nav aria-label="Breadcrumb" className="text-sm">
-          <Link href="/hyderabad" className="link">All {CITY} areas</Link>
-        </nav>
+        <Breadcrumbs crumbs={[{ name: `${CITY} areas`, path: "/hyderabad" }, { name: locality.name, path: `/hyderabad/${slug}` }]} />
         <h1 className="mt-2 text-[2.3rem] md:text-5xl">
           Mehendi artists in {locality.name}, {CITY}
         </h1>
         <p className="mt-3 max-w-2xl text-muted leading-relaxed">
-          Book verified mehendi artists for home visits in {locality.name} ({locality.zone}, {CITY}). Preview designs on an interactive 3D hand, check live slot availability, and see transparent prices before paying.
+          {artists.length
+            ? `${artists.length} verified mehendi ${artists.length === 1 ? "artist serves" : "artists serve"} ${locality.name} (${locality.zone}, ${CITY}) for home visits: ${artistNames.slice(0, 4).join(", ")}${artists.length > 4 ? " and more" : ""}.`
+            : `Mehendi at home in ${locality.name} (${locality.zone}, ${CITY}).`}{" "}
+          Preview designs on an interactive 3D hand, check live slot availability, and see the itemised price before paying.
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
           {categories.map((c) => (
@@ -142,11 +159,42 @@ async function LocalityContent({ params }: Params) {
           </div>
         ) : (
           <div className="card p-6 text-sm text-muted">
-            Studio-matched mehendi artists are available for {locality.name}.{" "}
-            <Link href="/designs" className="link">Browse designs</Link> to book your preferred slot.
+            No artist has listed {locality.name} yet. <Link href="/designs" className="link">Browse designs</Link> to request a slot, and our team will assign an
+            available artist covering {locality.zone}, or <Link href="/contact" className="link">contact us</Link> to check availability.
           </div>
         )}
       </section>
+
+      {priceByCategory.length > 0 && (
+        <section className="space-y-3" aria-labelledby="area-prices">
+          <h2 id="area-prices" className="text-3xl">Mehendi prices in {locality.name}</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[320px] text-left text-sm">
+              <thead className="text-muted">
+                <tr className="border-b hairline">
+                  <th scope="col" className="py-2 pr-4 font-medium">Style</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">Designs</th>
+                  <th scope="col" className="py-2 font-medium">Starting from</th>
+                </tr>
+              </thead>
+              <tbody>
+                {priceByCategory.map((r) => (
+                  <tr key={r.slug} className="border-b hairline">
+                    <th scope="row" className="py-2 pr-4 font-medium text-plum-ink">
+                      <Link href={`/designs/category/${r.slug}`} className="link">{r.name} mehendi</Link>
+                    </th>
+                    <td className="py-2 pr-4">{r.count}</td>
+                    <td className="py-2 font-semibold text-plum">{rupees(r.from!)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-muted">
+            Starting prices of designs bookable in {locality.name}; the total depends on coverage and people. <Link href="/mehendi-price-hyderabad" className="link">Full {CITY} mehendi price list</Link>.
+          </p>
+        </section>
+      )}
 
       {designs.length > 0 && (
         <section className="space-y-4">

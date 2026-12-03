@@ -21,6 +21,9 @@ const cols = [
     links: [
       { href: "/designs", label: "Browse designs" },
       { href: "/artists", label: "Artists" },
+      { href: "/hyderabad", label: "Hyderabad areas" },
+      { href: "/mehendi-price-hyderabad", label: "Mehendi prices" },
+      { href: "/guides", label: "Mehendi guides" },
       { href: "/booking/find", label: "Find my booking" },
     ],
   },

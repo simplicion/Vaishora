@@ -11,6 +11,13 @@ const PORTAL_ROOT_REDIRECTS: Record<string, string> = {
   "artist.vaishora.com": "/artist-portal",
 };
 
+/** The one public host search engines should index (matches NEXT_PUBLIC_SITE_URL / canonical tags). */
+const CANONICAL_HOST = "www.vaishora.com";
+/** Hosts that only redirect to the canonical host (duplicate copies of the storefront otherwise). */
+const ALIAS_HOSTS = new Set(["vaishora.com"]);
+
+const PORTAL_ROBOTS = "User-agent: *\nDisallow: /\n";
+
 function rewriteLocation(location: string, originUrl: string, publicOrigin: string): string {
   if (location.startsWith(originUrl)) {
     return publicOrigin + location.slice(originUrl.length);
@@ -30,6 +37,25 @@ export default {
         host,
         origin: env.ORIGIN_URL,
       });
+    }
+
+    // One indexable origin: http -> https and apex -> www with a permanent redirect, so links and
+    // ranking signals consolidate on https://www.vaishora.com instead of splitting across copies.
+    const isPublicHost = host === CANONICAL_HOST || ALIAS_HOSTS.has(host);
+    if (isPublicHost && (incomingUrl.protocol === "http:" || host !== CANONICAL_HOST)) {
+      const target = new URL(incomingUrl.pathname + incomingUrl.search, `https://${CANONICAL_HOST}`);
+      const safe = request.method === "GET" || request.method === "HEAD";
+      return Response.redirect(target.toString(), safe ? 301 : 308);
+    }
+
+    const portal = host in PORTAL_ROOT_REDIRECTS;
+    // Portals are private apps: keep every copy of the storefront they can render out of search.
+    if (portal && incomingUrl.pathname === "/robots.txt") {
+      return new Response(PORTAL_ROBOTS, { headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" } });
+    }
+    if (portal && incomingUrl.protocol === "http:") {
+      const safe = request.method === "GET" || request.method === "HEAD";
+      return Response.redirect(new URL(incomingUrl.pathname + incomingUrl.search, `https://${host}`).toString(), safe ? 301 : 308);
     }
 
     const portalPath = PORTAL_ROOT_REDIRECTS[host];
@@ -66,6 +92,7 @@ export default {
           rewriteLocation(location, originBase.origin, incomingUrl.origin),
         );
       }
+      if (portal) responseHeaders.set("x-robots-tag", "noindex, nofollow, noarchive");
 
       return new Response(originResponse.body, {
         status: originResponse.status,

@@ -3,7 +3,9 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cachedArtists, cachedDesigns } from "@/server/cached";
-import { abs, CITY, clip, designImage, SITE_NAME } from "@/server/seo";
+import { abs, BUSINESS_ID, CITY, clip, designImage, localitySlug, SITE_NAME } from "@/server/seo";
+import { Breadcrumbs } from "@/components/site/Breadcrumbs";
+import { normalizeSocialUrl } from "@/lib/social";
 import { DesignCard } from "@/components/studio/DesignCard";
 import type { StudioDesign } from "@/components/studio/types";
 import { initials } from "@/components/artists/ArtistCard";
@@ -44,7 +46,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       ...a.localities.slice(0, 4).map((l) => `mehendi artist ${l}`),
     ],
     alternates: { canonical: `/artists/${a.slug}` },
-    robots: a.is_demo ? { index: false, follow: false } : undefined,
+    ...(a.is_demo ? { robots: { index: false, follow: false } } : {}),
     openGraph: { type: "profile", title, description, url: `/artists/${a.slug}`, siteName: SITE_NAME, images: image ? [{ url: abs(image), alt: `${a.name}, mehendi artist` }] : undefined },
     twitter: { card: image ? "summary_large_image" : "summary", title, description, images: image ? [abs(image)] : undefined },
   };
@@ -66,6 +68,14 @@ async function Profile({ params }: Params) {
     description: a.bio || undefined,
     areaServed: a.localities.map((l) => ({ "@type": "Place", name: `${l}, ${CITY}` })),
     knowsAbout: a.specialties.map((s) => `${s} mehendi`),
+    address: { "@type": "PostalAddress", addressLocality: CITY, addressRegion: "Telangana", addressCountry: "IN" },
+    parentOrganization: { "@id": abs(BUSINESS_ID) },
+    ...(() => {
+      const sameAs = [normalizeSocialUrl("instagram", a.instagram), normalizeSocialUrl("facebook", a.facebook), normalizeSocialUrl("youtube", a.youtube)].filter(
+        (x): x is string => !!x,
+      );
+      return sameAs.length ? { sameAs } : {};
+    })(),
     ...(a.rating != null && a.review_count > 0 ? { aggregateRating: { "@type": "AggregateRating", ratingValue: a.rating, reviewCount: a.review_count } } : {}),
     hasOfferCatalog: designs.length
       ? {
@@ -85,25 +95,8 @@ async function Profile({ params }: Params) {
 
   return (
     <div className="container-v max-w-4xl min-w-0 pt-1 pb-12 md:py-12">
-      <JsonLd
-        data={[
-          {
-            "@context": "https://schema.org",
-            "@type": "BreadcrumbList",
-            itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
-              { "@type": "ListItem", position: 2, name: "Artists", item: abs("/artists") },
-              { "@type": "ListItem", position: 3, name: a.name, item: abs(`/artists/${a.slug}`) },
-            ],
-          },
-          jsonLd,
-        ]}
-      />
-      <nav aria-label="Breadcrumb">
-        <Link href="/artists" className="link tap-link text-sm">
-          All artists
-        </Link>
-      </nav>
+      <JsonLd data={jsonLd} />
+      <Breadcrumbs crumbs={[{ name: "Artists", path: "/artists" }, { name: a.name, path: `/artists/${a.slug}` }]} />
       <div className="mt-3 flex items-center gap-4 sm:gap-5">
         {a.photo_url ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -165,7 +158,16 @@ async function Profile({ params }: Params) {
         {a.localities.length > 0 && (
           <div>
             <dt className="text-muted">Serves</dt>
-            <dd>{a.localities.join(", ")}</dd>
+            <dd>
+              {a.localities.map((l, i) => (
+                <span key={l}>
+                  {i > 0 && ", "}
+                  <Link href={`/hyderabad/${localitySlug(l)}`} className="hover:text-plum hover:underline">
+                    {l}
+                  </Link>
+                </span>
+              ))}
+            </dd>
           </div>
         )}
       </dl>

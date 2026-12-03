@@ -100,9 +100,11 @@ export function DesignStudio({
     <div className="w-full">
       {/* 1. Hero Section */}
       <section className="container-v pt-6 sm:pt-10 pb-8 text-center max-w-4xl mx-auto">
-        <p className="eyebrow text-[1.05rem] sm:text-[1.15rem]">Mehendi artists in Hyderabad</p>
-        <h1 className="mt-2 text-[clamp(2.1rem,6.5vw,3.75rem)] font-display text-plum leading-tight">
-          Your mehendi. Your design. Your style.
+        {/* The eyebrow is part of the H1 (same look) so the page's main heading carries the primary
+            search phrase "mehendi artists in Hyderabad", not only the brand line. */}
+        <h1>
+          <span className="eyebrow block text-[1.05rem] font-normal tracking-normal leading-normal sm:text-[1.15rem]">Mehendi artists in Hyderabad</span>
+          <span className="mt-2 block text-[clamp(2.1rem,6.5vw,3.75rem)] font-display text-plum leading-tight">Your mehendi. Your design. Your style.</span>
         </h1>
         <p className="mt-2 text-sm sm:text-base text-muted max-w-xl mx-auto">
           Discover handcrafted mehendi designs, watch artistry in motion, and book verified Hyderabad artists for your celebration.

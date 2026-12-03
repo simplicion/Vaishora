@@ -67,6 +67,14 @@ const nextConfig: NextConfig = {
     const noIndex = [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }];
     return [
       { source: "/:path*", headers: securityHeaders },
+      // The raw Vercel origin (vaishora.vercel.app) is a duplicate of www.vaishora.com. Requests that
+      // arrive through the Cloudflare edge carry x-vaishora-host; direct hits on *.vercel.app don't.
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: ".*\\.vercel\\.app" }],
+        missing: [{ type: "header", key: "x-vaishora-host" }],
+        headers: noIndex,
+      },
       { source: "/admin/:path*", headers: noIndex },
       { source: "/artist-portal/:path*", headers: noIndex },
       { source: "/account/:path*", headers: noIndex },

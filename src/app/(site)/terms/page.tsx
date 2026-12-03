@@ -1,6 +1,6 @@
 import { LegalPage } from "@/components/site/LegalPage";
 
-export const metadata = { title: "Terms and conditions" };
+export const metadata = { title: "Terms and conditions", alternates: { canonical: "/terms" } };
 
 export default function TermsPage() {
   return (

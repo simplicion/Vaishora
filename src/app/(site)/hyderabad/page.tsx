@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { cachedArtists, cachedLocalities } from "@/server/cached";
-import { abs, CITY, localitySlug, SITE_NAME } from "@/server/seo";
+import { abs, BUSINESS_ID, CITY, isPublicArtist, localitySlug, SITE_NAME } from "@/server/seo";
+import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { JsonLd } from "@/components/site/JsonLd";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
 
@@ -29,7 +30,8 @@ export const metadata: Metadata = {
 
 async function Directory() {
   const [localities, artists] = await Promise.all([cachedLocalities(), cachedArtists()]);
-  const publicArtists = artists.filter((a) => !a.is_demo && a.is_published);
+  const publicArtists = artists.filter(isPublicArtist);
+  const served = localities.filter((l) => publicArtists.some((a) => a.localities.includes(l.name)));
 
   const byZone = new Map<string, typeof localities>();
   for (const l of localities) {
@@ -45,27 +47,21 @@ async function Directory() {
         data={[
           {
             "@context": "https://schema.org",
-            "@type": "BreadcrumbList",
-            itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
-              { "@type": "ListItem", position: 2, name: `${CITY} localities`, item: abs("/hyderabad") },
-            ],
-          },
-          {
-            "@context": "https://schema.org",
             "@type": "Service",
             name: `At-home mehendi artist booking in ${CITY}`,
-            provider: { "@id": abs("/#business") },
-            areaServed: localities.map((l) => ({ "@type": "Place", name: `${l.name}, ${CITY}` })),
+            provider: { "@id": abs(BUSINESS_ID) },
+            areaServed: (served.length ? served : localities).map((l) => ({ "@type": "Place", name: `${l.name}, ${CITY}` })),
           },
         ]}
       />
 
+      <Breadcrumbs crumbs={[{ name: `${CITY} areas`, path: "/hyderabad" }]} />
       <header className="max-w-3xl">
         <p className="eyebrow">At-home mehendi across {CITY}</p>
         <h1 className="mt-2 text-[2.4rem] md:text-6xl">Mehendi artists in {CITY} by locality</h1>
         <p className="mt-3 text-muted leading-relaxed">
           Choose your neighbourhood in {CITY} to see verified mehendi artists who travel to your home for bridal, Arabic, mandala and festive mehendi.
+          {served.length > 0 && ` Artists currently list ${served.length} of ${localities.length} areas.`}
         </p>
       </header>
 

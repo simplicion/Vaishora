@@ -204,8 +204,8 @@ export function Testimonials({ items }: { items: TestimonialItem[] }) {
   );
 }
 
-export function HomeFaq() {
-  const faqs = [
+/** Shared by the visible FAQ and the homepage FAQPage structured data, so they never drift apart. */
+export const HOME_FAQS: { q: string; a: string }[] = [
     {
       q: "How much does a mehendi artist in Hyderabad cost?",
       a: "Prices depend on the design style, hand or feet coverage, and number of people. VAISHORA shows the exact itemised price upfront before you book — from minimal and Arabic designs to full bridal packages.",
@@ -223,6 +223,9 @@ export function HomeFaq() {
       a: "Yes. You can browse real artist photos and turn designs on an interactive 3D hand to check front-palm, back-of-hand, and feet placement before choosing your slot.",
     },
   ];
+
+export function HomeFaq() {
+  const faqs = HOME_FAQS;
   return (
     <section className="bg-blush/45 py-14 md:py-20" aria-labelledby="home-faq-title">
       <div className="container-v max-w-4xl">

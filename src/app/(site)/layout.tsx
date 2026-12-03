@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { FloatingCartBar } from "@/components/cart/FloatingCartBar";
 import { SiteTabBar } from "@/components/site/SiteTabBar";
 import { ReviewPrompt } from "@/components/site/ReviewPrompt";
+import { SiteSchema } from "@/components/site/SiteSchema";
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -19,6 +20,9 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       <ResponsiveFooter>
         <Footer />
       </ResponsiveFooter>
+      <Suspense fallback={null}>
+        <SiteSchema />
+      </Suspense>
       <Suspense fallback={null}>
         <FloatingCartBar />
         <SiteTabBar />

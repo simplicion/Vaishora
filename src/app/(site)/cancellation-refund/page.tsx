@@ -3,7 +3,7 @@ import { LegalPage } from "@/components/site/LegalPage";
 import { cachedSettings } from "@/server/cached";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
 
-export const metadata = { title: "Cancellation and refund policy" };
+export const metadata = { title: "Cancellation and refund policy", alternates: { canonical: "/cancellation-refund" } };
 
 async function Policy() {
   const s = await cachedSettings();

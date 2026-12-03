@@ -11,7 +11,8 @@ import { formatPaise } from "@/lib/money";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/site/JsonLd";
-import { abs, CITY, designDescription, designImage, SITE_NAME } from "@/server/seo";
+import { abs, BUSINESS_ID, CITY, designDescription, designImage, localitySlug, SITE_NAME } from "@/server/seo";
+import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { youTubeId, youTubeThumb } from "@/lib/youtube";
 
 async function findDesign(slug: string) {
@@ -60,7 +61,7 @@ function designSchema(d: StudioDesign) {
         priceCurrency: "INR",
         availability: d.status === "unavailable" ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
         areaServed: { "@type": "City", name: CITY },
-        seller: { "@id": abs("/#business") },
+        seller: { "@id": abs(BUSINESS_ID) },
       },
       ...(vid
         ? {
@@ -75,15 +76,6 @@ function designSchema(d: StudioDesign) {
           }
         : {}),
     },
-    {
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
-        { "@type": "ListItem", position: 2, name: "Mehendi designs", item: abs("/designs") },
-        { "@type": "ListItem", position: 3, name: d.name, item: url },
-      ],
-    },
   ];
 }
 
@@ -97,11 +89,14 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <>
       <JsonLd data={designSchema(d)} />
-      <nav aria-label="Breadcrumb" className="container-v pt-1 md:pt-4">
-        <Link href="/designs" className="link tap-link text-sm">
-          All designs
-        </Link>
-      </nav>
+      <Breadcrumbs
+        className="container-v pt-1 md:pt-4"
+        crumbs={[
+          { name: "Designs", path: "/designs" },
+          { name: d.category_name, path: `/designs/category/${d.category_slug}` },
+          { name: d.name, path: `/designs/${d.slug}` },
+        ]}
+      />
       <div className="container-v grid min-w-0 gap-6 pb-6 md:gap-8 md:pb-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] short-land:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)]">
         <div className="arch relative min-w-0 h-[clamp(260px,52svh,600px)] overflow-hidden bg-plum lg:h-[72svh] lg:max-h-[640px] short-land:sticky short-land:top-[calc(var(--header-h)+8px)] short-land:h-[calc(100svh-var(--header-h)-16px)]">
           <div aria-hidden className="pointer-events-none absolute inset-[7px] arch border border-gold/35" />
@@ -118,7 +113,9 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
           />
         </div>
         <div className="min-w-0 lg:pt-4">
-          <p className="text-sm font-semibold text-rose-deep">{d.category_name}</p>
+          <Link href={`/designs/category/${d.category_slug}`} className="text-sm font-semibold text-rose-deep hover:underline">
+            {d.category_name} mehendi
+          </Link>
           <h1 className="mt-1 text-[2.6rem] md:text-6xl break-words">{d.name}</h1>
           {d.artist_name && d.artist_slug && (
             <p className="mt-2 text-sm break-words">
@@ -146,8 +143,16 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
 
           {d.localities && d.localities.length > 0 && (
             <p className="mt-3 text-sm text-muted">
-              <span className="font-medium text-plum-ink">Service areas:</span> {d.localities.slice(0, 6).join(", ")}
-              {d.localities.length > 6 ? ` +${d.localities.length - 6} more` : ""}
+              <span className="font-medium text-plum-ink">Service areas in {CITY}:</span>{" "}
+              {d.localities.slice(0, 8).map((l, i) => (
+                <span key={l}>
+                  {i > 0 && ", "}
+                  <Link href={`/hyderabad/${localitySlug(l)}`} className="hover:text-plum hover:underline">
+                    {l}
+                  </Link>
+                </span>
+              ))}
+              {d.localities.length > 8 ? ` +${d.localities.length - 8} more` : ""}
             </p>
           )}
           {d.includes && (

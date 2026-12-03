@@ -3,7 +3,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cachedCategories, cachedDesigns } from "@/server/cached";
-import { abs, CITY, clip, designImage, SITE_NAME } from "@/server/seo";
+import { abs, CITY, clip, designImage, faqSchema, rupees, SITE_NAME } from "@/server/seo";
+import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { DesignCard } from "@/components/studio/DesignCard";
 import type { StudioDesign } from "@/components/studio/types";
 import { JsonLd } from "@/components/site/JsonLd";
@@ -65,6 +66,14 @@ async function CategoryContent({ params }: Params) {
         ? `${category.name} mehendi designs on VAISHORA start from ₹${Math.round(minPrice / 100).toLocaleString("en-IN")} depending on hand/feet coverage and number of people. Exact prices are shown before you book.`
         : `Exact ${category.name.toLowerCase()} mehendi prices are calculated upfront based on coverage and people count before you confirm.`,
     },
+    ...(designs.length > 1 && minPrice
+      ? [
+          {
+            q: `How many ${category.name.toLowerCase()} mehendi designs can I book in ${CITY}?`,
+            a: `${designs.length} ${category.name.toLowerCase()} designs are bookable on ${SITE_NAME}, priced from ${rupees(minPrice)} to ${rupees(Math.max(...designs.map((d) => d.base_price_paise)))} (starting price per design). An artist comes to your home anywhere they serve in ${CITY}.`,
+          },
+        ]
+      : []),
     {
       q: `Can I preview ${category.name.toLowerCase()} designs before booking?`,
       a: `Yes — every VAISHORA design includes photos and interactive 3D hand previews so you can check placement on palm, back of hand, or feet before booking an artist at home in ${CITY}.`,
@@ -77,37 +86,24 @@ async function CategoryContent({ params }: Params) {
         data={[
           {
             "@context": "https://schema.org",
-            "@type": "BreadcrumbList",
-            itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
-              { "@type": "ListItem", position: 2, name: "Mehendi designs", item: abs("/designs") },
-              { "@type": "ListItem", position: 3, name: category.name, item: abs(`/designs/category/${slug}`) },
-            ],
-          },
-          {
-            "@context": "https://schema.org",
             "@type": "CollectionPage",
             name: `${category.name} mehendi designs in ${CITY}`,
             url: abs(`/designs/category/${slug}`),
             description: category.description || `${category.name} mehendi designs by ${CITY} artists.`,
+            isPartOf: { "@id": abs("/#website") },
+            mainEntity: {
+              "@type": "ItemList",
+              numberOfItems: designs.length,
+              itemListElement: designs.map((d, i) => ({ "@type": "ListItem", position: i + 1, url: abs(`/designs/${d.slug}`), name: d.name })),
+            },
           },
-          {
-            "@context": "https://schema.org",
-            "@type": "FAQPage",
-            mainEntity: faqs.map((f) => ({
-              "@type": "Question",
-              name: f.q,
-              acceptedAnswer: { "@type": "Answer", text: f.a },
-            })),
-          },
+          faqSchema(faqs),
         ]}
       />
 
       <div>
-        <nav aria-label="Breadcrumb" className="text-sm">
-          <Link href="/designs" className="link">All mehendi designs</Link>
-        </nav>
-        <h1 className="mt-2 text-[2.3rem] md:text-5xl">{category.name} mehendi designs</h1>
+        <Breadcrumbs crumbs={[{ name: "Designs", path: "/designs" }, { name: category.name, path: `/designs/category/${slug}` }]} />
+        <h1 className="mt-2 text-[2.3rem] md:text-5xl">{category.name} mehendi designs in {CITY}</h1>
         {category.description && <p className="mt-3 max-w-2xl text-muted leading-relaxed">{category.description}</p>}
         <div className="mt-5 flex flex-wrap gap-2">
           {categories.map((c) => (
