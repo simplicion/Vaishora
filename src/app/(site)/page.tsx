@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { DesignStudio } from "@/components/studio/DesignStudio";
-import { ArtistShowcase, FinalCta, HowItWorks, Services, WhyVaishora } from "@/components/home/Sections";
+import { ArtistShowcase, FinalCta, HomeFaq, HowItWorks, Services, WhyVaishora } from "@/components/home/Sections";
 import { VideoShowcase } from "@/components/videos/VideoShowcase";
 import { ReviewsSection } from "@/components/reviews/ReviewsSection";
 import type { ShowcaseVideo } from "@/lib/showcase-videos";
@@ -55,6 +55,44 @@ async function SiteSchema() {
           url: abs("/"),
           inLanguage: "en-IN",
           publisher: { "@id": abs("/#business") },
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: [
+            {
+              "@type": "Question",
+              name: "How much does a mehendi artist in Hyderabad cost?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Prices depend on the design style, hand or feet coverage, and number of people. VAISHORA shows the exact itemised price upfront before you book — from minimal and Arabic designs to full bridal packages.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "Do VAISHORA mehendi artists come to my home in Hyderabad?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Yes. Every artist on VAISHORA travels to your home or event venue across Hyderabad, including Jubilee Hills, Banjara Hills, Gachibowli, Kondapur, Madhapur, Kukatpally, and nearby areas.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "How does payment work when booking a mehendi artist?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "You can either pay a 30% advance online via Razorpay and pay the remaining 70% to the artist after work, or pay 100% online at checkout for an instant 5% discount.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "Can I preview how a mehendi design looks before booking?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Yes. You can browse real artist photos and turn designs on an interactive 3D hand to check front-palm, back-of-hand, and feet placement before choosing your slot.",
+              },
+            },
+          ],
         },
       ]}
     />
@@ -180,7 +218,10 @@ export default function HomePage() {
         <Reviews />
       </Suspense>
 
-      {/* 8. Final CTA */}
+      {/* 8. AEO FAQ */}
+      <HomeFaq />
+
+      {/* 9. Final CTA */}
       <FinalCta />
     </>
   );

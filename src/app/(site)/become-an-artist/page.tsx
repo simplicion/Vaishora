@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
 import { ApplicationForm } from "@/components/artist/ApplicationForm";
 import { artistPortalHref } from "@/lib/urls";
+import { CITY, SITE_NAME } from "@/server/seo";
 
-export const metadata: Metadata = { title: "Become a VAISHORA artist" };
+export const metadata: Metadata = {
+  title: `Become a ${SITE_NAME} mehendi artist in ${CITY}`,
+  description: `Join ${SITE_NAME} as a verified mehendi artist in ${CITY}. Get advance-paid bookings, set your own hours, publish your designs and prices, and receive direct payouts.`,
+  keywords: ["mehendi artist jobs Hyderabad", "join Vaishora artist", "freelance mehendi artist Hyderabad"],
+  alternates: { canonical: "/become-an-artist" },
+  openGraph: { title: `Become a ${SITE_NAME} artist`, url: "/become-an-artist", siteName: SITE_NAME },
+};
 
 export default function BecomeArtistPage() {
   return (

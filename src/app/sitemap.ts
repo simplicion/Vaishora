@@ -1,12 +1,17 @@
 import type { MetadataRoute } from "next";
-import { cachedArtists, cachedDesigns } from "@/server/cached";
-import { abs, designDescription, designImage } from "@/server/seo";
+import { cachedArtists, cachedCategories, cachedDesigns, cachedLocalities } from "@/server/cached";
+import { abs, designDescription, designImage, localitySlug } from "@/server/seo";
 import { youTubeId, youTubeThumb } from "@/lib/youtube";
 
 // XML sitemap with image and video entries, so designs and their photos can rank in Google Images
 // and video results. Unlisted, draft and demo content is never included.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [designs, artists] = await Promise.all([cachedDesigns(), cachedArtists()]);
+  const [designs, artists, categories, localities] = await Promise.all([
+    cachedDesigns(),
+    cachedArtists(),
+    cachedCategories(),
+    cachedLocalities(),
+  ]);
   const page = (path: string, priority: number, changeFrequency: "daily" | "weekly" | "monthly" | "yearly"): MetadataRoute.Sitemap[number] => ({
     url: abs(path),
     changeFrequency,
@@ -16,12 +21,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     page("/", 1, "daily"),
     page("/designs", 0.9, "daily"),
     page("/artists", 0.8, "weekly"),
+    page("/hyderabad", 0.85, "weekly"),
     page("/become-an-artist", 0.6, "monthly"),
     page("/about", 0.5, "monthly"),
     page("/contact", 0.4, "yearly"),
     page("/cancellation-refund", 0.2, "yearly"),
     page("/terms", 0.2, "yearly"),
     page("/privacy", 0.2, "yearly"),
+    ...categories.map((c) => page(`/designs/category/${c.slug}`, 0.8, "weekly")),
+    ...localities.map((l) => page(`/hyderabad/${localitySlug(l.name)}`, 0.75, "weekly")),
     ...designs
       .filter((d) => d.status !== "unavailable")
       .map((d) => {

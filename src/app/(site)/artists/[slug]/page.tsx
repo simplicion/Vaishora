@@ -37,6 +37,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return {
     title,
     description,
+    keywords: [
+      `${a.name} mehendi artist`,
+      `mehendi artist ${CITY}`,
+      ...a.specialties.slice(0, 4).map((s) => `${s} mehendi ${CITY}`),
+      ...a.localities.slice(0, 4).map((l) => `mehendi artist ${l}`),
+    ],
     alternates: { canonical: `/artists/${a.slug}` },
     robots: a.is_demo ? { index: false, follow: false } : undefined,
     openGraph: { type: "profile", title, description, url: `/artists/${a.slug}`, siteName: SITE_NAME, images: image ? [{ url: abs(image), alt: `${a.name}, mehendi artist` }] : undefined },
@@ -79,7 +85,20 @@ async function Profile({ params }: Params) {
 
   return (
     <div className="container-v max-w-4xl min-w-0 pt-1 pb-12 md:py-12">
-      <JsonLd data={jsonLd} />
+      <JsonLd
+        data={[
+          {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
+              { "@type": "ListItem", position: 2, name: "Artists", item: abs("/artists") },
+              { "@type": "ListItem", position: 3, name: a.name, item: abs(`/artists/${a.slug}`) },
+            ],
+          },
+          jsonLd,
+        ]}
+      />
       <nav aria-label="Breadcrumb">
         <Link href="/artists" className="link tap-link text-sm">
           All artists

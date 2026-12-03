@@ -33,8 +33,9 @@ export default function ArtistsPage() {
       <Suspense fallback={<div className="mt-8 h-96 rounded bg-blush/50" />}>
         <List />
       </Suspense>
-      <p className="mt-10 text-sm">
-        Are you a mehendi artist? <Link href="/become-an-artist" className="link">Apply to join VAISHORA</Link>
+      <p className="mt-10 text-sm text-muted">
+        Looking for an artist near you? <Link href="/hyderabad" className="link">Browse Hyderabad localities</Link> · Are you a mehendi artist?{" "}
+        <Link href="/become-an-artist" className="link">Apply to join VAISHORA</Link>
       </p>
     </div>
   );

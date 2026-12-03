@@ -2,8 +2,15 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { SimpleForm } from "@/components/site/SimpleForm";
 import { cachedSettings } from "@/server/cached";
+import { JsonLd } from "@/components/site/JsonLd";
+import { abs, CITY, SITE_NAME } from "@/server/seo";
 
-export const metadata: Metadata = { title: "Contact" };
+export const metadata: Metadata = {
+  title: `Contact ${SITE_NAME} — ${CITY} mehendi bookings & support`,
+  description: `Questions about a mehendi booking, bridal mehendi package, or ${CITY} service area? Contact ${SITE_NAME} by WhatsApp, phone, email, or message.`,
+  alternates: { canonical: "/contact" },
+  openGraph: { title: `Contact ${SITE_NAME}`, url: "/contact", siteName: SITE_NAME },
+};
 
 async function Channels() {
   const s = await cachedSettings();
@@ -39,6 +46,25 @@ async function Form({ searchParams }: { searchParams: Promise<{ booking?: string
 export default function ContactPage(props: { searchParams: Promise<{ booking?: string }> }) {
   return (
     <div className="container-v grid max-w-5xl gap-8 py-8 md:grid-cols-[1fr_1.2fr] md:gap-10 md:py-16">
+      <JsonLd
+        data={[
+          {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
+              { "@type": "ListItem", position: 2, name: "Contact", item: abs("/contact") },
+            ],
+          },
+          {
+            "@context": "https://schema.org",
+            "@type": "ContactPage",
+            name: `Contact ${SITE_NAME}`,
+            url: abs("/contact"),
+            mainEntity: { "@id": abs("/#business") },
+          },
+        ]}
+      />
       <div>
         <h1 className="text-[2.5rem] md:text-5xl">Contact us</h1>
         <p className="mt-3 text-muted">Questions about a booking, a custom bridal design, or an area we don’t list yet — we’re happy to help.</p>

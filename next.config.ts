@@ -38,8 +38,15 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
   },
   async headers() {
+    const noIndex = [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }];
     return [
       { source: "/:path*", headers: securityHeaders },
+      { source: "/admin/:path*", headers: noIndex },
+      { source: "/artist-portal/:path*", headers: noIndex },
+      { source: "/account/:path*", headers: noIndex },
+      { source: "/book/:path*", headers: noIndex },
+      { source: "/booking/:path*", headers: noIndex },
+      { source: "/api/:path*", headers: noIndex },
       { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/models/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/designs/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },

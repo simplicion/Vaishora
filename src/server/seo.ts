@@ -28,3 +28,12 @@ export function designDescription(d: { name: string; category_name: string; desc
 export function designImage(d: { photos?: string[]; assets: Record<string, string | undefined> }) {
   return d.photos?.[0] ?? d.assets.palm_photo ?? d.assets.back_photo ?? d.assets.palm ?? d.assets.back ?? d.assets.feet ?? null;
 }
+
+/** Deterministic URL slug for a Hyderabad locality name (e.g. "Jubilee Hills" -> "jubilee-hills"). */
+export function localitySlug(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}

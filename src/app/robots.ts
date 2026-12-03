@@ -1,15 +1,23 @@
 import type { MetadataRoute } from "next";
 import { siteUrl } from "@/server/env";
 
-// Public pages are crawlable; private areas (admin, artist portal, account, bookings, checkout, APIs) are not.
+const PUBLIC_ALLOW = ["/", "/designs/", "/artists/", "/hyderabad/", "/uploads/", "/tryon/", "/designs/photo/"];
+const PRIVATE_DISALLOW = ["/admin", "/artist-portal", "/api/", "/account", "/booking", "/book/", "/oauth/", "/review/"];
+
+// Public pages are crawlable by search and AI discovery engines; private portals, checkout, and APIs are not.
 export default function robots(): MetadataRoute.Robots {
   const base = siteUrl();
   return {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/designs/", "/artists/", "/uploads/", "/tryon/", "/designs/photo/"],
-        disallow: ["/admin", "/artist-portal", "/api/", "/account", "/booking", "/book/", "/oauth/", "/review/"],
+        allow: PUBLIC_ALLOW,
+        disallow: PRIVATE_DISALLOW,
+      },
+      {
+        userAgent: ["Googlebot", "Bingbot", "OAI-SearchBot", "ChatGPT-User", "Claude-SearchBot", "Claude-User", "PerplexityBot"],
+        allow: PUBLIC_ALLOW,
+        disallow: PRIVATE_DISALLOW,
       },
     ],
     sitemap: `${base}/sitemap.xml`,

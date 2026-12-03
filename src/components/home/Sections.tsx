@@ -55,7 +55,7 @@ export function Services({ designs }: { designs: StudioDesign[] }) {
             const art = d ? (s.side === "feet" ? d.assets.feet : s.side === "back" ? d.assets.back ?? d.assets.palm : d.assets.palm ?? d.assets.back) : null;
             return (
               <li key={s.title} className="bg-ivory">
-                <Link href={`/designs?category=${s.category}`} className="group flex h-full items-center gap-4 p-4 hover:bg-white">
+                <Link href={`/designs/category/${s.category}`} className="group flex h-full items-center gap-4 p-4 hover:bg-white">
                   <div className="aspect-square w-20 flex-none overflow-hidden rounded-[6px] bg-blush/70">
                     {photo ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -199,6 +199,45 @@ export function Testimonials({ items }: { items: TestimonialItem[] }) {
             </figure>
           ))}
         </div>
+      </div>
+    </section>
+  );
+}
+
+export function HomeFaq() {
+  const faqs = [
+    {
+      q: "How much does a mehendi artist in Hyderabad cost?",
+      a: "Prices depend on the design style, hand or feet coverage, and number of people. VAISHORA shows the exact itemised price upfront before you book — from minimal and Arabic designs to full bridal packages.",
+    },
+    {
+      q: "Do VAISHORA mehendi artists come to my home in Hyderabad?",
+      a: "Yes. Every artist on VAISHORA travels to your home or event venue across Hyderabad, including Jubilee Hills, Banjara Hills, Gachibowli, Kondapur, Madhapur, Kukatpally, and nearby areas.",
+    },
+    {
+      q: "How does payment work when booking a mehendi artist?",
+      a: "You can either pay a 30% advance online via Razorpay and pay the remaining 70% to the artist after work, or pay 100% online at checkout for an instant 5% discount.",
+    },
+    {
+      q: "Can I preview how a mehendi design looks before booking?",
+      a: "Yes. You can browse real artist photos and turn designs on an interactive 3D hand to check front-palm, back-of-hand, and feet placement before choosing your slot.",
+    },
+  ];
+  return (
+    <section className="bg-blush/45 py-14 md:py-20" aria-labelledby="home-faq-title">
+      <div className="container-v max-w-4xl">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 id="home-faq-title" className="text-3xl md:text-5xl">Questions about booking mehendi in Hyderabad</h2>
+          <Link href="/hyderabad" className="link text-sm">Browse all Hyderabad areas</Link>
+        </div>
+        <dl className="mt-8 grid gap-4 sm:grid-cols-2">
+          {faqs.map((f) => (
+            <div key={f.q} className="card p-5">
+              <dt className="font-semibold text-plum-ink">{f.q}</dt>
+              <dd className="mt-2 text-sm text-muted leading-relaxed">{f.a}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </section>
   );
