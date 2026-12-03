@@ -25,16 +25,6 @@ export function HeaderAccount({ mobile = false, onNavigate }: { mobile?: boolean
   if (mobile) {
     return (
       <>
-        <Link
-          href={customer ? "/account" : "/account"}
-          onClick={onNavigate}
-          className="flex min-h-14 w-full items-center justify-between border-b hairline text-left font-display text-[1.65rem] text-plum"
-        >
-          <span>{customer ? "My account" : "Sign in / Sign up"}</span>
-          <span className="rounded bg-blush px-2.5 py-1 font-sans text-xs font-semibold tracking-wide text-plum-ink uppercase">
-            {customer ? first || "Signed in" : "Account"}
-          </span>
-        </Link>
         {artist && (
           <a
             href={artistHref}

@@ -7,11 +7,16 @@ import { artistPortalHref } from "@/lib/urls";
 const TABS = [
   { key: "bookings", href: "/account", label: "Bookings" },
   { key: "addresses", href: "/account/addresses", label: "Addresses" },
-  { key: "support", href: "/account/support", label: "Support" },
-  { key: "profile", href: "/account/profile", label: "Profile" },
 ] as const;
 
-export type AccountTab = (typeof TABS)[number]["key"];
+export type AccountTab = "bookings" | "addresses" | "support" | "profile";
+
+const GENDER_LABEL: Record<string, string> = {
+  female: "Female",
+  male: "Male",
+  non_binary: "Non-binary",
+  prefer_not_to_say: "Prefer not to say",
+};
 
 const ARTIST_STATUS_BADGE: Record<ArtistStatus, { label: string; tone: string }> = {
   active: { label: "Verified", tone: "bg-[#e6f2ea] text-success" },
@@ -20,7 +25,7 @@ const ARTIST_STATUS_BADGE: Record<ArtistStatus, { label: string; tone: string }>
   rejected: { label: "Not approved", tone: "bg-[#f6e3e3] text-danger" },
 };
 
-/** Customer account frame: who is signed in, four user tabs, and Artist portal access when applicable. */
+/** Customer account frame: who is signed in, Bookings/Addresses tabs, and Artist portal access when applicable. */
 export async function AccountShell({
   customer,
   tab,
@@ -36,17 +41,37 @@ export async function AccountShell({
   const artistHref = artistPortalHref();
   const initial = (customer.name || customer.email || "?").trim().charAt(0).toUpperCase();
   const statusInfo = artist ? ARTIST_STATUS_BADGE[artist.status] : null;
+  const genderText = customer.gender ? GENDER_LABEL[customer.gender] ?? null : null;
+  const metaLine = [customer.phone ? formatPhone(customer.phone) : null, customer.email, genderText].filter(Boolean).join(" · ");
 
   return (
     <div className="container-v max-w-3xl pt-5 pb-10 md:py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-4">
-          <span className="grid h-14 w-14 flex-none place-items-center rounded-full bg-plum font-display text-2xl text-ivory" aria-hidden>
+        <div className="flex min-w-0 flex-1 items-center gap-3.5 sm:gap-4">
+          <Link
+            href="/account/profile"
+            title="Edit profile"
+            aria-label="Edit profile"
+            className="grid h-14 w-14 flex-none place-items-center rounded-full bg-plum font-display text-2xl text-ivory transition-opacity hover:opacity-90"
+          >
             {initial}
-          </span>
-          <div className="min-w-0">
-            <h1 className="truncate text-[2rem] leading-tight md:text-4xl">{customer.name || "My account"}</h1>
-            <p className="truncate text-sm text-muted">{[customer.phone ? formatPhone(customer.phone) : null, customer.email].filter(Boolean).join(" · ")}</p>
+          </Link>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <h1 className="truncate text-[1.75rem] leading-tight sm:text-3xl md:text-4xl">{customer.name || "My account"}</h1>
+              <Link
+                href="/account/profile"
+                aria-label="Edit profile, phone and email"
+                title="Edit profile, phone & email"
+                className="grid h-8 w-8 flex-none place-items-center rounded-full border hairline bg-white text-plum transition-colors hover:bg-blush/50"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+              </Link>
+            </div>
+            {metaLine && <p className="mt-0.5 truncate text-xs sm:text-sm text-muted">{metaLine}</p>}
           </div>
         </div>
         {artist && statusInfo && (
@@ -59,37 +84,19 @@ export async function AccountShell({
           </a>
         )}
       </div>
-      <nav className="mt-5 grid grid-cols-4 gap-1 rounded-[var(--radius-md)] bg-blush p-1" aria-label="My account">
+      <nav className="mt-5 grid grid-cols-2 gap-1 rounded-[var(--radius-md)] bg-blush p-1" aria-label="My account">
         {TABS.map((t) => (
           <Link
             key={t.key}
             href={t.href}
             aria-current={tab === t.key ? "page" : undefined}
-            className={`relative flex min-h-11 items-center justify-center rounded-[var(--radius-sm)] px-1 text-[0.82rem] font-semibold sm:text-sm ${tab === t.key ? "bg-white text-plum shadow-sm" : "text-muted"}`}
+            className={`relative flex min-h-11 items-center justify-center rounded-[var(--radius-sm)] px-2 text-sm font-semibold ${tab === t.key ? "bg-white text-plum shadow-sm" : "text-muted"}`}
           >
             {t.label}
-            {!!badge[t.key] && <span className="ml-1 rounded-full bg-rose-deep px-1.5 text-[0.68rem] leading-5 text-ivory">{badge[t.key]}</span>}
+            {!!badge[t.key] && <span className="ml-1.5 rounded-full bg-rose-deep px-1.5 text-[0.68rem] leading-5 text-ivory">{badge[t.key]}</span>}
           </Link>
         ))}
       </nav>
-      {artist && statusInfo && (
-        <a
-          href={artistHref}
-          className="mt-2.5 flex items-center justify-between gap-3 rounded-[var(--radius-md)] border hairline bg-white px-4 py-2.5 text-sm font-semibold text-plum transition-colors hover:border-rose hover:bg-blush/25"
-        >
-          <span className="flex items-center gap-2 min-w-0">
-            <span className="truncate">Artist portal</span>
-            <span className={`rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${statusInfo.tone}`}>{statusInfo.label}</span>
-          </span>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-plum-ink">
-            <span>Manage artist workspace</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <line x1="5" y1="12" x2="19" y2="12" />
-              <polyline points="12 5 19 12 12 19" />
-            </svg>
-          </span>
-        </a>
-      )}
       <div className="mt-6">{children}</div>
     </div>
   );

@@ -27,7 +27,8 @@ function RouteChangeCloser({ onClose }: { onClose: () => void }) {
   return null;
 }
 
-export function MobileNavigation({ items }: { items: { href: string; label: string }[] }) {
+export function MobileNavigation({ items: _items }: { items: { href: string; label: string }[] }) {
+  void _items;
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -100,13 +101,6 @@ export function MobileNavigation({ items }: { items: { href: string; label: stri
             </Suspense>
             <nav aria-label="Mobile" className="container-v flex min-h-full flex-col pb-6 pt-2">
               <ul>
-                {items.map((n) => (
-                  <li key={n.href}>
-                    <Link href={n.href} prefetch={true} onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
-                      {n.label}
-                    </Link>
-                  </li>
-                ))}
                 <li>
                   <HeaderAccount mobile onNavigate={close} />
                   {showBecomeArtist && (
@@ -114,6 +108,11 @@ export function MobileNavigation({ items }: { items: { href: string; label: stri
                       Become an artist
                     </Link>
                   )}
+                </li>
+                <li>
+                  <Link href="/account/support" onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
+                    Support
+                  </Link>
                 </li>
               </ul>
               <ul className="mt-3 flex flex-wrap gap-x-5">
