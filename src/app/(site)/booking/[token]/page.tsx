@@ -9,7 +9,7 @@ import { expireStaleHolds } from "@/server/availability";
 import { getDb } from "@/server/db";
 import { STATUS_LABEL, STATUS_NEXT_STEP } from "@/lib/booking-status";
 import { formatPaise } from "@/lib/money";
-import { formatDuration, formatIstDate, formatIstTime } from "@/lib/time";
+import { formatIstDate, formatIstTime } from "@/lib/time";
 import { HandIllustration } from "@/components/hand/HandIllustration";
 import { PaymentPanel } from "@/components/booking/PaymentPanel";
 import { CancelBooking } from "@/components/booking/CancelBooking";
@@ -69,9 +69,7 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
           </div>
           <div>
             <dt className="text-muted">Time (IST)</dt>
-            <dd className="font-semibold">
-              {formatIstTime(b.starts_at)} – {formatIstTime(b.ends_at)} <span className="font-normal text-muted">({formatDuration(b.duration_minutes)})</span>
-            </dd>
+            <dd className="font-semibold">{formatIstTime(b.starts_at)}</dd>
           </div>
           <div>
             <dt className="text-muted">Artist</dt>

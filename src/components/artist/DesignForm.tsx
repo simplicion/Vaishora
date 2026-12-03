@@ -1,40 +1,109 @@
+"use client";
+
+import { useMemo, useState } from "react";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { DesignPhotoManager } from "./DesignPhotoManager";
 import { DesignMediaFields } from "./DesignMediaFields";
 import type { ArtistDesign } from "@/server/artist-portal";
 import type { ActionState } from "@/app/admin/actions";
-import { formatDuration } from "@/lib/time";
+import { formatPaise } from "@/lib/money";
+import {
+  computeDesignStartingPrice,
+  deriveLegacyRegion,
+  type CategoryBundleRule,
+  type CategoryPlacementRate,
+  type PlacementCode,
+} from "@/lib/pricing";
 
-const DURATIONS = [15, 30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 300, 360, 420, 480, 540, 600];
-const REGIONS = [
-  ["palm", "Palm"],
-  ["back", "Back of hand"],
-  ["palm_back", "Palm and back"],
-  ["feet", "Feet"],
-] as const;
-const COMPLEXITY = [
-  ["simple", "Simple", "Quick, light patterns"],
-  ["moderate", "Detailed", "Fuller coverage"],
-  ["intricate", "Intricate", "Fine, dense work"],
-  ["bridal", "Bridal", "Full bridal work"],
-] as const;
+function defaultForCategory(catRates: CategoryPlacementRate[]): PlacementCode[] {
+  if (!catRates.length) return ["front_palm"];
+  if (catRates.some((r) => r.placement_code === "bridal_full_arm")) {
+    return catRates.slice(0, 2).map((r) => r.placement_code);
+  }
+  return [catRates[0].placement_code];
+}
 
 export function DesignForm({
   action,
   categories,
+  rates,
+  bundles,
+  marginBp = 1500,
+  advancePercent = 30,
   design,
 }: {
   action: (s: ActionState, f: FormData) => Promise<ActionState>;
-  categories: { slug: string; name: string }[];
+  categories: { slug: string; name: string; description?: string }[];
+  rates: CategoryPlacementRate[];
+  bundles: CategoryBundleRule[];
+  marginBp?: number;
+  advancePercent?: number;
   design?: ArtistDesign;
 }) {
   const d = design;
+  const initialCategory = d?.category_slug ?? categories[0]?.slug ?? "";
+  const [categorySlug, setCategorySlug] = useState(initialCategory);
+
+  const catRates = useMemo(
+    () => rates.filter((r) => r.active && r.category_slug === categorySlug),
+    [rates, categorySlug],
+  );
+  const catBundles = useMemo(
+    () => bundles.filter((b) => b.active && b.category_slug === categorySlug),
+    [bundles, categorySlug],
+  );
+
+  const [selected, setSelected] = useState<PlacementCode[]>(() => {
+    if (d?.supported_placements?.length) return d.supported_placements;
+    const initRates = rates.filter((r) => r.active && r.category_slug === initialCategory);
+    return defaultForCategory(initRates);
+  });
+
+  const validSelected = useMemo(() => {
+    const allowed = new Set(catRates.map((r) => r.placement_code));
+    const filtered = selected.filter((c) => allowed.has(c));
+    return filtered.length ? filtered : defaultForCategory(catRates);
+  }, [selected, catRates]);
+
+  function onCategoryChange(nextSlug: string) {
+    setCategorySlug(nextSlug);
+    const nextRates = rates.filter((r) => r.active && r.category_slug === nextSlug);
+    setSelected(defaultForCategory(nextRates));
+  }
+
+  function togglePlacement(code: PlacementCode) {
+    setSelected((prev) => {
+      const allowed = new Set(catRates.map((r) => r.placement_code));
+      const clean = prev.filter((c) => allowed.has(c));
+      return clean.includes(code) ? clean.filter((c) => c !== code) : [...clean, code];
+    });
+  }
+
+  const derivedRegion = useMemo(() => deriveLegacyRegion(validSelected), [validSelected]);
+  const startingPricePaise = useMemo(
+    () => computeDesignStartingPrice(categorySlug, validSelected, rates, d?.base_price_paise ?? 10_000),
+    [categorySlug, validSelected, rates, d?.base_price_paise],
+  );
+
+  const commissionPct = Math.round(marginBp) / 100;
+  const walletNetPct = Math.max(0, advancePercent - commissionPct);
+  const offlinePct = Math.max(0, 100 - advancePercent);
+
   return (
-    <ActionForm action={action} submitLabel={d ? "Submit changes for review" : "Submit for review"} pendingLabel={d ? "Saving…" : "Uploading…"} encType="multipart/form-data" resetOnSuccess={false} className="space-y-5">
+    <ActionForm
+      action={action}
+      submitLabel={d ? "Submit changes for review" : "Submit for review"}
+      pendingLabel={d ? "Saving…" : "Uploading…"}
+      encType="multipart/form-data"
+      resetOnSuccess={false}
+      className="space-y-5"
+    >
       {d && <input type="hidden" name="id" value={d.id} />}
+      <input type="hidden" name="region" value={derivedRegion} />
+
       <DesignMediaFields
         existingAssets={d?.assets ?? {}}
-        region={d?.region ?? "palm"}
+        region={derivedRegion}
         videoUrl={d?.video_url}
         photos={
           <DesignPhotoManager
@@ -47,80 +116,147 @@ export function DesignForm({
       />
 
       <section className="card space-y-4 p-4 sm:p-5">
-        <h2 className="text-xl">Details</h2>
+        <h2 className="text-xl">Style &amp; applying areas</h2>
         <div className="field">
           <label htmlFor="name">Design name</label>
-          <input id="name" name="name" className="input" required minLength={3} maxLength={80} defaultValue={d?.name} placeholder="e.g. Peacock bridal full hands" autoCapitalize="words" />
+          <input
+            id="name"
+            name="name"
+            className="input"
+            required
+            minLength={3}
+            maxLength={80}
+            defaultValue={d?.name}
+            placeholder="e.g. Peacock bridal full hands"
+            autoCapitalize="words"
+          />
         </div>
-        <div className="field">
-          <label htmlFor="category_slug">Category</label>
-          <select id="category_slug" name="category_slug" className="input" required defaultValue={d?.category_slug ?? ""}>
-            <option value="" disabled>
-              Choose a category
-            </option>
-            {categories.map((c) => (
-              <option key={c.slug} value={c.slug}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
+
         <fieldset>
-          <legend className="text-sm font-semibold text-plum-ink">Where it goes</legend>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {REGIONS.map(([v, l]) => (
-              <label key={v} className="chip cursor-pointer has-[:checked]:border-plum has-[:checked]:bg-plum has-[:checked]:text-ivory">
-                <input type="radio" name="region" value={v} required defaultChecked={(d?.region ?? "palm") === v} className="sr-only" />
-                {l}
-              </label>
-            ))}
+          <legend className="text-sm font-semibold text-plum-ink">Design type</legend>
+          <p className="mt-0.5 text-xs text-muted">Choose the style category — pricing tiers are standardized automatically.</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {categories.map((c) => {
+              const checked = categorySlug === c.slug;
+              return (
+                <label
+                  key={c.slug}
+                  className={`cursor-pointer rounded-[var(--radius-sm)] border p-3 transition-colors ${
+                    checked ? "border-plum bg-blush/50 ring-2 ring-rose/40" : "hairline bg-white hover:border-rose/60"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="category_slug"
+                    value={c.slug}
+                    checked={checked}
+                    onChange={() => onCategoryChange(c.slug)}
+                    className="sr-only"
+                  />
+                  <span className="block text-sm font-semibold text-plum-ink">{c.name}</span>
+                  {c.description ? <span className="mt-0.5 block text-xs text-muted line-clamp-2">{c.description}</span> : null}
+                </label>
+              );
+            })}
           </div>
         </fieldset>
+
         <fieldset>
-          <legend className="text-sm font-semibold text-plum-ink">Detail level</legend>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {COMPLEXITY.map(([v, l, hint]) => (
-              <label key={v} className="cursor-pointer rounded-[var(--radius-sm)] border hairline bg-white p-3 has-[:checked]:border-plum has-[:checked]:ring-2 has-[:checked]:ring-rose/40">
-                <input type="radio" name="complexity" value={v} required defaultChecked={(d?.complexity ?? "moderate") === v} className="sr-only" />
-                <span className="block text-sm font-semibold text-plum-ink">{l}</span>
-                <span className="block text-xs text-muted">{hint}</span>
-              </label>
-            ))}
-          </div>
+          <legend className="text-sm font-semibold text-plum-ink">Where can you apply this design?</legend>
+          <p className="mt-0.5 text-xs text-muted">
+            Select all areas you apply for this photo. Customers customize sides and hands during booking.
+          </p>
+          {catRates.length > 0 ? (
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {catRates.map((r) => {
+                const isChecked = validSelected.includes(r.placement_code);
+                return (
+                  <label
+                    key={r.placement_code}
+                    className={`flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-sm)] border p-3 transition-colors ${
+                      isChecked ? "border-plum bg-blush/40 ring-1 ring-plum/30" : "hairline bg-white hover:border-rose/60"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        name="supported_placements"
+                        value={r.placement_code}
+                        checked={isChecked}
+                        onChange={() => togglePlacement(r.placement_code)}
+                        className="h-4 w-4 flex-none accent-plum"
+                      />
+                      <span className="text-sm font-medium text-plum-ink">{r.label ?? r.placement_code}</span>
+                    </span>
+                    <span className="flex-none text-xs font-semibold text-plum">
+                      {formatPaise(r.price_paise)}
+                      {r.unit_mode === "per_side" ? "/side" : ""}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-danger">No placement prices are enabled yet for this category in Admin.</p>
+          )}
+
+          {catBundles.length > 0 && (
+            <div className="mt-2 rounded-[var(--radius-sm)] border border-plum/20 bg-ivory p-2.5 text-xs text-plum-ink">
+              {catBundles.map((b) => (
+                <p key={b.id}>
+                  <span className="font-semibold">{b.label}:</span> {formatPaise(b.bundle_price_paise)} combined when customers choose both.
+                </p>
+              ))}
+            </div>
+          )}
         </fieldset>
+
         <div className="field">
           <label htmlFor="description">Description</label>
-          <textarea id="description" name="description" className="input min-h-28" required minLength={20} maxLength={1500} defaultValue={d?.description} placeholder="Motifs, style, how dark the stain gets, what makes it special…" />
+          <textarea
+            id="description"
+            name="description"
+            className="input min-h-28"
+            required
+            minLength={20}
+            maxLength={1500}
+            defaultValue={d?.description}
+            placeholder="Motifs, style, how dark the stain gets, what makes this work special…"
+          />
         </div>
         <div className="field">
           <label htmlFor="includes">
-            What the price covers <span className="font-normal text-muted">(optional)</span>
+            Additional notes <span className="font-normal text-muted">(optional)</span>
           </label>
-          <input id="includes" name="includes" className="input" maxLength={300} defaultValue={d?.includes} placeholder="e.g. Both palms up to the wrist, natural henna cone" />
+          <input
+            id="includes"
+            name="includes"
+            className="input"
+            maxLength={300}
+            defaultValue={d?.includes}
+            placeholder="e.g. Organic natural henna cones included"
+          />
         </div>
       </section>
 
-      <section className="card space-y-4 p-4 sm:p-5">
-        <h2 className="text-xl">Price and time</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="field">
-            <label htmlFor="price">Your price (₹)</label>
-            <input id="price" name="price" type="number" inputMode="numeric" min={100} step={50} required className="input" defaultValue={d ? d.base_price_paise / 100 : undefined} placeholder="e.g. 2500" />
-            <p className="field-hint">For one hand/one pair, as in the photos. Options like both hands are priced automatically.</p>
-          </div>
-          <div className="field">
-            <label htmlFor="duration_minutes">Time it takes you</label>
-            <select id="duration_minutes" name="duration_minutes" className="input" required defaultValue={String(d?.duration_minutes ?? 60)}>
-              {DURATIONS.map((m) => (
-                <option key={m} value={m}>
-                  {formatDuration(m)}
-                </option>
-              ))}
-            </select>
-            <p className="field-hint">Customers are offered slots of this length within your working hours.</p>
-          </div>
+      <section className="card space-y-3 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl">Platform pricing</h2>
+          <span className="rounded-full bg-blush px-3 py-1 text-xs font-semibold text-plum">
+            Listed from {formatPaise(startingPricePaise)}
+          </span>
+        </div>
+
+        <div className="rounded-[var(--radius-md)] border hairline bg-ivory/70 p-3.5 text-xs text-plum-ink space-y-1">
+          <p className="font-semibold text-plum">Prices are automatically set by VAISHORA per applying area</p>
+          <p className="text-muted">
+            Customers see exact per-side / package rates when booking. You keep{" "}
+            <span className="font-semibold text-plum-ink">{(100 - commissionPct).toFixed(0)}%</span> ({commissionPct.toFixed(0)}% platform commission): customer pays{" "}
+            {advancePercent}% online ({walletNetPct.toFixed(0)}% credited to your payout wallet + {commissionPct.toFixed(0)}% fee) and {offlinePct}% directly offline at the booking.
+          </p>
         </div>
       </section>
+
       <p className="text-sm text-muted">
         {d?.review_status === "approved"
           ? "Changes are reviewed by our team before they appear in the store. Your current version stays live meanwhile."

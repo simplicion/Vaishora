@@ -10,7 +10,8 @@ import { Badge, EmptyState, NotActiveNotice, PageHeader } from "@/components/art
 import { respondToOrderAction } from "../../actions";
 import { STATUS_LABEL, BookingStatus } from "@/lib/booking-status";
 import { formatPaise } from "@/lib/money";
-import { formatDuration, formatIstDate, formatIstTime } from "@/lib/time";
+import { formatIstDate, formatIstTime } from "@/lib/time";
+import { placementShortLabel, type QuoteSelection } from "@/lib/pricing";
 import { formatPhone } from "@/lib/format";
 import { AdaptiveSkeleton } from "@/components/artist/AdaptiveSkeleton";
 import { KeyedSuspense } from "@/components/skeleton/KeyedSuspense";
@@ -91,7 +92,10 @@ async function Orders({ searchParams }: { searchParams: Promise<{ tab?: string; 
       ) : (
         <ul className="space-y-3">
           {rows.map((b) => {
-            const opts = b.options as { hands?: string; side?: string; coverage?: string; addons?: string[] };
+            const opts = b.options as { hands?: string; side?: string; coverage?: string; addons?: string[]; selections?: QuoteSelection[] };
+            const selectionText = opts.selections?.length
+              ? opts.selections.map((s) => `${placementShortLabel(s.placement)}${s.quantity > 1 ? ` × ${s.quantity}` : ""}`).join(", ")
+              : [opts.hands, opts.side, opts.coverage, ...(opts.addons ?? [])].filter(Boolean).join(", ").replace(/_/g, " ");
             return (
               <li key={b.id} className="card p-4 [overflow-wrap:anywhere] sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -99,9 +103,7 @@ async function Orders({ searchParams }: { searchParams: Promise<{ tab?: string; 
                     <p className="font-display text-[1.6rem] leading-tight text-plum">
                       {formatIstDate(b.starts_at)}, {formatIstTime(b.starts_at)}
                     </p>
-                    <p className="text-xs text-muted">
-                      {b.code} · {formatDuration(b.duration_minutes)}
-                    </p>
+                    <p className="text-xs text-muted">{b.code}</p>
                   </div>
                   <Badge tone={tone(b.status)}>{STATUS_LABEL[b.status]}</Badge>
                 </div>
@@ -113,10 +115,10 @@ async function Orders({ searchParams }: { searchParams: Promise<{ tab?: string; 
                       {b.people_count > 1 ? ` · ${b.people_count} people` : ""}
                     </dd>
                   </div>
-                  {(opts.hands || opts.coverage) && (
+                  {selectionText && (
                     <div className="flex gap-2">
                       <dt className="w-24 flex-none text-muted">Options</dt>
-                      <dd>{[opts.hands, opts.side, opts.coverage, ...(opts.addons ?? [])].filter(Boolean).join(", ").replace(/_/g, " ")}</dd>
+                      <dd>{selectionText}</dd>
                     </div>
                   )}
                   <div className="flex gap-2">

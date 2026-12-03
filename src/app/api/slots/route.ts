@@ -24,8 +24,8 @@ export async function POST(req: Request) {
       },
       settings,
     );
-    // Only availability is exposed, never which artists are free.
-    return ok({ date: day.date, durationMinutes: quote.duration_minutes, slots: day.slots });
+    // Only availability is exposed, never which artists are free or internal slot durations.
+    return ok({ date: day.date, slots: day.slots });
   } catch (e) {
     return handleError(e);
   }

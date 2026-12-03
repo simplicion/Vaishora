@@ -9,7 +9,7 @@ import { getProximityToAreas, HYDERABAD_LOCALITY_COORDS } from "@/lib/geo";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { LocationSearchModal, KNOWN_LOCALITY_COORDS } from "@/components/address/LocationSearchModal";
 
-type Sort = "featured" | "nearest" | "price-asc" | "price-desc" | "time";
+type Sort = "featured" | "nearest" | "price-asc" | "price-desc";
 type PriceBracket = "all" | "under-800" | "800-1500" | "1500-3000" | "3000-plus";
 
 const PRICE_OPTIONS: { val: PriceBracket; label: string }[] = [
@@ -91,7 +91,6 @@ export function Catalogue({
       { get: (d) => d.artist_name, weight: 2.0 },
       { get: (d) => d.description, weight: 1.0 },
       { get: (d) => d.localities, weight: 1.5 },
-      { get: (d) => d.complexity, weight: 1.0 },
       { get: (d) => d.region, weight: 1.0 },
     ]);
 
@@ -150,7 +149,6 @@ export function Catalogue({
       },
       "price-asc": (a, b) => a.base_price_paise - b.base_price_paise,
       "price-desc": (a, b) => b.base_price_paise - a.base_price_paise,
-      time: (a, b) => a.duration_minutes - b.duration_minutes,
     };
 
     return [...filtered].sort(sorters[sort]);
@@ -358,7 +356,6 @@ export function Catalogue({
             {activeLocality && <option value="nearest">Distance: nearest first</option>}
             <option value="price-asc">Price: low to high</option>
             <option value="price-desc">Price: high to low</option>
-            <option value="time">Quickest first</option>
           </select>
         </div>
       </div>
@@ -516,7 +513,6 @@ export function Catalogue({
               ...(activeLocality ? [{ val: "nearest", label: "Nearest first" }] : []),
               { val: "price-asc", label: "Price: Low to High" },
               { val: "price-desc", label: "Price: High to Low" },
-              { val: "time", label: "Quickest first" },
             ].map((s) => (
               <button
                 key={s.val}

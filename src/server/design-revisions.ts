@@ -1,5 +1,12 @@
 import "server-only";
 import { Queryable } from "./db";
+import {
+  deriveLegacyRegion,
+  fallbackPlacementsForDesign,
+  isPlacementCode,
+  placementShortLabel,
+  type PlacementCode,
+} from "@/lib/pricing";
 
 // Artist designs are reviewed before anything reaches the store:
 //  - a NEW (or rejected / still-pending) design is edited in place and stays out of the store until approved;
@@ -15,8 +22,9 @@ export interface DesignSnapshot {
   description: string;
   includes: string;
   region: "palm" | "back" | "palm_back" | "feet";
-  complexity: "simple" | "moderate" | "intricate" | "bridal";
-  duration_minutes: number;
+  supported_placements?: PlacementCode[];
+  complexity?: "simple" | "moderate" | "intricate" | "bridal";
+  duration_minutes?: number;
   base_price_paise: number;
   video_url: string | null;
   /** Gallery photo URLs in order (first = cover). */
@@ -25,11 +33,24 @@ export interface DesignSnapshot {
   assets: Partial<Record<AssetKind, string>>;
 }
 
+function normalizePlacements(s: Pick<DesignSnapshot, "supported_placements" | "category_slug" | "region">): PlacementCode[] {
+  const clean = (s.supported_placements ?? []).filter(isPlacementCode);
+  return clean.length ? clean : fallbackPlacementsForDesign(s.category_slug, s.region);
+}
+
 /** The design as the artist last submitted it: the pending edit if there is one, else the stored version. */
 export async function currentSnapshot(q: Queryable, designId: string): Promise<DesignSnapshot | null> {
   const r = (
-    await q.query<Omit<DesignSnapshot, "photos" | "assets"> & { pending_changes: DesignSnapshot | null; photos: string[]; assets: Partial<Record<AssetKind, string>> }>(
-      `SELECT d.name, d.category_slug, d.description, d.includes, d.region, d.complexity, d.duration_minutes, d.base_price_paise, d.video_url, d.pending_changes,
+    await q.query<
+      Omit<DesignSnapshot, "photos" | "assets"> & {
+        pending_changes: DesignSnapshot | null;
+        photos: string[];
+        assets: Partial<Record<AssetKind, string>>;
+      }
+    >(
+      `SELECT d.name, d.category_slug, d.description, d.includes, d.region,
+              COALESCE(d.supported_placements, '{}') AS supported_placements,
+              d.complexity, d.duration_minutes, d.base_price_paise, d.video_url, d.pending_changes,
               COALESCE((SELECT array_agg(p.url ORDER BY p.sort, p.created_at) FROM design_photos p WHERE p.design_id = d.id), '{}') AS photos,
               COALESCE((SELECT jsonb_object_agg(a.kind, a.url) FROM design_assets a WHERE a.design_id = d.id), '{}'::jsonb) AS assets
        FROM designs d WHERE d.id = $1`,
@@ -37,18 +58,34 @@ export async function currentSnapshot(q: Queryable, designId: string): Promise<D
     )
   )[0];
   if (!r) return null;
-  if (r.pending_changes) return r.pending_changes;
+  if (r.pending_changes) {
+    return { ...r.pending_changes, supported_placements: normalizePlacements(r.pending_changes) };
+  }
   const { pending_changes: _ignored, ...live } = r;
   void _ignored;
-  return live;
+  return { ...live, supported_placements: normalizePlacements(live) };
 }
 
 /** Writes a snapshot onto the design (columns, gallery photos, 3D assets). */
 export async function applySnapshot(q: Queryable, designId: string, s: DesignSnapshot) {
+  const placements = normalizePlacements(s);
+  const derivedRegion = s.supported_placements?.length ? deriveLegacyRegion(placements) : s.region;
   await q.query(
-    `UPDATE designs SET name=$2, category_slug=$3, description=$4, includes=$5, region=$6, complexity=$7, duration_minutes=$8,
-       base_price_paise=$9, video_url=$10, updated_at=now() WHERE id=$1`,
-    [designId, s.name, s.category_slug, s.description, s.includes, s.region, s.complexity, s.duration_minutes, s.base_price_paise, s.video_url],
+    `UPDATE designs SET name=$2, category_slug=$3, description=$4, includes=$5, region=$6, supported_placements=$7::text[],
+       complexity=$8, duration_minutes=$9, base_price_paise=$10, video_url=$11, updated_at=now() WHERE id=$1`,
+    [
+      designId,
+      s.name,
+      s.category_slug,
+      s.description,
+      s.includes,
+      derivedRegion,
+      placements,
+      s.complexity ?? "moderate",
+      s.duration_minutes ?? 60,
+      s.base_price_paise,
+      s.video_url,
+    ],
   );
   await q.query(`DELETE FROM design_photos WHERE design_id = $1`, [designId]);
   for (let i = 0; i < s.photos.length; i++) await q.query(`INSERT INTO design_photos(design_id, url, sort) VALUES ($1,$2,$3)`, [designId, s.photos[i], i]);
@@ -74,10 +111,12 @@ export function describeChanges(live: DesignSnapshot, next: DesignSnapshot): str
   };
   f("Name", live.name, next.name);
   f("Category", live.category_slug, next.category_slug);
+  f(
+    "Applying locations",
+    normalizePlacements(live).map(placementShortLabel).join(", "),
+    normalizePlacements(next).map(placementShortLabel).join(", "),
+  );
   f("Price", live.base_price_paise, next.base_price_paise, (v) => `₹${(Number(v) / 100).toLocaleString("en-IN")}`);
-  f("Duration", live.duration_minutes, next.duration_minutes, (v) => `${v} min`);
-  f("Where", live.region, next.region);
-  f("Detail", live.complexity, next.complexity);
   if (live.description !== next.description) out.push("Description changed");
   if (live.includes !== next.includes) out.push("“What the price covers” changed");
   f("Video", live.video_url ?? "none", next.video_url ?? "none");

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { cachedArtists } from "@/server/cached";
+import { cachedArtists, cachedCategories } from "@/server/cached";
 import { ArtistDirectory } from "@/components/artists/ArtistDirectory";
 
 export const metadata: Metadata = {
@@ -12,8 +12,8 @@ export const metadata: Metadata = {
 };
 
 async function List() {
-  const artists = await cachedArtists();
-  return <ArtistDirectory artists={artists} />;
+  const [artists, categories] = await Promise.all([cachedArtists(), cachedCategories()]);
+  return <ArtistDirectory artists={artists} categories={categories.map((c) => c.name)} />;
 }
 
 export default function ArtistsPage() {

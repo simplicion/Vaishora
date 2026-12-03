@@ -9,7 +9,7 @@ import { ActionForm } from "@/components/admin/ActionForm";
 import { assignArtistAction, changeBookingStatusAction, refundBookingAction } from "../../../actions";
 import { STATUS_LABEL, TRANSITIONS } from "@/lib/booking-status";
 import { formatPaise } from "@/lib/money";
-import { formatDuration, formatIstDate, formatIstTime } from "@/lib/time";
+import { formatIstDate, formatIstTime } from "@/lib/time";
 import { AdaptiveSkeleton } from "@/components/admin/AdaptiveSkeleton";
 
 async function Detail({ params }: { params: Promise<{ id: string }> }) {
@@ -63,7 +63,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
             <h2 className="font-sans text-base font-semibold">Service</h2>
             <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
               <div><dt className="text-muted">Design</dt><dd>{b.design_name}</dd></div>
-              <div><dt className="text-muted">When (IST)</dt><dd>{formatIstDate(b.starts_at, true)}, {formatIstTime(b.starts_at)}–{formatIstTime(b.ends_at)} ({formatDuration(b.duration_minutes)})</dd></div>
+              <div><dt className="text-muted">When (IST)</dt><dd>{formatIstDate(b.starts_at, true)}, {formatIstTime(b.starts_at)}</dd></div>
               <div><dt className="text-muted">Options</dt><dd>{b.items.filter((i) => i.amount_paise > 0).map((i) => i.label).join("; ")}</dd></div>
               <div><dt className="text-muted">People</dt><dd>{b.people_count}</dd></div>
               <div className="sm:col-span-2"><dt className="text-muted">Address</dt><dd>{b.address_line}, {b.locality}, {b.city}{b.landmark && ` — near ${b.landmark}`}</dd></div>

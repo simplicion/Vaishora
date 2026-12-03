@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { HandIllustration } from "@/components/hand/HandIllustration";
 import { formatPaise } from "@/lib/money";
-import { formatDuration } from "@/lib/time";
 import { getProximityToAreas } from "@/lib/geo";
 import { previewArt, previewSide, StudioDesign } from "./types";
+import { placementShortLabel } from "@/lib/pricing";
 
 /** Grid card used in "Popular designs" and the catalogue. The whole card is one tap target. */
 export function DesignCard({
@@ -83,10 +83,6 @@ export function DesignCard({
             <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800 flex-none">
               Paused
             </span>
-          ) : design.complexity ? (
-            <span className="text-[10px] uppercase tracking-wider font-semibold text-muted flex-none">
-              {design.complexity}
-            </span>
           ) : null}
         </div>
 
@@ -96,22 +92,28 @@ export function DesignCard({
           </Link>
         </h3>
 
-        <div className="flex items-center justify-between text-[0.8125rem] text-muted sm:text-sm">
-          <span>{formatDuration(design.duration_minutes)} per hand</span>
-          {!hasUserLocation && design.localities && design.localities.length > 0 && (
-            <span className="inline-flex items-center gap-1 truncate max-w-[120px] text-xs text-muted" title={design.localities.join(", ")}>
+        {!hasUserLocation && design.localities && design.localities.length > 0 && (
+          <div className="flex items-center text-[0.8125rem] text-muted sm:text-sm">
+            <span className="inline-flex items-center gap-1 truncate text-xs text-muted" title={design.localities.join(", ")}>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-muted flex-none" aria-hidden>
                 <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
                 <circle cx="12" cy="9" r="2.5" />
               </svg>
               <span className="truncate">{design.localities[0]}{design.localities.length > 1 ? ` +${design.localities.length - 1}` : ""}</span>
             </span>
-          )}
-        </div>
+          </div>
+        )}
+
+        {design.supported_placements && design.supported_placements.length > 0 && (
+          <p className="mt-0.5 truncate text-[11px] text-muted">
+            {design.supported_placements.slice(0, 3).map(placementShortLabel).join(" · ")}
+            {design.supported_placements.length > 3 ? ` +${design.supported_placements.length - 3}` : ""}
+          </p>
+        )}
 
         <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-1 pt-2 sm:pt-3">
           <p>
-            <span className="block text-xs text-muted">One hand, as shown</span>
+            <span className="block text-xs text-muted">Starting from</span>
             <span className="text-lg font-semibold text-plum">{formatPaise(design.base_price_paise)}</span>
           </p>
           {unavailable ? (

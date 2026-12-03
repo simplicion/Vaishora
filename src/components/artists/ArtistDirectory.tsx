@@ -24,7 +24,11 @@ const SPECIALTY_OPTIONS = [
   "Feet",
 ];
 
-export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
+export function ArtistDirectory({ artists, categories = [] }: { artists: PublicArtist[]; categories?: string[] }) {
+  const specialtyOptions = useMemo(
+    () => (categories.length ? ["All", ...categories] : SPECIALTY_OPTIONS),
+    [categories],
+  );
   const [q, setQ] = useState("");
   const [userLocality, setUserLocality] = useState("All Hyderabad");
   const [userCoord, setUserCoord] = useState<{ lat: number; lng: number } | null>(null);
@@ -252,7 +256,7 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
         </button>
 
         {/* Quick Specialty Chips */}
-        {SPECIALTY_OPTIONS.map((spec) => (
+        {specialtyOptions.map((spec) => (
           <button
             key={spec}
             type="button"
@@ -413,7 +417,7 @@ export function ArtistDirectory({ artists }: { artists: PublicArtist[] }) {
         <div className="border-t hairline pt-4 space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-plum">2. Specialty & Style</h3>
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {SPECIALTY_OPTIONS.map((spec) => {
+            {specialtyOptions.map((spec) => {
               const isSelected = specialty === spec;
               return (
                 <button

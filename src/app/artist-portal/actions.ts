@@ -17,6 +17,8 @@ import { InvalidTransitionError } from "@/lib/booking-status";
 import { phoneSchema } from "@/lib/schemas";
 import { youTubeId } from "@/lib/youtube";
 import { applySnapshot, ASSET_KINDS, currentSnapshot, DesignSnapshot } from "@/server/design-revisions";
+import { listCategoryPlacementRates } from "@/server/catalog";
+import { computeDesignStartingPrice, deriveLegacyRegion, PLACEMENT_CODES, placementShortLabel } from "@/lib/pricing";
 import { recordCapture } from "@/server/captures";
 import { FRAME_VERSION } from "@/lib/photo-import/warp";
 import { localityFromPlace, MapsError } from "@/server/maps";
@@ -260,19 +262,16 @@ export async function removeTimeOffAction(_: ActionState, form: FormData): Promi
 const designSchema = z.object({
   name: z.string().min(3, "Give the design a name").max(80),
   category_slug: z.string().regex(/^[a-z0-9-]+$/, "Choose a category"),
+  supported_placements: z.array(z.enum(PLACEMENT_CODES)).min(1, "Select at least one applying area"),
   description: z.string().min(20, "Describe the design in at least 20 characters").max(1500),
   includes: z.string().max(300),
-  region: z.enum(["palm", "back", "palm_back", "feet"], { error: "Choose where the design goes" }),
-  complexity: z.enum(["simple", "moderate", "intricate", "bridal"], { error: "Choose the detail level" }),
-  duration_minutes: z.coerce.number().int().min(15, "Duration must be at least 15 minutes").max(600, "Duration can be at most 10 hours"),
-  price_paise: z.number().int().min(10_000, "Price must be at least ₹100").max(50_000_00, "Price looks too high"),
   video_url: z.string().max(300).refine((v) => !v || !!youTubeId(v), "Paste a YouTube link (youtube.com or youtu.be)"),
 });
 
 /**
  * Create or edit a design. Everything an artist submits is reviewed before it reaches the store:
  * new designs go live on approval; an edit of a live design waits as a snapshot while the live version
- * keeps selling, and replaces it on approval.
+ * keeps selling, and replaces it on approval. Prices are auto-derived from Admin category placement rates.
  */
 export async function saveArtistDesignAction(_: ActionState, form: FormData): Promise<ActionState> {
   let target = "";
@@ -282,12 +281,9 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
     const d = designSchema.parse({
       name: s(form.get("name")),
       category_slug: s(form.get("category_slug")),
+      supported_placements: form.getAll("supported_placements").map(String),
       description: s(form.get("description")),
       includes: s(form.get("includes")),
-      region: s(form.get("region")),
-      complexity: s(form.get("complexity")),
-      duration_minutes: s(form.get("duration_minutes")),
-      price_paise: rupees(form.get("price")),
       video_url: s(form.get("video_url")),
     });
     const newPhotos = files(form, "photos");
@@ -295,6 +291,17 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
     const db = await getDb();
     const cat = await db.query(`SELECT 1 FROM design_categories WHERE slug = $1 AND active`, [d.category_slug]);
     if (!cat.length) return { error: "Choose a category." };
+
+    const catRates = await listCategoryPlacementRates({ categorySlug: d.category_slug }, db);
+    if (catRates.length > 0) {
+      const allowed = new Set(catRates.map((r) => r.placement_code));
+      const invalid = d.supported_placements.filter((p) => !allowed.has(p));
+      if (invalid.length) {
+        return { error: `${invalid.map(placementShortLabel).join(", ")} is not enabled for this category.` };
+      }
+    }
+    const basePricePaise = computeDesignStartingPrice(d.category_slug, d.supported_placements, catRates, 10_000);
+    const derivedRegion = deriveLegacyRegion(d.supported_placements);
 
     const existing = id
       ? (await db.query<{ id: string; review_status: string }>(`SELECT id, review_status FROM designs WHERE id = $1 AND artist_id = $2`, [id, a.id]))[0]
@@ -357,10 +364,11 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
       category_slug: d.category_slug,
       description: d.description,
       includes: d.includes,
-      region: d.region,
-      complexity: d.complexity,
-      duration_minutes: d.duration_minutes,
-      base_price_paise: d.price_paise,
+      region: derivedRegion,
+      supported_placements: d.supported_placements,
+      complexity: "moderate",
+      duration_minutes: 60,
+      base_price_paise: basePricePaise,
       video_url: d.video_url || null,
       photos: finalPhotos, // first = cover (card image)
       assets,
@@ -370,10 +378,10 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
       if (!existing) {
         const slug = await uniqueDesignSlug(q, d.name, a.slug);
         const r = await q.query<{ id: string }>(
-          `INSERT INTO designs(slug, name, category_slug, description, region, complexity, duration_minutes, base_price_paise,
+          `INSERT INTO designs(slug, name, category_slug, description, region, supported_placements, complexity, duration_minutes, base_price_paise,
              artist_eligibility, status, artist_id, review_status, submitted_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'standard','active',$9,'pending',now()) RETURNING id`,
-          [slug, d.name, d.category_slug, d.description, d.region, d.complexity, d.duration_minutes, d.price_paise, a.id],
+           VALUES ($1,$2,$3,$4,$5,$6::text[],'moderate',60,$7,'standard','active',$8,'pending',now()) RETURNING id`,
+          [slug, d.name, d.category_slug, d.description, derivedRegion, d.supported_placements, basePricePaise, a.id],
         );
         await applySnapshot(q, r[0].id, snap);
         return r[0].id;
@@ -414,7 +422,9 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
       artistId: a.id,
       subject: `${live ? "Design edit" : "New design"} to review: ${d.name}`,
       heading: live ? "An artist edited a live design" : "A new design is waiting for review",
-      paragraphs: [`${a.name} submitted “${d.name}” (₹${(d.price_paise / 100).toLocaleString("en-IN")}, ${d.duration_minutes} min).`],
+      paragraphs: [
+        `${a.name} submitted “${d.name}” (from ₹${(basePricePaise / 100).toLocaleString("en-IN")}, ${d.supported_placements.map(placementShortLabel).join(", ")}).`,
+      ],
       path: "/admin/verification?tab=designs",
     });
     revalidatePath("/artist-portal/designs");

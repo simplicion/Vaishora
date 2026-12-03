@@ -2,7 +2,14 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { BookingFlow } from "@/components/booking/BookingFlow";
-import { cachedDesigns, cachedLocalities, cachedPricingRules, cachedSettings } from "@/server/cached";
+import {
+  cachedBundleRules,
+  cachedDesigns,
+  cachedLocalities,
+  cachedPlacementRates,
+  cachedPricingRules,
+  cachedSettings,
+} from "@/server/cached";
 import { googleAuthConfigured } from "@/server/google-auth";
 import type { StudioDesign } from "@/components/studio/types";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
@@ -11,13 +18,22 @@ export const metadata: Metadata = { title: "Book a mehndi artist", robots: { ind
 
 async function Flow({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [designs, rules, localities, settings] = await Promise.all([cachedDesigns(), cachedPricingRules(), cachedLocalities(), cachedSettings()]);
+  const [designs, rules, placementRates, bundleRules, localities, settings] = await Promise.all([
+    cachedDesigns(),
+    cachedPricingRules(),
+    cachedPlacementRates(),
+    cachedBundleRules(),
+    cachedLocalities(),
+    cachedSettings(),
+  ]);
   const design = (designs as StudioDesign[]).find((d) => d.slug === slug);
   if (!design) notFound();
   return (
     <BookingFlow
       design={design}
       rules={rules.map((r) => ({ code: r.code, group_code: r.group_code, label: r.label, description: r.description, is_default: r.is_default }))}
+      placementRates={placementRates.filter((r) => r.category_slug === design.category_slug)}
+      bundleRules={bundleRules.filter((b) => b.category_slug === design.category_slug)}
       localities={localities.map((l) => ({ id: l.id, name: l.name }))}
       googleEnabled={googleAuthConfigured()}
       policy={{

@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { Queryable } from "./db";
 import { BookingStatus } from "@/lib/booking-status";
+import { fallbackPlacementsForDesign, type PlacementCode } from "@/lib/pricing";
 import type { AssetKind, DesignSnapshot } from "./design-revisions";
 
 // Read models and helpers for the artist portal. Every query is scoped by the signed-in artist's id;
@@ -253,6 +254,7 @@ export interface ArtistDesign {
   description: string;
   includes: string;
   region: "palm" | "back" | "palm_back" | "feet";
+  supported_placements: PlacementCode[];
   complexity: "simple" | "moderate" | "intricate" | "bridal";
   duration_minutes: number;
   base_price_paise: number;
@@ -270,7 +272,8 @@ export interface ArtistDesign {
 }
 
 const ARTIST_DESIGN_SELECT = `
-  SELECT d.id, d.slug, d.name, d.category_slug, c.name AS category_name, d.description, d.includes, d.region, d.complexity,
+  SELECT d.id, d.slug, d.name, d.category_slug, c.name AS category_name, d.description, d.includes, d.region,
+         COALESCE(d.supported_placements, '{}') AS supported_placements, d.complexity,
          d.duration_minutes, d.base_price_paise, d.video_url, d.status, d.review_status, d.review_note, d.submitted_at,
          d.pending_changes, (d.pending_changes IS NOT NULL) AS has_pending,
          COALESCE((SELECT array_agg(p.url ORDER BY p.sort, p.created_at) FROM design_photos p WHERE p.design_id = d.id), '{}') AS photo_urls,
@@ -284,7 +287,10 @@ type Row = Omit<ArtistDesign, "photos"> & { pending_changes: DesignSnapshot | nu
 function view(r: Row): ArtistDesign {
   const { pending_changes: pc, photo_urls, ...rest } = r;
   const base = pc ? { ...rest, ...pc, photos: pc.photos, assets: pc.assets } : { ...rest, photos: photo_urls };
-  return { ...base, photos: base.photos.map((u) => ({ id: u, url: u })) } as ArtistDesign;
+  const supported = base.supported_placements?.length
+    ? base.supported_placements
+    : fallbackPlacementsForDesign(base.category_slug, base.region);
+  return { ...base, supported_placements: supported, photos: base.photos.map((u) => ({ id: u, url: u })) } as ArtistDesign;
 }
 
 export async function listArtistDesigns(q: Queryable, artistId: string): Promise<ArtistDesign[]> {

@@ -2,7 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { getDb, Queryable } from "./db";
 import { getSettings, BusinessSettings } from "./settings";
-import { getDesignBySlug, listPricingRules } from "./catalog";
+import { getDesignBySlug, listCategoryBundleRules, listCategoryPlacementRates, listPricingRules } from "./catalog";
 import { computeDaySlots, expireStaleHolds } from "./availability";
 import { bookingCode, sha256 } from "./crypto";
 import { appSecret } from "./env";
@@ -47,9 +47,15 @@ export async function quoteForDesign(q: Queryable, slug: string, options: QuoteO
     if (design.status !== "active") throw new BookingError("This design is not available for booking right now.", "unavailable", 409);
   }
   if (design.status === "unavailable") throw new BookingError("This design is temporarily unavailable for booking.", "unavailable", 409);
-  const [rules, settings, coupon] = await Promise.all([listPricingRules({}, q), getSettings(q), findCoupon(q, couponCode)]);
+  const [rules, placementRates, bundleRules, settings, coupon] = await Promise.all([
+    listPricingRules({}, q),
+    listCategoryPlacementRates({ categorySlug: design.category_slug }, q),
+    listCategoryBundleRules({ categorySlug: design.category_slug }, q),
+    getSettings(q),
+    findCoupon(q, couponCode),
+  ]);
   try {
-    const quote = computeQuote(design, rules, settings, options, coupon, couponCode);
+    const quote = computeQuote(design, rules, settings, options, coupon, couponCode, { rates: placementRates, bundles: bundleRules });
     return { design, quote, settings, coupon: quote.coupon?.applied ? coupon : null };
   } catch (e) {
     if (e instanceof QuoteError) throw new BookingError(e.message);

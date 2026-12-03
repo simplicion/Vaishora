@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLACEMENT_CODES } from "@/lib/pricing";
 
 // Indian mobile numbers, normalised to +91XXXXXXXXXX.
 export const phoneSchema = z
@@ -9,12 +10,18 @@ export const phoneSchema = z
   .refine((v) => /^[6-9]\d{9}$/.test(v), "Enter a valid 10-digit Indian mobile number")
   .transform((v) => `+91${v}`);
 
+export const quoteSelectionSchema = z.object({
+  placement: z.enum(PLACEMENT_CODES),
+  quantity: z.coerce.number().int().min(1).max(2),
+});
+
 export const quoteOptionsSchema = z.object({
   hands: z.string().max(40).optional(),
   side: z.string().max(40).optional(),
   coverage: z.string().max(40).optional(),
   addons: z.array(z.string().max(40)).max(10).optional(),
   people: z.coerce.number().int().min(1).max(20).optional(),
+  selections: z.array(quoteSelectionSchema).max(16).optional(),
 });
 
 export const quoteRequestSchema = z.object({

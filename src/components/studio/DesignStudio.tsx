@@ -3,11 +3,10 @@
 import Link from "next/link";
 import { useState, useMemo, useRef } from "react";
 import { formatPaise } from "@/lib/money";
-import { formatDuration } from "@/lib/time";
 import { HandIllustration } from "@/components/hand/HandIllustration";
 import { HeroMediaCarousel } from "@/components/home/HeroMediaCarousel";
 import type { HeroSlide } from "@/server/hero-slides";
-import { COMPLEXITY_LABEL, previewArt, previewSide, StudioCategory, StudioDesign } from "./types";
+import { previewArt, previewSide, StudioCategory, StudioDesign } from "./types";
 
 interface Props {
   designs: StudioDesign[];
@@ -166,8 +165,7 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
                 <p className="mt-2 text-xs font-semibold text-rose-deep truncate">{d.category_name}</p>
                 <p className="text-sm font-semibold text-plum-ink leading-snug line-clamp-1">{d.name}</p>
                 <div className="mt-1 flex items-baseline justify-between text-xs">
-                  <span className="font-semibold text-plum">{formatPaise(d.base_price_paise)}</span>
-                  <span className="text-muted">{formatDuration(d.duration_minutes)}</span>
+                  <span className="font-semibold text-plum">From {formatPaise(d.base_price_paise)}</span>
                 </div>
               </button>
             );
@@ -186,14 +184,6 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
                   <span className="text-xs font-semibold uppercase tracking-wider text-rose-deep">
                     {selected.category_name}
                   </span>
-                  {selected.complexity && (
-                    <>
-                      <span className="text-muted">•</span>
-                      <span className="text-xs text-muted font-medium">
-                        {COMPLEXITY_LABEL[selected.complexity] || selected.complexity}
-                      </span>
-                    </>
-                  )}
                   {selected.artist_name && (
                     <>
                       <span className="text-muted">•</span>
@@ -211,10 +201,6 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
                   <div>
                     <span className="text-xs text-muted block">Starting price</span>
                     <span className="text-xl font-bold text-plum">{formatPaise(selected.base_price_paise)}</span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted block">Estimated session</span>
-                    <span className="text-xl font-bold text-plum">{formatDuration(selected.duration_minutes)}</span>
                   </div>
                 </div>
               </div>

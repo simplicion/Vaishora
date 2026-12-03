@@ -1,3 +1,5 @@
+import type { PlacementCode } from "@/lib/pricing";
+
 export interface StudioDesign {
   id: string;
   slug: string;
@@ -6,6 +8,7 @@ export interface StudioDesign {
   category_name: string;
   description: string;
   region: "palm" | "back" | "palm_back" | "feet";
+  supported_placements?: PlacementCode[];
   complexity: string;
   duration_minutes: number;
   base_price_paise: number;

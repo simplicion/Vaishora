@@ -488,13 +488,9 @@ export function PhotoDesignImporter({ categories }: { categories: { slug: string
               {categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
             </select>
           </label>
-          <label className="field"><span className="label">Complexity</span>
-            <select name="complexity" defaultValue="moderate" className="input">
-              <option value="simple">Simple</option><option value="moderate">Detailed</option><option value="intricate">Intricate</option><option value="bridal">Bridal</option>
-            </select>
-          </label>
-          <label className="field"><span className="label">Starting price (₹, one hand)</span><input name="price" type="number" min={0} required className="input" /></label>
-          <label className="field"><span className="label">Application time (minutes)</span><input name="duration_minutes" type="number" min={10} max={600} defaultValue={45} required className="input" /></label>
+          <label className="field"><span className="label">Starting price (₹)</span><input name="price" type="number" min={0} required className="input" /></label>
+          <input type="hidden" name="complexity" value="moderate" />
+          <input type="hidden" name="duration_minutes" value="60" />
           <label className="field md:col-span-2"><span className="label">Description</span><textarea name="description" maxLength={600} className="input min-h-20" /></label>
           <label className="field"><span className="label">Publish</span>
             <select name="status" defaultValue="draft" className="input"><option value="draft">Save as draft (review first)</option><option value="active">Make live now</option></select>

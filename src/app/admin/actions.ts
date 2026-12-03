@@ -19,6 +19,7 @@ import { LedgerError, processPayout } from "@/server/ledger";
 import { replyToTicket, TICKET_PRIORITIES, TICKET_STATUSES } from "@/server/support";
 import { formatPaise } from "@/lib/money";
 import { applySnapshot, DesignSnapshot } from "@/server/design-revisions";
+import { PLACEMENT_CODES, deriveLegacyRegion, type PlacementCode } from "@/lib/pricing";
 
 export type ActionState = { ok?: string; error?: string; email?: string } | null;
 
@@ -142,8 +143,8 @@ const designSchema = z.object({
   category_slug: z.string().min(1, "Choose a category"),
   description: z.string().max(600),
   region: z.enum(["palm", "back", "palm_back", "feet"]),
-  complexity: z.enum(["simple", "moderate", "intricate", "bridal"]),
-  duration_minutes: z.coerce.number().int().min(10, "Duration must be at least 10 minutes").max(600),
+  complexity: z.enum(["simple", "moderate", "intricate", "bridal"]).default("moderate"),
+  duration_minutes: z.coerce.number().int().min(10).max(600).default(60),
   base_price_paise: z.number().int().min(0).max(10_000_000),
   artist_eligibility: z.enum(["standard", "senior", "bridal_specialist"]),
   status: z.enum(["active", "draft", "unavailable"]),
@@ -161,8 +162,8 @@ export async function saveDesignAction(_: ActionState, form: FormData): Promise<
       category_slug: s(form.get("category_slug")),
       description: s(form.get("description")),
       region: s(form.get("region")),
-      complexity: s(form.get("complexity")),
-      duration_minutes: s(form.get("duration_minutes")),
+      complexity: s(form.get("complexity")) || "moderate",
+      duration_minutes: s(form.get("duration_minutes")) || "60",
       base_price_paise: rupees(form.get("price")),
       artist_eligibility: s(form.get("artist_eligibility")),
       status: s(form.get("status")),
@@ -171,18 +172,20 @@ export async function saveDesignAction(_: ActionState, form: FormData): Promise<
     });
     const db = await getDb();
     await db.tx(async (q) => {
-      const vals = [d.slug, d.name, d.category_slug, d.description, d.region, d.complexity, d.duration_minutes, d.base_price_paise, d.artist_eligibility, d.status, d.featured, d.sort];
+      const spRaw = form.getAll("supported_placements").map(String).filter((x): x is PlacementCode => (PLACEMENT_CODES as readonly string[]).includes(x));
+      const regionVal = spRaw.length ? deriveLegacyRegion(spRaw) : d.region;
+      const vals = [d.slug, d.name, d.category_slug, d.description, regionVal, d.complexity, d.duration_minutes, d.base_price_paise, d.artist_eligibility, d.status, d.featured, d.sort];
       if (id) {
         await q.query(
           `UPDATE designs SET slug=$2, name=$3, category_slug=$4, description=$5, region=$6, complexity=$7, duration_minutes=$8, base_price_paise=$9,
-             artist_eligibility=$10, status=$11, featured=$12, sort=$13, updated_at=now() WHERE id=$1`,
-          [id, ...vals],
+             artist_eligibility=$10, status=$11, featured=$12, sort=$13, supported_placements=CASE WHEN $14::text[] = '{}' THEN supported_placements ELSE $14::text[] END, updated_at=now() WHERE id=$1`,
+          [id, ...vals, spRaw],
         );
       } else {
         const r = await q.query<{ id: string }>(
-          `INSERT INTO designs(slug, name, category_slug, description, region, complexity, duration_minutes, base_price_paise, artist_eligibility, status, featured, sort)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-          vals,
+          `INSERT INTO designs(slug, name, category_slug, description, region, complexity, duration_minutes, base_price_paise, artist_eligibility, status, featured, sort, supported_placements)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::text[]) RETURNING id`,
+          [...vals, spRaw],
         );
         id = r[0].id;
       }
@@ -225,7 +228,9 @@ export async function saveCategoryAction(_: ActionState, form: FormData): Promis
     );
     await audit(user.id, "category_save", "design_category", slug);
     updateTag("catalog");
+    updateTag("artists");
     revalidatePath("/admin/designs");
+    revalidatePath("/admin/pricing");
     return { ok: "Category saved." };
   } catch (e) {
     return fail(e);
@@ -409,6 +414,111 @@ export async function saveRuleAction(_: ActionState, form: FormData): Promise<Ac
   }
 }
 
+export async function saveCategoryRatesBatchAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireRole(["admin"]);
+  try {
+    const categorySlug = z.string().regex(/^[a-z0-9-]+$/).parse(s(form.get("category_slug")));
+    const codes = form.getAll("placement_code").map(String).filter((c): c is PlacementCode => (PLACEMENT_CODES as readonly string[]).includes(c));
+    if (!codes.length) return { error: "No placements submitted." };
+    const parsed = codes.map((code) => ({
+      code,
+      price_paise: Math.max(0, rupees(form.get(`price_${code}`))),
+      duration_minutes: z.coerce.number().int().min(5, "Duration must be at least 5 minutes").max(600).parse(s(form.get(`duration_${code}`)) || "30"),
+      unit_mode: z.enum(["per_side", "pair_package"]).parse(s(form.get(`unit_${code}`)) || "per_side"),
+      active: form.get(`active_${code}`) === "on",
+    }));
+    const db = await getDb();
+    await db.tx(async (q) => {
+      for (const row of parsed) {
+        await q.query(
+          `INSERT INTO category_placement_rates(category_slug, placement_code, unit_mode, price_paise, duration_minutes, active, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,now())
+           ON CONFLICT (category_slug, placement_code) DO UPDATE SET
+             unit_mode = EXCLUDED.unit_mode,
+             price_paise = EXCLUDED.price_paise,
+             duration_minutes = EXCLUDED.duration_minutes,
+             active = EXCLUDED.active,
+             updated_at = now()`,
+          [categorySlug, row.code, row.unit_mode, row.price_paise, row.duration_minutes, row.active],
+        );
+      }
+      // Keep stored designs.base_price_paise synchronized with lowest active placement rate.
+      await q.query(
+        `UPDATE designs d
+         SET base_price_paise = sub.min_price, updated_at = now()
+         FROM (
+           SELECT d2.id,
+                  MIN(r.price_paise)::int AS min_price
+           FROM designs d2
+           JOIN category_placement_rates r ON r.category_slug = d2.category_slug AND r.active
+            AND (cardinality(d2.supported_placements) = 0 OR r.placement_code = ANY(d2.supported_placements))
+           WHERE d2.category_slug = $1
+           GROUP BY d2.id
+         ) sub
+         WHERE d.id = sub.id`,
+        [categorySlug],
+      );
+    });
+    await audit(user.id, "category_rates_save", "design_category", categorySlug, { count: parsed.length });
+    updateTag("catalog");
+    revalidatePath("/admin/pricing");
+    revalidatePath("/artist-portal/designs");
+    revalidatePath("/designs");
+    return { ok: "Category placement prices saved and reflected across the store." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function saveBundleRuleAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireRole(["admin"]);
+  try {
+    const id = s(form.get("id"));
+    const categorySlug = z.string().regex(/^[a-z0-9-]+$/).parse(s(form.get("category_slug")));
+    const label = z.string().min(3, "Enter a package label").max(80).parse(s(form.get("label")));
+    const required = form.getAll("required_placements").map(String).filter((c): c is PlacementCode => (PLACEMENT_CODES as readonly string[]).includes(c));
+    if (required.length < 2) return { error: "Pick at least two placements to form a bundle." };
+    const price = rupees(form.get("bundle_price"));
+    if (price < 0) return { error: "Enter a valid bundle price." };
+    const minsRaw = s(form.get("duration_minutes"));
+    const duration = minsRaw ? z.coerce.number().int().min(15).max(1200).parse(minsRaw) : null;
+    const active = form.get("active") === "on";
+    const db = await getDb();
+    if (id) {
+      await db.query(
+        `UPDATE category_bundle_rules SET category_slug=$2, label=$3, required_placements=$4::text[], bundle_price_paise=$5, duration_minutes=$6, active=$7, updated_at=now() WHERE id=$1`,
+        [id, categorySlug, label, required, price, duration, active],
+      );
+    } else {
+      await db.query(
+        `INSERT INTO category_bundle_rules(category_slug, label, required_placements, bundle_price_paise, duration_minutes, active)
+         VALUES ($1,$2,$3::text[],$4,$5,$6)`,
+        [categorySlug, label, required, price, duration, active],
+      );
+    }
+    await audit(user.id, "bundle_rule_save", "category_bundle_rule", id || categorySlug, { label, price, required });
+    updateTag("catalog");
+    revalidatePath("/admin/pricing");
+    return { ok: `Saved bundle “${label}”.` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteBundleRuleAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireRole(["admin"]);
+  try {
+    const id = z.string().uuid().parse(s(form.get("id")));
+    await (await getDb()).query(`DELETE FROM category_bundle_rules WHERE id = $1`, [id]);
+    await audit(user.id, "bundle_rule_delete", "category_bundle_rule", id);
+    updateTag("catalog");
+    revalidatePath("/admin/pricing");
+    return { ok: "Bundle removed." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export async function saveSettingsAction(_: ActionState, form: FormData): Promise<ActionState> {
   const user = await requireRole(["admin"]);
   try {
@@ -417,6 +527,7 @@ export async function saveSettingsAction(_: ActionState, form: FormData): Promis
       gst_enabled: form.get("gst_enabled") === "on",
       gst_rate_bp: Math.round(num("gst_rate", 0, 28) * 100),
       advance_percent: num("advance_percent", 1, 100),
+      ...(form.has("margin_percent") ? { platform_margin_bp: Math.round(num("margin_percent", 0, 60) * 100) } : {}),
       platform_fee_paise: rupees(form.get("platform_fee")),
       buffer_minutes: num("buffer_minutes", 0, 240),
       lead_time_hours: num("lead_time_hours", 0, 168),
@@ -443,6 +554,7 @@ export async function saveSettingsAction(_: ActionState, form: FormData): Promis
     updateTag("catalog");
     updateTag("artists");
     revalidatePath("/admin/pricing");
+    revalidatePath("/admin/payouts");
     return { ok: "Settings saved." };
   } catch (e) {
     return fail(e);
@@ -614,8 +726,8 @@ export async function createDesignFromPhotoAction(_: ActionState, form: FormData
       category_slug: s(form.get("category_slug")),
       description: s(form.get("description")),
       region,
-      complexity: s(form.get("complexity")),
-      duration_minutes: s(form.get("duration_minutes")),
+      complexity: s(form.get("complexity")) || "moderate",
+      duration_minutes: s(form.get("duration_minutes")) || "60",
       base_price_paise: rupees(form.get("price")),
       artist_eligibility: "standard",
       status: s(form.get("status")) === "active" ? "active" : "draft",
@@ -745,7 +857,7 @@ export async function reviewArtistAction(_: ActionState, form: FormData): Promis
         heading: `Welcome aboard, ${first}!`,
         paragraphs: [
           "Your artist account has been verified — you are now an official VAISHORA artist with full access to your artist portal.",
-          "You can now list your mehndi designs and services with your own prices and timings, set your working days and hours, and start receiving bookings from customers.",
+          "You can now list your mehndi designs with photos, category and applying areas — VAISHORA sets standardized transparent placement pricing automatically. Configure your working days and service areas to start receiving bookings.",
           "Every design you list is reviewed by our team before it goes live in the store, and you’ll get an email as soon as it’s published.",
           "Sign in on the VAISHORA website with Google or email verification using this email address and you’ll be taken straight to your portal.",
         ],

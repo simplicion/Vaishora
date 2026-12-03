@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { computeQuote, PricingRule, PricingSettings, QuoteError } from "@/lib/pricing";
+import {
+  computeDesignStartingPrice,
+  computeQuote,
+  deriveLegacyRegion,
+  PlacementPricingContext,
+  PricingRule,
+  PricingSettings,
+  QuoteError,
+} from "@/lib/pricing";
+import { earningFor } from "@/server/ledger";
 
 const rule = (code: string, group_code: PricingRule["group_code"], p: Partial<PricingRule> = {}): PricingRule => ({
   code, group_code, label: code, description: "", price_multiplier: 1, flat_paise: 0, duration_multiplier: 1, flat_minutes: 0, is_default: false, sort: 0, active: true, ...p,
@@ -20,6 +29,33 @@ const rules: PricingRule[] = [
 const settings: PricingSettings = { gst_enabled: false, gst_rate_bp: 1800, advance_percent: 30, platform_fee_paise: 0 };
 const mandala = { id: "d1", name: "Classic Mandala", region: "palm" as const, base_price_paise: 99900, duration_minutes: 60 };
 const both = { ...mandala, region: "palm_back" as const };
+
+const placementCtx: PlacementPricingContext = {
+  rates: [
+    { category_slug: "arabic", placement_code: "front_palm", unit_mode: "per_side", price_paise: 20000, duration_minutes: 30, active: true },
+    { category_slug: "arabic", placement_code: "back_palm", unit_mode: "per_side", price_paise: 20000, duration_minutes: 30, active: true },
+    { category_slug: "arabic", placement_code: "front_wrist", unit_mode: "per_side", price_paise: 35000, duration_minutes: 40, active: true },
+    { category_slug: "arabic", placement_code: "front_arm", unit_mode: "per_side", price_paise: 45000, duration_minutes: 50, active: true },
+    { category_slug: "indian-traditional", placement_code: "front_palm", unit_mode: "per_side", price_paise: 25000, duration_minutes: 40, active: true },
+    { category_slug: "indian-traditional", placement_code: "front_wrist", unit_mode: "per_side", price_paise: 40000, duration_minutes: 50, active: true },
+    { category_slug: "indian-traditional", placement_code: "front_arm", unit_mode: "per_side", price_paise: 60000, duration_minutes: 60, active: true },
+    { category_slug: "minimal-modern", placement_code: "front_palm", unit_mode: "per_side", price_paise: 15000, duration_minutes: 25, active: true },
+    { category_slug: "jewelry-floral", placement_code: "back_palm", unit_mode: "per_side", price_paise: 10000, duration_minutes: 25, active: true },
+    { category_slug: "bridal", placement_code: "bridal_full_arm", unit_mode: "pair_package", price_paise: 400000, duration_minutes: 240, active: true },
+    { category_slug: "bridal", placement_code: "bridal_full_feet", unit_mode: "pair_package", price_paise: 120000, duration_minutes: 90, active: true },
+  ],
+  bundles: [
+    {
+      id: "b-bridal",
+      category_slug: "bridal",
+      label: "Bridal Full Arm & Both Feet Package",
+      required_placements: ["bridal_full_arm", "bridal_full_feet"],
+      bundle_price_paise: 520000,
+      duration_minutes: 330,
+      active: true,
+    },
+  ],
+};
 
 describe("computeQuote", () => {
   it("defaults to one hand, front, full — the starting price", () => {
@@ -78,5 +114,159 @@ describe("computeQuote", () => {
     const q = computeQuote(feet, rules, settings, { addons: ["addon_feet"] });
     expect(q.total_paise).toBe(99900);
     expect(q.options.side).toBe("");
+  });
+});
+
+describe("placement-based pricing & 30/15/15/70 split", () => {
+  const arabic = {
+    id: "d-arabic",
+    name: "Arabic Vine",
+    category_slug: "arabic",
+    region: "palm_back" as const,
+    base_price_paise: 20000,
+    duration_minutes: 30,
+    supported_placements: ["front_palm", "back_palm", "front_wrist", "front_arm"] as const,
+  };
+
+  it("prices Arabic palm at ₹200/side, ₹400 for 1 hand both sides, ₹800 for 2 hands 4 sides", () => {
+    const oneSide = computeQuote(
+      { ...arabic, supported_placements: [...arabic.supported_placements] },
+      rules,
+      settings,
+      { selections: [{ placement: "front_palm", quantity: 1 }] },
+      null,
+      undefined,
+      placementCtx,
+    );
+    expect(oneSide.total_paise).toBe(20000);
+
+    const oneHandBoth = computeQuote(
+      { ...arabic, supported_placements: [...arabic.supported_placements] },
+      rules,
+      settings,
+      { selections: [{ placement: "front_palm", quantity: 1 }, { placement: "back_palm", quantity: 1 }] },
+      null,
+      undefined,
+      placementCtx,
+    );
+    expect(oneHandBoth.total_paise).toBe(40000);
+
+    const twoHandsBoth = computeQuote(
+      { ...arabic, supported_placements: [...arabic.supported_placements] },
+      rules,
+      settings,
+      { selections: [{ placement: "front_palm", quantity: 2 }, { placement: "back_palm", quantity: 2 }] },
+      null,
+      undefined,
+      placementCtx,
+    );
+    expect(twoHandsBoth.total_paise).toBe(80000);
+    expect(twoHandsBoth.advance_paise).toBe(24000); // 30%
+  });
+
+  it("prices Arabic wrist/arm, Indian, Minimal & Modern (₹150), Jewelry & Floral (₹100)", () => {
+    const arabicWristArm = computeQuote(
+      { ...arabic, supported_placements: [...arabic.supported_placements] },
+      rules,
+      settings,
+      { selections: [{ placement: "front_wrist", quantity: 1 }, { placement: "front_arm", quantity: 1 }] },
+      null,
+      undefined,
+      placementCtx,
+    );
+    expect(arabicWristArm.total_paise).toBe(80000); // 350 + 450
+
+    const indianAll = computeQuote(
+      {
+        id: "d-ind",
+        name: "Royal Indian",
+        category_slug: "indian-traditional",
+        region: "palm" as const,
+        base_price_paise: 25000,
+        duration_minutes: 40,
+        supported_placements: ["front_palm", "front_wrist", "front_arm"],
+      },
+      rules,
+      settings,
+      { selections: [{ placement: "front_palm", quantity: 1 }, { placement: "front_wrist", quantity: 1 }, { placement: "front_arm", quantity: 1 }] },
+      null,
+      undefined,
+      placementCtx,
+    );
+    expect(indianAll.total_paise).toBe(125000); // 250 + 400 + 600
+
+    expect(computeDesignStartingPrice("minimal-modern", ["front_palm"], placementCtx.rates)).toBe(15000);
+    expect(computeDesignStartingPrice("jewelry-floral", ["back_palm"], placementCtx.rates)).toBe(10000);
+  });
+
+  it("prices Bridal Full Arm ₹4,000, Both Feet ₹1,200, and combined bundle ₹5,200", () => {
+    const bridal = {
+      id: "d-bridal",
+      name: "Bridal Royal",
+      category_slug: "bridal",
+      region: "palm_back" as const,
+      base_price_paise: 120000,
+      duration_minutes: 90,
+      supported_placements: ["bridal_full_arm", "bridal_full_feet"] as ("bridal_full_arm" | "bridal_full_feet")[],
+    };
+    const armOnly = computeQuote(bridal, rules, settings, { selections: [{ placement: "bridal_full_arm", quantity: 1 }] }, null, undefined, placementCtx);
+    expect(armOnly.total_paise).toBe(400000);
+
+    const bothBundle = computeQuote(
+      bridal,
+      rules,
+      settings,
+      { selections: [{ placement: "bridal_full_arm", quantity: 1 }, { placement: "bridal_full_feet", quantity: 1 }] },
+      null,
+      undefined,
+      placementCtx,
+    );
+    expect(bothBundle.total_paise).toBe(520000);
+    expect(bothBundle.duration_minutes).toBe(330);
+  });
+
+  it("rejects placements not supported on the design", () => {
+    expect(() =>
+      computeQuote(
+        { id: "d-sub", name: "Palm Only", category_slug: "arabic", region: "palm", base_price_paise: 20000, duration_minutes: 30, supported_placements: ["front_palm"] },
+        rules,
+        settings,
+        { selections: [{ placement: "feet", quantity: 1 }] },
+        null,
+        undefined,
+        placementCtx,
+      ),
+    ).toThrow(QuoteError);
+  });
+
+  it("splits 30% online advance into 15% platform commission + 15% artist wallet, with 70% offline", () => {
+    const q = computeQuote(
+      { id: "d-a", name: "Arabic Palm", category_slug: "arabic", region: "palm", base_price_paise: 20000, duration_minutes: 30, supported_placements: ["front_palm"] },
+      rules,
+      settings,
+      { selections: [{ placement: "front_palm", quantity: 2 }] },
+      null,
+      undefined,
+      placementCtx,
+    );
+    // Suppose ₹1,000 test total (using 2 front palms + 1 wrist? Let's test 1,00000 paise via ₹5,200 bridal or direct earningFor)
+    expect(q.total_paise).toBe(40000);
+    expect(q.advance_paise).toBe(12000); // 30% of ₹400 = ₹120
+    expect(q.balance_paise).toBe(28000); // 70% offline = ₹280
+
+    const ledger = earningFor(100000, 30000, 1500);
+    expect(ledger.gross_paise).toBe(100000);
+    expect(ledger.advance_paise).toBe(30000); // 30% paid online
+    expect(ledger.cash_paise).toBe(70000); // 70% offline
+    expect(ledger.margin_paise).toBe(15000); // 15% platform commission
+    expect(ledger.payable_paise).toBe(15000); // remaining 15% to artist wallet for payout
+    expect(ledger.net_paise).toBe(85000); // 85% total artist earnings
+  });
+
+  it("derives legacy region cleanly from checked placements", () => {
+    expect(deriveLegacyRegion(["front_palm"])).toBe("palm");
+    expect(deriveLegacyRegion(["back_palm"])).toBe("back");
+    expect(deriveLegacyRegion(["front_palm", "back_palm"])).toBe("palm_back");
+    expect(deriveLegacyRegion(["feet", "half_leg"])).toBe("feet");
   });
 });

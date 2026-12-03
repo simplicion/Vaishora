@@ -1,6 +1,15 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { listCategories, listDesigns, listLocalities, listPricingRules, listPublicArtists } from "./catalog";
+import {
+  listCategories,
+  listCategoryBundleRules,
+  listCategoryPlacementRates,
+  listDesigns,
+  listLocalities,
+  listPlacementTypes,
+  listPricingRules,
+  listPublicArtists,
+} from "./catalog";
 import { listPublishedReviews, reviewSummary } from "./reviews";
 import { getSettings } from "./settings";
 import { listActiveHeroSlides } from "./hero-slides";
@@ -19,6 +28,27 @@ export async function cachedCategories() {
   cacheTag("catalog");
   cacheLife("minutes");
   return listCategories();
+}
+
+export async function cachedPlacementTypes() {
+  "use cache";
+  cacheTag("catalog");
+  cacheLife("minutes");
+  return listPlacementTypes();
+}
+
+export async function cachedPlacementRates() {
+  "use cache";
+  cacheTag("catalog");
+  cacheLife("minutes");
+  return listCategoryPlacementRates();
+}
+
+export async function cachedBundleRules() {
+  "use cache";
+  cacheTag("catalog");
+  cacheLife("minutes");
+  return listCategoryBundleRules();
 }
 
 export async function cachedPricingRules() {

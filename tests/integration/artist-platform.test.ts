@@ -242,3 +242,70 @@ describe("design revisions", () => {
     expect((await listDesigns({}, db)).some((d) => d.slug === "owner-bridal")).toBe(true);
   });
 });
+
+describe("standardized placement matrix bookings & 15% commission split", () => {
+  it("prices Arabic 2 hands both sides (₹800), routes to creator artist, and splits 30% online -> 15% commission + 15% wallet, 70% offline", async () => {
+    const db = await getDb();
+    await db.query(`INSERT INTO design_categories(slug, name, sort, active) VALUES ('arabic', 'Arabic', 1, true) ON CONFLICT (slug) DO UPDATE SET active = true`);
+    await db.query(`INSERT INTO artist_services(artist_id, category_slug) VALUES ($1, 'arabic') ON CONFLICT DO NOTHING`, [other]);
+    await db.query(
+      `INSERT INTO category_placement_rates(category_slug, placement_code, unit_mode, price_paise, duration_minutes, active)
+       VALUES ('arabic', 'front_palm', 'per_side', 20000, 30, true),
+              ('arabic', 'back_palm', 'per_side', 20000, 30, true)
+       ON CONFLICT (category_slug, placement_code) DO UPDATE SET price_paise = EXCLUDED.price_paise, active = EXCLUDED.active`,
+    );
+    await db.query(
+      `INSERT INTO designs(slug, name, category_slug, region, supported_placements, complexity, duration_minutes, base_price_paise, status, artist_id, review_status)
+       VALUES ('arabic-owner-design', 'Arabic Vine', 'arabic', 'palm_back', ARRAY['front_palm','back_palm'], 'moderate', 30, 20000, 'active', $1, 'approved')`,
+      [other],
+    );
+    await db.tx(async (q) => {
+      await setSetting(q, "platform_margin_bp", 1500);
+      await setSetting(q, "advance_percent", 30);
+    });
+
+    // Reject placement not checked by artist for this design
+    await expect(
+      createBooking(
+        request({
+          designSlug: "arabic-owner-design",
+          date: addDays(date, 5),
+          startMinute: 9 * 60,
+          options: { selections: [{ placement: "feet", quantity: 1 }] },
+        }),
+        "idem-placement-reject-01",
+        customer,
+      ),
+    ).rejects.toBeInstanceOf(BookingError);
+
+    // Book 2 hands front + back = 4 sides x ₹200 = ₹800, 30% advance = ₹240
+    const created = await createBooking(
+      request({
+        designSlug: "arabic-owner-design",
+        date: addDays(date, 5),
+        startMinute: 9 * 60,
+        options: {
+          selections: [
+            { placement: "front_palm", quantity: 2 },
+            { placement: "back_palm", quantity: 2 },
+          ],
+        },
+      }),
+      "idem-placement-arabic-01",
+      customer,
+    );
+    expect(created.total_paise).toBe(80000);
+    expect(created.advance_paise).toBe(24000);
+
+    const view = (await getBookingById(created.id))!;
+    expect(view.artist_id).toBe(other);
+
+    await payAndComplete(created.id, created.token);
+    const bal = await artistBalance(db, other);
+    expect(bal.lifetime_gross_paise).toBe(80000);
+    expect(bal.lifetime_margin_paise).toBe(12000); // 15% of ₹800
+    expect(bal.available_paise).toBe(12000); // remaining 15% of advance credited to wallet
+    expect(bal.cash_collected_paise).toBe(56000); // 70% offline
+    expect(bal.lifetime_net_paise).toBe(68000); // 85% total artist earnings
+  });
+});

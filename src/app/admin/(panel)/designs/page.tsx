@@ -7,7 +7,6 @@ import { HandIllustration } from "@/components/hand/HandIllustration";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { saveCategoryAction } from "../../actions";
 import { formatPaise } from "@/lib/money";
-import { formatDuration } from "@/lib/time";
 import { AdaptiveSkeleton } from "@/components/admin/AdaptiveSkeleton";
 
 export const metadata = { title: "Designs" };
@@ -29,7 +28,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ saved?: strin
               </div>
               <div className="p-3 text-sm">
                 <p className="font-semibold">{d.name}</p>
-                <p className="text-muted">{d.category_name} · {formatPaise(d.base_price_paise)} · {formatDuration(d.duration_minutes)}</p>
+                <p className="text-muted">{d.category_name} · {formatPaise(d.base_price_paise)}</p>
                 <p className={`mt-1 text-xs font-semibold ${d.status === "active" ? "text-success" : "text-danger"}`}>{d.status}{d.featured ? " · featured" : ""}</p>
               </div>
             </Link>

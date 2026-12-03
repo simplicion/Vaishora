@@ -38,13 +38,9 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
             </select>
           </label>
           <label className="field md:col-span-2"><span className="label">Description</span><textarea name="description" maxLength={600} defaultValue={d?.description} className="input min-h-24" /></label>
-          <label className="field"><span className="label">Starting price (₹, one hand as shown)</span><input name="price" type="number" inputMode="numeric" min={0} step={1} required defaultValue={d ? d.base_price_paise / 100 : ""} className="input" /></label>
-          <label className="field"><span className="label">Application time (minutes, one hand)</span><input name="duration_minutes" type="number" inputMode="numeric" min={10} max={600} required defaultValue={d?.duration_minutes ?? 30} className="input" /></label>
-          <label className="field"><span className="label">Complexity</span>
-            <select name="complexity" defaultValue={d?.complexity ?? "moderate"} className="input">
-              <option value="simple">Simple</option><option value="moderate">Detailed</option><option value="intricate">Intricate</option><option value="bridal">Bridal</option>
-            </select>
-          </label>
+          <label className="field"><span className="label">Starting price (₹)</span><input name="price" type="number" inputMode="numeric" min={0} step={1} required defaultValue={d ? d.base_price_paise / 100 : ""} className="input" /></label>
+          <input type="hidden" name="complexity" value={d?.complexity ?? "moderate"} />
+          <input type="hidden" name="duration_minutes" value={d?.duration_minutes ?? 60} />
           <label className="field"><span className="label">Artist eligibility</span>
             <select name="artist_eligibility" defaultValue={d?.artist_eligibility ?? "standard"} className="input">
               <option value="standard">Any active artist</option><option value="senior">Senior artists and above</option><option value="bridal_specialist">Bridal specialists only</option>

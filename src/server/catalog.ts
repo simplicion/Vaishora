@@ -1,6 +1,6 @@
 import "server-only";
 import { getDb, Queryable } from "./db";
-import type { PricingRule, Region } from "@/lib/pricing";
+import type { CategoryBundleRule, CategoryPlacementRate, PlacementCode, PlacementType, PricingRule, Region } from "@/lib/pricing";
 
 export interface DesignCategory {
   slug: string;
@@ -21,6 +21,7 @@ export interface Design {
   complexity: "simple" | "moderate" | "intricate" | "bridal";
   duration_minutes: number;
   base_price_paise: number;
+  supported_placements: PlacementCode[];
   artist_eligibility: "standard" | "senior" | "bridal_specialist";
   status: "active" | "draft" | "unavailable";
   featured: boolean;
@@ -43,7 +44,25 @@ export interface Design {
 
 const DESIGN_SELECT = `
   SELECT d.id, d.slug, d.name, d.category_slug, c.name AS category_name, d.description, d.region,
-         d.complexity, d.duration_minutes, d.base_price_paise, d.artist_eligibility, d.status,
+         d.complexity,
+         COALESCE(
+           (SELECT MIN(r.duration_minutes)::int
+            FROM category_placement_rates r
+            WHERE r.category_slug = d.category_slug
+              AND r.active
+              AND (cardinality(d.supported_placements) = 0 OR r.placement_code = ANY(d.supported_placements))),
+           d.duration_minutes
+         ) AS duration_minutes,
+         COALESCE(
+           (SELECT MIN(r.price_paise)::int
+            FROM category_placement_rates r
+            WHERE r.category_slug = d.category_slug
+              AND r.active
+              AND (cardinality(d.supported_placements) = 0 OR r.placement_code = ANY(d.supported_placements))),
+           d.base_price_paise
+         ) AS base_price_paise,
+         COALESCE(d.supported_placements, '{}') AS supported_placements,
+         d.artist_eligibility, d.status,
          d.featured, d.sort,
          COALESCE((SELECT jsonb_object_agg(a.kind, a.url) FROM design_assets a WHERE a.design_id = d.id), '{}'::jsonb) AS assets,
          d.artist_id, ar.name AS artist_name, ar.slug AS artist_slug, COALESCE(ar.is_published, true) AS artist_is_published, d.review_status, d.includes, d.video_url,
@@ -89,6 +108,58 @@ export async function listPricingRules(opts: { includeInactive?: boolean } = {},
      FROM pricing_rules ${opts.includeInactive ? "" : "WHERE active"} ORDER BY group_code, sort`,
   );
   return rows;
+}
+
+export async function listPlacementTypes(opts: { includeInactive?: boolean } = {}, q?: Queryable): Promise<PlacementType[]> {
+  const db = q ?? (await getDb());
+  return db.query<PlacementType>(
+    `SELECT code, label, tier_group, short_label, default_unit_mode, max_quantity, sort, active
+     FROM placement_types ${opts.includeInactive ? "" : "WHERE active"} ORDER BY sort`,
+  );
+}
+
+export async function listCategoryPlacementRates(
+  opts: { categorySlug?: string; includeInactive?: boolean } = {},
+  q?: Queryable,
+): Promise<CategoryPlacementRate[]> {
+  const db = q ?? (await getDb());
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (!opts.includeInactive) where.push("r.active AND p.active");
+  if (opts.categorySlug) {
+    params.push(opts.categorySlug);
+    where.push(`r.category_slug = $${params.length}`);
+  }
+  const sqlWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  return db.query<CategoryPlacementRate>(
+    `SELECT r.category_slug, r.placement_code, r.unit_mode, r.price_paise, r.duration_minutes, r.active,
+            p.label, p.short_label, p.tier_group, p.max_quantity
+     FROM category_placement_rates r
+     JOIN placement_types p ON p.code = r.placement_code
+     ${sqlWhere}
+     ORDER BY r.category_slug, p.sort`,
+    params,
+  );
+}
+
+export async function listCategoryBundleRules(
+  opts: { categorySlug?: string; includeInactive?: boolean } = {},
+  q?: Queryable,
+): Promise<CategoryBundleRule[]> {
+  const db = q ?? (await getDb());
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (!opts.includeInactive) where.push("active");
+  if (opts.categorySlug) {
+    params.push(opts.categorySlug);
+    where.push(`category_slug = $${params.length}`);
+  }
+  const sqlWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  return db.query<CategoryBundleRule>(
+    `SELECT id, category_slug, label, required_placements, bundle_price_paise, duration_minutes, active
+     FROM category_bundle_rules ${sqlWhere} ORDER BY created_at`,
+    params,
+  );
 }
 
 export interface Locality {
@@ -138,7 +209,7 @@ export async function listPublicArtists(opts: { includeDemo: boolean; slug?: str
     `SELECT a.id, a.slug, a.name, a.bio, a.photo_url, a.instagram, a.facebook, a.youtube,
             CASE WHEN a.experience_verified THEN a.experience_years END AS experience_years,
             a.experience_verified, a.skill_level, (a.verified_at IS NOT NULL) AS verified, a.is_published, a.is_demo,
-            COALESCE((SELECT array_agg(c.name ORDER BY c.sort) FROM artist_services s JOIN design_categories c ON c.slug = s.category_slug WHERE s.artist_id = a.id), '{}') AS specialties,
+            COALESCE((SELECT array_agg(c.name ORDER BY c.sort) FROM artist_services s JOIN design_categories c ON c.slug = s.category_slug WHERE s.artist_id = a.id AND c.active), '{}') AS specialties,
             COALESCE((SELECT array_agg(l.name ORDER BY l.name) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = a.id), '{}') AS localities,
             COALESCE((SELECT jsonb_agg(jsonb_build_object('image_url', p.image_url, 'caption', p.caption) ORDER BY p.sort) FROM artist_portfolios p WHERE p.artist_id = a.id), '[]'::jsonb) AS portfolio,
             (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.artist_id = a.id AND r.status = 'published') AS rating,

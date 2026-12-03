@@ -3,10 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DesignCard } from "@/components/studio/DesignCard";
 import { DesignMedia } from "@/components/studio/DesignMedia";
-import { COMPLEXITY_LABEL, StudioDesign } from "@/components/studio/types";
+import { StudioDesign } from "@/components/studio/types";
 import { cachedDesigns } from "@/server/cached";
+import { placementShortLabel } from "@/lib/pricing";
 import { formatPaise } from "@/lib/money";
-import { formatDuration } from "@/lib/time";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/site/JsonLd";
@@ -94,7 +94,6 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
   const [{ designs, d }, features] = await Promise.all([findDesign(slug), getFeatures()]);
   if (!d) notFound();
   const related = designs.filter((x) => x.slug !== d.slug && (x.category_slug === d.category_slug || x.featured)).slice(0, 4);
-  const isFeet = d.region === "feet";
   return (
     <>
       <JsonLd data={designSchema(d)} />
@@ -133,22 +132,25 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
           <p className="mt-3 text-base text-muted md:mt-4 md:text-[1.05rem] break-words whitespace-pre-wrap">{d.description}</p>
           <dl className="mt-6 grid grid-cols-2 min-w-0 gap-x-6 gap-y-4 border-y hairline py-5">
             <div>
-              <dt className="text-xs text-muted">Price, one {isFeet ? "pair" : "hand"} as shown</dt>
+              <dt className="text-xs text-muted">Starting from</dt>
               <dd className="text-2xl font-semibold text-plum">{formatPaise(d.base_price_paise)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted">Application time</dt>
-              <dd className="text-2xl font-semibold text-plum">{formatDuration(d.duration_minutes)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted">Detail level</dt>
-              <dd className="font-semibold">{COMPLEXITY_LABEL[d.complexity]}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted">Artwork for</dt>
-              <dd className="font-semibold">{REGION_LABEL[d.region]}</dd>
+              <dt className="text-xs text-muted">Applies on</dt>
+              <dd className="font-semibold">
+                {d.supported_placements?.length
+                  ? d.supported_placements.map(placementShortLabel).join(", ")
+                  : REGION_LABEL[d.region]}
+              </dd>
             </div>
           </dl>
+
+          {d.localities && d.localities.length > 0 && (
+            <p className="mt-3 text-sm text-muted">
+              <span className="font-medium text-plum-ink">Service areas:</span> {d.localities.slice(0, 6).join(", ")}
+              {d.localities.length > 6 ? ` +${d.localities.length - 6} more` : ""}
+            </p>
+          )}
           {d.includes && (
             <p className="mt-3 text-sm break-words">
               <span className="text-muted">Includes:</span> {d.includes}
@@ -176,7 +178,7 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
             // in place at the end of them. Static from sm up.
             <div className="sticky bottom-[var(--tabbar-h)] z-30 -mx-4 mt-5 flex items-center gap-3 border-t hairline bg-ivory/95 px-4 pt-3 pb-3 backdrop-blur-md sm:static sm:mx-0 sm:mt-6 sm:block sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
               <p className="min-w-0 flex-1 sm:hidden">
-                <span className="block text-xs text-muted">From, one {isFeet ? "pair" : "hand"}</span>
+                <span className="block text-xs text-muted">Starting from</span>
                 <span className="text-lg font-semibold text-plum">{formatPaise(d.base_price_paise)}</span>
               </p>
               <Link href={`/book/${d.slug}`} className="btn btn-primary flex-none">

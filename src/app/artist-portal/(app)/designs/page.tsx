@@ -8,7 +8,7 @@ import { listArtistDesigns } from "@/server/artist-portal";
 import { cachedSettings } from "@/server/cached";
 import { EmptyState, NotActiveNotice, PageHeader, reviewBadge } from "@/components/artist/ui";
 import { formatPaise } from "@/lib/money";
-import { formatDuration } from "@/lib/time";
+import { placementShortLabel } from "@/lib/pricing";
 import { AdaptiveSkeleton } from "@/components/artist/AdaptiveSkeleton";
 
 export const metadata: Metadata = { title: "Designs" };
@@ -39,7 +39,7 @@ async function Designs({ searchParams }: { searchParams: Promise<{ deleted?: str
         </p>
       )}
       {!designs.length ? (
-        <EmptyState title="Add your first design" text="Upload photos of your work, set your price and how long it takes. Customers book it straight into your free slots." action={add} />
+        <EmptyState title="Add your first design" text="Upload photos of your work, pick its category and applying locations. Standardized prices are set automatically and customers book into your free slots." action={add} />
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {designs.map((d) => (
@@ -56,8 +56,13 @@ async function Designs({ searchParams }: { searchParams: Promise<{ deleted?: str
                     <p className="line-clamp-2 font-semibold text-plum-ink">{d.name}</p>
                   </div>
                   <p className="mt-0.5 text-sm text-muted">
-                    {formatPaise(d.base_price_paise)} · {formatDuration(d.duration_minutes)}
+                    From {formatPaise(d.base_price_paise)}
                   </p>
+                  {d.supported_placements?.length > 0 && (
+                    <p className="mt-0.5 truncate text-xs text-muted">
+                      {d.supported_placements.map(placementShortLabel).join(" · ")}
+                    </p>
+                  )}
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     {reviewBadge(d)}
                     {d.bookings > 0 && <span className="text-xs text-muted">{d.bookings} booking{d.bookings > 1 ? "s" : ""}</span>}
