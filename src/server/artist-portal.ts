@@ -134,25 +134,45 @@ export interface DashboardStats {
 }
 
 export async function getDashboardStats(q: Queryable, artistId: string): Promise<DashboardStats> {
-  // Calendar month in IST.
-  return (
-    await q.query<DashboardStats>(
+  // Single-pass FILTER aggregates per table (4 parallel indexed queries instead of 10 correlated subqueries).
+  const [bookingsRows, ledgerRows, designsRows, reviewsRows] = await Promise.all([
+    q.query<{ month_orders: number; month_completed: number; upcoming: number; awaiting_response: number }>(
       `WITH m AS (SELECT (date_trunc('month', (now() AT TIME ZONE 'UTC') + interval '330 minutes') - interval '330 minutes') AT TIME ZONE 'UTC' AS start)
        SELECT
-         (SELECT count(*)::int FROM bookings b, m WHERE b.artist_id = $1 AND b.starts_at >= m.start
-            AND b.status IN ('awaiting_artist_confirmation','confirmed','in_progress','completed')) AS month_orders,
-         (SELECT count(*)::int FROM bookings b, m WHERE b.artist_id = $1 AND b.starts_at >= m.start AND b.status = 'completed') AS month_completed,
-         (SELECT COALESCE(sum(l.gross_paise), 0)::int FROM artist_ledger l, m WHERE l.artist_id = $1 AND l.kind = 'booking' AND l.created_at >= m.start) AS month_gross_paise,
-         (SELECT COALESCE(sum(l.gross_paise - l.margin_paise), 0)::int FROM artist_ledger l, m WHERE l.artist_id = $1 AND l.kind = 'booking' AND l.created_at >= m.start) AS month_net_paise,
-         (SELECT count(*)::int FROM bookings b WHERE b.artist_id = $1 AND b.starts_at > now() AND b.status IN ('confirmed','in_progress')) AS upcoming,
-         (SELECT count(*)::int FROM bookings b WHERE b.artist_id = $1 AND b.status = 'awaiting_artist_confirmation') AS awaiting_response,
-         (SELECT count(*)::int FROM designs d WHERE d.artist_id = $1 AND d.review_status = 'approved' AND d.status = 'active') AS designs_live,
-         (SELECT count(*)::int FROM designs d WHERE d.artist_id = $1 AND d.review_status = 'pending') AS designs_pending,
-         (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.artist_id = $1 AND r.status = 'published') AS rating,
-         (SELECT count(*)::int FROM reviews r WHERE r.artist_id = $1 AND r.status = 'published') AS review_count`,
+         count(*) FILTER (WHERE b.starts_at >= m.start AND b.status IN ('awaiting_artist_confirmation','confirmed','in_progress','completed'))::int AS month_orders,
+         count(*) FILTER (WHERE b.starts_at >= m.start AND b.status = 'completed')::int AS month_completed,
+         count(*) FILTER (WHERE b.starts_at > now() AND b.status IN ('confirmed','in_progress'))::int AS upcoming,
+         count(*) FILTER (WHERE b.status = 'awaiting_artist_confirmation')::int AS awaiting_response
+       FROM bookings b, m WHERE b.artist_id = $1`,
       [artistId],
-    )
-  )[0];
+    ),
+    q.query<{ month_gross_paise: number; month_net_paise: number }>(
+      `WITH m AS (SELECT (date_trunc('month', (now() AT TIME ZONE 'UTC') + interval '330 minutes') - interval '330 minutes') AT TIME ZONE 'UTC' AS start)
+       SELECT
+         COALESCE(sum(l.gross_paise), 0)::int AS month_gross_paise,
+         COALESCE(sum(l.gross_paise - l.margin_paise), 0)::int AS month_net_paise
+       FROM artist_ledger l, m WHERE l.artist_id = $1 AND l.kind = 'booking' AND l.created_at >= m.start`,
+      [artistId],
+    ),
+    q.query<{ designs_live: number; designs_pending: number }>(
+      `SELECT
+         count(*) FILTER (WHERE review_status = 'approved' AND status = 'active')::int AS designs_live,
+         count(*) FILTER (WHERE review_status = 'pending')::int AS designs_pending
+       FROM designs WHERE artist_id = $1`,
+      [artistId],
+    ),
+    q.query<{ rating: number | null; review_count: number }>(
+      `SELECT round(avg(rating)::numeric, 1)::float8 AS rating, count(*)::int AS review_count
+       FROM reviews WHERE artist_id = $1 AND status = 'published'`,
+      [artistId],
+    ),
+  ]);
+  return {
+    ...bookingsRows[0],
+    ...ledgerRows[0],
+    ...designsRows[0],
+    ...reviewsRows[0],
+  };
 }
 
 // ------------------------------------------------------------------ orders

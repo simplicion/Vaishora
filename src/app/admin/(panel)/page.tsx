@@ -13,25 +13,26 @@ async function Dashboard() {
   const db = await getDb();
   await expireStaleHolds(db);
   const today = istDateString();
-  const [platform] = await db.query<{ artists: number; pending_artists: number; pending_designs: number; margin_month: number; margin_all: number; payouts: number; tickets: number; customers: number }>(
-    `SELECT (SELECT count(*)::int FROM artists WHERE status = 'active' AND NOT is_demo) AS artists,
-            (SELECT count(*)::int FROM artists WHERE status = 'pending') AS pending_artists,
-            (SELECT count(*)::int FROM designs WHERE review_status = 'pending') AS pending_designs,
-            COALESCE((SELECT sum(margin_paise) FROM artist_ledger WHERE kind = 'booking'
-               AND created_at >= (date_trunc('month', (now() AT TIME ZONE 'UTC') + interval '330 minutes') - interval '330 minutes') AT TIME ZONE 'UTC'), 0)::int AS margin_month,
-            COALESCE((SELECT sum(margin_paise) FROM artist_ledger WHERE kind = 'booking'), 0)::int AS margin_all,
-            (SELECT count(*)::int FROM payout_requests WHERE status IN ('requested','approved')) AS payouts,
-            (SELECT count(*)::int FROM support_tickets WHERE status = 'open') AS tickets,
-            (SELECT count(*)::int FROM customers) AS customers`,
-  );
-  const [counts, todayRows, money, upcoming, needs] = await Promise.all([
+  const [platformRows, counts, todayRows, money, upcoming] = await Promise.all([
+    db.query<{ artists: number; pending_artists: number; pending_designs: number; margin_month: number; margin_all: number; payouts: number; tickets: number; customers: number }>(
+      `SELECT
+        (SELECT count(*) FILTER (WHERE status = 'active' AND NOT is_demo)::int FROM artists) AS artists,
+        (SELECT count(*) FILTER (WHERE status = 'pending')::int FROM artists) AS pending_artists,
+        (SELECT count(*)::int FROM designs WHERE review_status = 'pending') AS pending_designs,
+        COALESCE((SELECT sum(margin_paise) FILTER (WHERE created_at >= (date_trunc('month', (now() AT TIME ZONE 'UTC') + interval '330 minutes') - interval '330 minutes') AT TIME ZONE 'UTC') FROM artist_ledger WHERE kind = 'booking'), 0)::int AS margin_month,
+        COALESCE((SELECT sum(margin_paise) FROM artist_ledger WHERE kind = 'booking'), 0)::int AS margin_all,
+        (SELECT count(*)::int FROM payout_requests WHERE status IN ('requested','approved')) AS payouts,
+        (SELECT count(*)::int FROM support_tickets WHERE status = 'open') AS tickets,
+        (SELECT count(*)::int FROM customers) AS customers`,
+    ),
     db.query<{ status: BookingStatus; n: number }>(`SELECT status, count(*)::int AS n FROM bookings GROUP BY status`),
     db.query<{ n: number }>(`SELECT count(*)::int AS n FROM bookings WHERE ((starts_at AT TIME ZONE 'UTC') + interval '330 minutes')::date = $1::date AND status NOT IN ('expired','cancelled','refunded')`, [today]),
     db.query<{ captured: number; refunded: number; payments: number; failed: number }>(
-      `SELECT COALESCE((SELECT sum(amount_paise) FROM payments WHERE status IN ('captured','partially_refunded','refunded')),0)::int AS captured,
-              COALESCE((SELECT sum(amount_paise) FROM refunds WHERE status <> 'failed'),0)::int AS refunded,
-              (SELECT count(*)::int FROM payments WHERE status IN ('captured','partially_refunded','refunded')) AS payments,
-              (SELECT count(*)::int FROM payments WHERE status = 'failed') AS failed`,
+      `SELECT
+        COALESCE((SELECT sum(amount_paise) FILTER (WHERE status IN ('captured','partially_refunded','refunded')) FROM payments), 0)::int AS captured,
+        COALESCE((SELECT sum(amount_paise) FROM refunds WHERE status <> 'failed'), 0)::int AS refunded,
+        (SELECT count(*) FILTER (WHERE status IN ('captured','partially_refunded','refunded'))::int FROM payments) AS payments,
+        (SELECT count(*) FILTER (WHERE status = 'failed')::int FROM payments) AS failed`,
     ),
     db.query<{ id: string; code: string; status: BookingStatus; starts_at: string; design: string; locality: string; artist: string | null }>(
       `SELECT b.id, b.code, b.status, b.starts_at, d.name AS design, l.name AS locality, a.name AS artist
@@ -39,9 +40,10 @@ async function Dashboard() {
        WHERE b.starts_at > now() - interval '12 hours' AND b.status IN ('awaiting_artist_assignment','awaiting_artist_confirmation','confirmed','in_progress')
        ORDER BY b.starts_at LIMIT 10`,
     ),
-    db.query<{ n: number }>(`SELECT count(*)::int AS n FROM bookings WHERE status IN ('awaiting_artist_assignment','awaiting_artist_confirmation')`),
   ]);
+  const platform = platformRows[0];
   const c = (s: BookingStatus[]) => counts.filter((r) => s.includes(r.status)).reduce((a, r) => a + r.n, 0);
+  const needsCount = c(["awaiting_artist_assignment", "awaiting_artist_confirmation"]);
   const total = counts.reduce((a, r) => a + r.n, 0);
   const m = money[0];
   const cancelled = c(["cancelled", "refund_pending", "refunded"]);
@@ -87,9 +89,9 @@ async function Dashboard() {
           </div>
         ))}
       </div>
-      {needs[0].n > 0 && (
+      {needsCount > 0 && (
         <Link href="/admin/bookings?status=needs_action" className="mt-4 block rounded-[var(--radius-sm)] border border-gold bg-gold/15 px-4 py-3 text-sm font-semibold">
-          {needs[0].n} paid booking{needs[0].n > 1 ? "s" : ""} need an artist assigned or confirmed →
+          {needsCount} paid booking{needsCount > 1 ? "s" : ""} need an artist assigned or confirmed →
         </Link>
       )}
       <section className="mt-8">

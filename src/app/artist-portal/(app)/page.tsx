@@ -19,10 +19,10 @@ async function Dashboard() {
   const db = await getDb();
   const settings = await cachedSettings();
   const phone = settings.support.phone;
-  const onboarding = await getOnboarding(db, a.id);
   const first = a.name.split(" ")[0];
 
   if (a.status !== "active") {
+    const onboarding = await getOnboarding(db, a.id);
     const steps = [
       { label: "Application sent", done: true },
       { label: "Verification by our team", done: a.status !== "pending", current: a.status === "pending" },
@@ -102,7 +102,8 @@ async function Dashboard() {
     );
   }
 
-  const [stats, bal, requests, upcoming, reviews] = await Promise.all([
+  const [onboarding, stats, bal, requests, upcoming, reviews] = await Promise.all([
+    getOnboarding(db, a.id),
     getDashboardStats(db, a.id),
     artistBalance(db, a.id),
     listArtistOrders(db, a.id, "requests"),
