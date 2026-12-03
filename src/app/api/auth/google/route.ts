@@ -6,6 +6,7 @@ import {
   sanitizeNextPath,
   startGoogleAuthTransaction,
 } from "@/server/google-auth";
+import { sharedCookieDomain } from "@/server/env";
 import { limit } from "@/server/http";
 
 export async function GET(req: Request) {
@@ -21,12 +22,14 @@ export async function GET(req: Request) {
   try {
     const { authUrl, cookieValue } = startGoogleAuthTransaction(req, { next, as, artistMode });
     const res = NextResponse.redirect(authUrl, 302);
+    const domain = sharedCookieDomain();
     res.cookies.set(GOOGLE_OAUTH_COOKIE, cookieValue, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
       maxAge: 600,
+      ...(domain ? { domain } : {}),
     });
     return res;
   } catch (e) {

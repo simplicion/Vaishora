@@ -42,6 +42,8 @@ export default {
 
     const headers = new Headers(request.headers);
     headers.delete("host");
+    headers.set("x-vaishora-host", incomingUrl.host);
+    headers.set("x-vaishora-proto", incomingUrl.protocol.replace(":", "") || "https");
     headers.set("x-forwarded-host", incomingUrl.host);
     headers.set("x-forwarded-proto", incomingUrl.protocol.replace(":", "") || "https");
     headers.set("x-vaishora-edge", "cloudflare-worker");

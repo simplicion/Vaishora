@@ -11,9 +11,10 @@ async function resolveEmailOrigin(): Promise<string> {
   }
   try {
     const h = await headers();
-    const host = (h.get("x-forwarded-host")?.split(",")[0] ?? h.get("host") ?? "").trim();
+    const host = (h.get("x-vaishora-host")?.split(",")[0] ?? h.get("x-forwarded-host")?.split(",")[0] ?? h.get("host") ?? "").trim();
     if (host && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)) {
-      const proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() === "http" ? "http" : "https";
+      const rawProto = (h.get("x-vaishora-proto")?.split(",")[0] ?? h.get("x-forwarded-proto")?.split(",")[0] ?? "").trim().toLowerCase();
+      const proto = rawProto === "http" ? "http" : "https";
       return `${proto}://${host}`;
     }
   } catch {

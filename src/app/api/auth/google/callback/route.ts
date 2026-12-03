@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { artistPortalHref } from "@/lib/urls";
+import { sharedCookieDomain } from "@/server/env";
 import { getDb } from "@/server/db";
 import { safeEqual } from "@/server/crypto";
 import { AuthCommonError, completeVerifiedSignIn } from "@/server/auth-common";
@@ -22,7 +23,9 @@ export async function GET(req: Request) {
 
   const jar = await cookies();
   const tx = verifyOAuthTxCookie(jar.get(GOOGLE_OAUTH_COOKIE)?.value);
-  jar.delete(GOOGLE_OAUTH_COOKIE);
+  const domain = sharedCookieDomain();
+  if (domain) jar.delete({ name: GOOGLE_OAUTH_COOKIE, path: "/", domain });
+  else jar.delete(GOOGLE_OAUTH_COOKIE);
 
   const fallbackPath = tx?.artistMode ? "/account?artist=1" : "/account";
   const nextPath = sanitizeNextPath(tx?.next, fallbackPath);

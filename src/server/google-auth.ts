@@ -51,12 +51,15 @@ function isTrustedHost(host: string): boolean {
 }
 
 export function resolveRequestOrigin(req: Request): string {
+  const edgeHost = req.headers.get("x-vaishora-host")?.split(",")[0]?.trim();
   const fwdHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = (fwdHost || req.headers.get("host") || "").trim();
+  const host = (edgeHost || fwdHost || req.headers.get("host") || "").trim();
   if (host && isTrustedHost(host)) {
+    const edgeProto = req.headers.get("x-vaishora-proto")?.split(",")[0]?.trim().toLowerCase();
     const fwdProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    const rawProto = edgeProto || fwdProto;
     const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host);
-    const proto = fwdProto === "http" || fwdProto === "https" ? fwdProto : isLocal ? "http" : "https";
+    const proto = rawProto === "http" || rawProto === "https" ? rawProto : isLocal ? "http" : "https";
     return `${proto}://${host}`;
   }
   return siteUrl();
