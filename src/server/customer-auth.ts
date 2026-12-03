@@ -25,7 +25,7 @@ export interface Customer {
 }
 
 const SELECT = `SELECT id, name, phone, email, gender, address_line, locality_id, landmark,
-  (profile_completed_at IS NOT NULL) AS profile_complete FROM customers`;
+  (profile_completed_at IS NOT NULL OR (length(trim(name)) >= 2 AND phone IS NOT NULL AND length(trim(phone)) >= 10)) AS profile_complete FROM customers`;
 
 export async function startCustomerSession(customerId: string, q?: Queryable) {
   const db = q ?? (await getDb());

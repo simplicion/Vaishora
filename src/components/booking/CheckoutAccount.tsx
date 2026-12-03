@@ -134,8 +134,8 @@ export function QuickProfile({
         <div className="field">
           <label htmlFor="cp-phone">Mobile number</label>
           <div className="flex">
-            <span className="grid place-items-center rounded-l-[var(--radius-sm)] border border-r-0 border-[rgb(75_29_63/0.22)] bg-blush/60 px-3 text-sm">+91</span>
-            <input id="cp-phone" className="input rounded-l-none" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={14} value={f.phone} onChange={set("phone")} aria-invalid={!!err("phone")} required />
+            <span className="grid flex-none place-items-center whitespace-nowrap rounded-l-[var(--radius-sm)] border border-r-0 border-[rgb(75_29_63/0.22)] bg-blush/60 px-3 text-sm">+91</span>
+            <input id="cp-phone" className="input min-w-0 flex-1 rounded-l-none" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={14} value={f.phone} onChange={set("phone")} aria-invalid={!!err("phone")} required />
           </div>
           {err("phone") && <p className="field-error">{err("phone")}</p>}
         </div>

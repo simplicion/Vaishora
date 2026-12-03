@@ -483,7 +483,7 @@ export async function createBooking(input: BookingRequest, idempotencyKey: strin
       if (input.couponCode && !quote.coupon?.applied) throw new BookingError(quote.coupon?.message ?? "Coupon is not valid.");
 
       const customer = await q.query<{ id: string }>(
-        `SELECT id FROM customers WHERE id = $1 AND profile_completed_at IS NOT NULL AND phone IS NOT NULL`,
+        `SELECT id FROM customers WHERE id = $1 AND phone IS NOT NULL AND length(trim(phone)) >= 10 AND (profile_completed_at IS NOT NULL OR length(trim(name)) >= 2)`,
         [customerId],
       );
       if (!customer[0]) throw new BookingError("Please complete your details before booking.", "invalid", 409);
@@ -584,7 +584,7 @@ export async function createBulkBooking(
       }
 
       const customer = await q.query<{ id: string }>(
-        `SELECT id FROM customers WHERE id = $1 AND profile_completed_at IS NOT NULL AND phone IS NOT NULL`,
+        `SELECT id FROM customers WHERE id = $1 AND phone IS NOT NULL AND length(trim(phone)) >= 10 AND (profile_completed_at IS NOT NULL OR length(trim(name)) >= 2)`,
         [customerId],
       );
       if (!customer[0]) throw new BookingError("Please complete your details before booking.", "invalid", 409);
