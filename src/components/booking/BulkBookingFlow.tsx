@@ -1691,7 +1691,7 @@ export function BulkBookingFlow({
 
           {/* Action bar */}
           <div
-            className="sticky bottom-[var(--tabbar-h)] z-20 -mx-4 flex items-center gap-3 border-t hairline bg-ivory/95 px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0"
+            className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center gap-2.5 border-t hairline bg-ivory/95 px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0"
             style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
           >
             {step > 0 && (

@@ -129,14 +129,14 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
             </p>
           )}
           <p className="mt-3 text-base text-muted md:mt-4 md:text-[1.05rem] break-words whitespace-pre-wrap">{d.description}</p>
-          <dl className="mt-6 grid grid-cols-2 min-w-0 gap-x-6 gap-y-4 border-y hairline py-5">
-            <div>
+          <dl className="mt-6 grid grid-cols-2 min-w-0 gap-x-4 sm:gap-x-6 gap-y-4 border-y hairline py-5">
+            <div className="min-w-0">
               <dt className="text-xs text-muted">Starting from</dt>
               <dd className="text-2xl font-semibold text-plum">{formatPaise(d.base_price_paise)}</dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-xs text-muted">Applies on</dt>
-              <dd className="font-semibold">
+              <dd className="font-semibold break-words">
                 {d.supported_placements?.length
                   ? d.supported_placements.map(placementShortLabel).join(", ")
                   : REGION_LABEL[d.region]}
@@ -173,19 +173,11 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
               </p>
             </div>
           ) : (
-            // Phones: sticks to the bottom of the screen while the details are on screen, then rests
-            // in place at the end of them. Static from sm up.
-            <div className="sticky bottom-[var(--tabbar-h)] z-30 -mx-4 mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t hairline bg-ivory/95 px-4 pt-3 pb-3 backdrop-blur-md sm:static sm:mx-0 sm:mt-6 sm:flex sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
-              <p className="min-w-0 flex-1 sm:hidden">
-                <span className="block text-xs text-muted">Starting from</span>
-                <span className="text-lg font-semibold text-plum">{formatPaise(d.base_price_paise)}</span>
-              </p>
-              <div className="flex flex-wrap items-center gap-2 flex-none sm:gap-3">
-                <AddToCartButton design={d} variant="button" />
-                <Link href={`/book/${d.slug}`} className="btn btn-primary flex-none">
-                  Book this design
-                </Link>
-              </div>
+            <div className="mt-6 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+              <AddToCartButton design={d} variant="button" className="w-full justify-center whitespace-nowrap sm:w-auto" />
+              <Link href={`/book/${d.slug}`} className="btn btn-primary w-full justify-center whitespace-nowrap sm:w-auto">
+                Book this design
+              </Link>
             </div>
           )}
         </div>
