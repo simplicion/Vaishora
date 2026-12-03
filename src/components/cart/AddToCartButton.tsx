@@ -89,18 +89,18 @@ export function AddToCartButton({
             e.preventDefault();
             e.stopPropagation();
           }}
-          className={`relative z-10 inline-flex h-8 items-center overflow-hidden rounded-full border border-plum bg-plum text-[11px] font-semibold text-ivory shadow-xs ${className}`}
+          className={`relative z-10 inline-flex h-9 w-full items-center justify-between overflow-hidden rounded-[var(--radius-sm)] border border-plum bg-plum text-xs font-semibold text-ivory shadow-xs ${className}`}
         >
           <button
             type="button"
             onClick={handleDecrease}
             aria-label={`Remove one ${design.name} from cart`}
-            className="grid h-full w-7 place-items-center transition-colors hover:bg-plum-deep active:scale-95"
+            className="grid h-full w-9 place-items-center transition-colors hover:bg-plum-deep active:scale-95"
           >
             −
           </button>
-          <span className="min-w-4 px-0.5 text-center tabular-nums select-none" aria-live="polite">
-            {countInCart}
+          <span className="px-1 text-center tabular-nums select-none" aria-live="polite">
+            {countInCart} in cart
           </span>
           <button
             type="button"
@@ -108,7 +108,7 @@ export function AddToCartButton({
             disabled={atLimit}
             aria-label={`Add one more ${design.name} to cart`}
             title={atLimit ? `Maximum ${MAX_CART_ITEMS} designs per order` : `Add another ${design.name}`}
-            className="grid h-full w-7 place-items-center transition-colors hover:bg-plum-deep active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+            className="grid h-full w-9 place-items-center transition-colors hover:bg-plum-deep active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
           >
             +
           </button>
@@ -122,9 +122,9 @@ export function AddToCartButton({
         onClick={handleAdd}
         aria-label={`Add ${design.name} to cart`}
         title={feedback || "Add to cart"}
-        className={`relative z-10 inline-flex h-8 items-center gap-1 rounded-full border border-plum/20 bg-white/95 px-2.5 text-[11px] font-semibold text-plum shadow-xs backdrop-blur-xs transition-all hover:border-plum hover:bg-blush active:scale-95 ${className}`}
+        className={`relative z-10 inline-flex h-9 w-full items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-plum/25 bg-blush/60 px-3 text-xs font-semibold text-plum transition-colors hover:border-plum hover:bg-blush active:scale-[0.98] ${className}`}
       >
-        <span>{feedback ? "Cart full" : "+ Cart"}</span>
+        <span>{feedback ? "Cart full" : "Add to cart"}</span>
       </button>
     );
   }

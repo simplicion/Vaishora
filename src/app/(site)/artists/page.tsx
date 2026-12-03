@@ -29,7 +29,7 @@ async function List() {
 export default function ArtistsPage() {
   return (
     <div className="container-v py-6 md:py-12">
-      <h1 className="text-[2.5rem] md:text-6xl">Mehendi artists in Hyderabad</h1>
+      <h1 className="text-2xl sm:text-3xl md:text-4xl">Mehendi artists in Hyderabad</h1>
       <Suspense fallback={<div className="mt-8 h-96 rounded bg-blush/50" />}>
         <List />
       </Suspense>

@@ -78,9 +78,6 @@ export function DesignCard({
           </div>
         ) : null}
 
-        {!unavailable && !(design.artist_id && design.artist_is_published === false) ? (
-          <AddToCartButton design={design} variant="card" className="absolute top-2 right-2" />
-        ) : null}
       </div>
 
       <div className="flex flex-1 flex-col min-w-0 gap-0.5 p-3 sm:gap-1 sm:p-4">
@@ -128,12 +125,13 @@ export function DesignCard({
           </p>
           {unavailable ? (
             <span className="text-xs text-muted sm:text-sm">Currently unavailable</span>
-          ) : (
-            <span aria-hidden className="btn btn-secondary btn-sm hidden sm:inline-flex">
-              View design
-            </span>
-          )}
+          ) : null}
         </div>
+        {!unavailable && !(design.artist_id && design.artist_is_published === false) ? (
+          <div className="relative z-10 mt-2.5 sm:mt-3">
+            <AddToCartButton design={design} variant="card" className="w-full justify-center" />
+          </div>
+        ) : null}
       </div>
     </article>
   );
