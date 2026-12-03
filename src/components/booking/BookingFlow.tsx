@@ -23,6 +23,7 @@ import { AddressBook } from "@/components/address/AddressBook";
 import { addressText, type PickedAddress } from "@/components/address/AddressPicker";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { preloadRazorpay, startBookingCheckout } from "@/lib/payments/razorpay-checkout";
+import { PolicySheet } from "./PolicySheet";
 
 interface RuleLite {
   code: string;
@@ -148,6 +149,7 @@ export function BookingFlow({
   const [appliedCoupon, setAppliedCoupon] = useState("");
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("advance");
   const [accept, setAccept] = useState(false);
+  const [policySheetOpen, setPolicySheetOpen] = useState(false);
   const [honeypot, setHoneypot] = useState("");
 
   const [serverQuote, setServerQuote] = useState<Quote | null>(null);
@@ -155,7 +157,7 @@ export function BookingFlow({
   const [quoteError, setQuoteError] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
-  const [paymentPhase, setPaymentPhase] = useState<"opening" | "verifying">("opening");
+  const [paymentPhase, setPaymentPhase] = useState<"opening" | "verifying" | "redirecting">("opening");
   const [submitError, setSubmitError] = useState("");
   const idemKey = useRef<string>("");
   const draftKey = `vsh_booking_draft:${design.slug}`;
@@ -400,7 +402,6 @@ export function BookingFlow({
       else if (!date) e.date = "Choose a date";
       else if (startMinute == null) e.slot = "Choose a time";
     }
-    if (s === 2 && !accept) e.accept = "Please accept the cancellation and refund policy";
     setErrors(e);
     if (Object.keys(e).length) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"], [data-error="true"]')?.focus());
@@ -414,9 +415,15 @@ export function BookingFlow({
     goto(Math.min(STEPS.length - 1, step + 1));
   };
 
-  async function submit() {
-    if (!validate(2) || !quote || startMinute == null || !localityId || !customer?.profile_complete) return;
+  function handlePayClick() {
+    if (!quote || startMinute == null || !localityId || !customer?.profile_complete) return;
+    setPolicySheetOpen(true);
+  }
+
+  async function submit(policyAccepted = accept) {
+    if (!policyAccepted || !quote || startMinute == null || !localityId || !customer?.profile_complete) return;
     setSubmitting(true);
+    setPaymentPhase("opening");
     setSubmitError("");
     if (!idemKey.current) idemKey.current = newIdempotencyKey();
     try {
@@ -447,7 +454,7 @@ export function BookingFlow({
               },
           date,
           startMinute,
-          acceptPolicy: accept,
+          acceptPolicy: policyAccepted,
           website: honeypot,
         }),
       });
@@ -470,6 +477,7 @@ export function BookingFlow({
           : outcome === "verify_failed"
             ? "?new=1&pay=verify_failed"
             : "?new=1&pay=retry";
+      setPaymentPhase("redirecting");
       router.push(`/booking/${json.token}${query}`);
     } catch (e) {
       setSubmitError((e as Error).message);
@@ -1197,69 +1205,63 @@ export function BookingFlow({
                 {quote.coupon && <p className={quote.coupon.applied ? "text-sm text-success" : "field-error"}>{quote.coupon.message}</p>}
               </div>
 
-              <div className="space-y-2.5">
-                <p className="text-sm font-semibold text-plum-ink">Choose how you want to pay</p>
-                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Payment option">
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-plum-ink">Payment option</p>
+                <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Payment option">
                   <button
                     type="button"
                     role="radio"
                     aria-checked={paymentMode === "advance"}
                     onClick={() => setPaymentMode("advance")}
-                    className={`option-card rounded-[var(--radius-md)] border p-4 text-left transition-all ${
+                    className={`option-card rounded-[var(--radius-md)] border p-3 text-left transition-all sm:p-4 ${
                       paymentMode === "advance"
                         ? "border-plum bg-blush/60 shadow-[0_0_0_1.5px_var(--color-plum)]"
                         : "hairline bg-white hover:border-rose"
                     }`}
                   >
-                    <p className="font-semibold text-plum-ink">{policy.advancePercent}% Advance online</p>
-                    <p className="mt-1 text-xs text-muted leading-relaxed">
-                      Pay {policy.advancePercent}% now via Razorpay and the remaining {100 - policy.advancePercent}% to the artist after work (Cash / UPI).
-                    </p>
+                    <p className="text-sm font-semibold text-plum-ink sm:text-base">{policy.advancePercent}% Advance</p>
+                    <p className="mt-0.5 text-xs text-muted">{100 - policy.advancePercent}% after work</p>
                   </button>
                   <button
                     type="button"
                     role="radio"
                     aria-checked={paymentMode === "full"}
                     onClick={() => setPaymentMode("full")}
-                    className={`option-card relative rounded-[var(--radius-md)] border p-4 text-left transition-all ${
+                    className={`option-card relative rounded-[var(--radius-md)] border p-3 text-left transition-all sm:p-4 ${
                       paymentMode === "full"
                         ? "border-plum bg-blush/70 shadow-[0_0_0_1.5px_var(--color-plum)]"
                         : "border-gold/60 bg-gradient-to-br from-blush/40 to-ivory hover:border-plum"
                     }`}
                   >
-                    <span className="inline-flex items-center rounded-full bg-plum px-2.5 py-0.5 text-[11px] font-semibold text-ivory">
-                      Save {FULL_PAYMENT_DISCOUNT_PERCENT}% instantly
+                    <span className="inline-flex items-center rounded-full bg-plum px-2 py-0.5 text-[10px] font-semibold text-ivory">
+                      Save {FULL_PAYMENT_DISCOUNT_PERCENT}%
                     </span>
-                    <p className="mt-2 font-semibold text-plum-ink">Full online payment (100%)</p>
-                    <p className="mt-1 text-xs text-muted leading-relaxed">
-                      Pay 100% online now, get an instant {FULL_PAYMENT_DISCOUNT_PERCENT}% discount, and ₹0 due after work.
-                    </p>
+                    <p className="mt-1 text-sm font-semibold text-plum-ink sm:text-base">Full Payment</p>
+                    <p className="mt-0.5 text-xs text-muted">Instant {FULL_PAYMENT_DISCOUNT_PERCENT}% off</p>
                   </button>
                 </div>
               </div>
 
-              <div className="rounded-[var(--radius-md)] border hairline bg-blush/40 p-4 text-sm">
-                <h3 className="font-sans text-base font-semibold text-plum-ink">Cancellation and refund policy</h3>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
-                  <li>You pay an advance of {policy.advancePercent}% now; the balance is paid to the artist at your booking.</li>
-                  <li>Cancel {policy.fullRefundHours}+ hours before the start time for a full refund of the advance.</li>
-                  <li>Cancel {policy.partialRefundHours}–{policy.fullRefundHours} hours before for a {policy.partialRefundPercent}% refund of the advance.</li>
-                  <li>Cancellations within {policy.partialRefundHours} hours are not refundable.</li>
-                  <li>If we cannot confirm an artist, you receive a full refund.</li>
-                  <li>Unpaid bookings are released after {policy.holdMinutes} minutes.</li>
-                </ul>
-                <Link href="/cancellation-refund" className="link mt-2 inline-block" target="_blank">
-                  Read the full policy
-                </Link>
-                <label className="mt-3 flex items-start gap-3">
-                  <input type="checkbox" className="mt-1 h-5 w-5 accent-[var(--color-plum)]" checked={accept} onChange={(e) => setAccept(e.target.checked)} aria-invalid={!!errors.accept} />
-                  <span>I have read and accept the cancellation and refund policy and the <Link href="/terms" className="link" target="_blank">terms</Link>.</span>
-                </label>
-                {errors.accept && <p className="field-error mt-1">{errors.accept}</p>}
-              </div>
               {submitError && <p className="field-error" role="alert">{submitError}</p>}
             </section>
           )}
+
+          <PolicySheet
+            open={policySheetOpen}
+            onClose={() => setPolicySheetOpen(false)}
+            onAcceptAndPay={() => {
+              setPolicySheetOpen(false);
+              setAccept(true);
+              void submit(true);
+            }}
+            payAmountPaise={quote?.advance_paise ?? 0}
+            advancePercent={policy.advancePercent}
+            fullRefundHours={policy.fullRefundHours}
+            partialRefundHours={policy.partialRefundHours}
+            partialRefundPercent={policy.partialRefundPercent}
+            holdMinutes={policy.holdMinutes}
+            isFullPayment={paymentMode === "full"}
+          />
 
           <div className="sticky bottom-0 z-20 -mx-4 mt-8 flex flex-wrap items-center gap-2.5 border-t hairline bg-ivory/95 px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
             {step > 0 && (
@@ -1287,11 +1289,13 @@ export function BookingFlow({
                   Continue to checkout
                 </button>
               ) : (
-                <button type="button" className="btn btn-primary" onClick={submit} disabled={submitting || !quote || !customer?.profile_complete || !addr}>
+                <button type="button" className="btn btn-primary" onClick={handlePayClick} disabled={submitting || !quote || !customer?.profile_complete || !addr}>
                   {submitting
                     ? paymentPhase === "verifying"
                       ? "Confirming payment…"
-                      : "Opening secure payment…"
+                      : paymentPhase === "redirecting"
+                        ? "Opening your booking…"
+                        : "Opening secure payment…"
                     : paymentMode === "full"
                       ? `Pay ${quote ? formatPaise(quote.advance_paise) : ""} (5% off)`
                       : `Pay ${quote ? formatPaise(quote.advance_paise) : ""} advance`}

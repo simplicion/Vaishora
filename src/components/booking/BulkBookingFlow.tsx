@@ -11,6 +11,7 @@ import { previewArt, previewSide, type StudioDesign } from "@/components/studio/
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { formatPaise } from "@/lib/money";
 import { preloadRazorpay, startBookingCheckout } from "@/lib/payments/razorpay-checkout";
+import { PolicySheet } from "./PolicySheet";
 
 type BulkPaymentPhase = "idle" | "creating" | "opening" | "verifying";
 import {
@@ -193,6 +194,7 @@ export function BulkBookingFlow({
   const [guestMode, setGuestMode] = useState(false);
   const [authUrlError, setAuthUrlError] = useState("");
   const [acceptPolicy, setAcceptPolicy] = useState(false);
+  const [policySheetOpen, setPolicySheetOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -620,16 +622,21 @@ export function BulkBookingFlow({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function submitBulkOrder() {
+  function handleBulkPayClick() {
     if (!validateStep(2)) {
       gotoStep(1);
       return;
     }
-    if (!acceptPolicy) {
-      setErrors((e) => ({ ...e, policy: "Please accept the cancellation and refund policy." }));
+    if (!address || !validItems.length) return;
+    setPolicySheetOpen(true);
+  }
+
+  async function submitBulkOrder(policyAccepted = acceptPolicy) {
+    if (!validateStep(2)) {
+      gotoStep(1);
       return;
     }
-    if (!address || !validItems.length) return;
+    if (!policyAccepted || !address || !validItems.length) return;
     setSubmitting(true);
     setSubmitError("");
     setPaymentPhase("creating");
@@ -1615,65 +1622,43 @@ export function BulkBookingFlow({
                   })}
                 </ul>
 
-                <div className="space-y-2.5 pt-2 border-t hairline">
-                <p className="text-sm font-semibold text-plum-ink">Choose how you want to pay</p>
-                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Payment option">
+                <div className="space-y-2 pt-2 border-t hairline">
+                <p className="text-sm font-semibold text-plum-ink">Payment option</p>
+                <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Payment option">
                   <button
                     type="button"
                     role="radio"
                     aria-checked={paymentMode === "advance"}
                     onClick={() => setPaymentMode("advance")}
-                    className={`option-card rounded-[var(--radius-md)] border p-4 text-left transition-all ${
+                    className={`option-card rounded-[var(--radius-md)] border p-3 text-left transition-all sm:p-4 ${
                       paymentMode === "advance"
                         ? "border-plum bg-blush/60 shadow-[0_0_0_1.5px_var(--color-plum)]"
                         : "hairline bg-white hover:border-rose"
                     }`}
                   >
-                    <p className="font-semibold text-plum-ink">{settings.advance_percent}% Advance online</p>
-                    <p className="mt-1 text-xs text-muted leading-relaxed">
-                      Pay {settings.advance_percent}% now via Razorpay and the remaining {100 - settings.advance_percent}% to the artist after work (Cash / UPI).
-                    </p>
+                    <p className="text-sm font-semibold text-plum-ink sm:text-base">{settings.advance_percent}% Advance</p>
+                    <p className="mt-0.5 text-xs text-muted">{100 - settings.advance_percent}% after work</p>
                   </button>
                   <button
                     type="button"
                     role="radio"
                     aria-checked={paymentMode === "full"}
                     onClick={() => setPaymentMode("full")}
-                    className={`option-card relative rounded-[var(--radius-md)] border p-4 text-left transition-all ${
+                    className={`option-card relative rounded-[var(--radius-md)] border p-3 text-left transition-all sm:p-4 ${
                       paymentMode === "full"
                         ? "border-plum bg-blush/70 shadow-[0_0_0_1.5px_var(--color-plum)]"
                         : "border-gold/60 bg-gradient-to-br from-blush/40 to-ivory hover:border-plum"
                     }`}
                   >
-                    <span className="inline-flex items-center rounded-full bg-plum px-2.5 py-0.5 text-[11px] font-semibold text-ivory">
-                      Save {FULL_PAYMENT_DISCOUNT_PERCENT}% instantly
+                    <span className="inline-flex items-center rounded-full bg-plum px-2 py-0.5 text-[10px] font-semibold text-ivory">
+                      Save {FULL_PAYMENT_DISCOUNT_PERCENT}%
                     </span>
-                    <p className="mt-2 font-semibold text-plum-ink">Full online payment (100%)</p>
-                    <p className="mt-1 text-xs text-muted leading-relaxed">
-                      Pay 100% online now, get an instant {FULL_PAYMENT_DISCOUNT_PERCENT}% discount, and ₹0 due after work.
-                    </p>
+                    <p className="mt-1 text-sm font-semibold text-plum-ink sm:text-base">Full Payment</p>
+                    <p className="mt-0.5 text-xs text-muted">Instant {FULL_PAYMENT_DISCOUNT_PERCENT}% off</p>
                   </button>
                 </div>
               </div>
 
-              <label className="flex items-start gap-2.5 text-xs text-muted cursor-pointer pt-2 border-t hairline">
-                  <input
-                    type="checkbox"
-                    checked={acceptPolicy}
-                    onChange={(e) => {
-                      setAcceptPolicy(e.target.checked);
-                      setErrors((err) => ({ ...err, policy: "" }));
-                    }}
-                    className="mt-0.5 h-4 w-4 accent-plum"
-                  />
-                  <span>
-                    I understand each session requires a {settings.advance_percent}% advance held until payment verification. Free cancellation up to {settings.cancellation.full_refund_hours}h before start; {settings.cancellation.partial_refund_percent}% refund between {settings.cancellation.partial_refund_hours}h–{settings.cancellation.full_refund_hours}h.{" "}
-                    <Link href="/refunds" target="_blank" className="link">
-                      Refund policy
-                    </Link>
-                  </span>
-                </label>
-                {errors.policy && <p className="field-error" role="alert">{errors.policy}</p>}
                 {submitError && <p className="field-error" role="alert">{submitError}</p>}
 
                 {paymentPhase !== "idle" && (
@@ -1721,7 +1706,7 @@ export function BulkBookingFlow({
                   type="button"
                   className="btn btn-primary"
                   disabled={submitting || !customer?.profile_complete || quoteLoading || !serverQuote}
-                  onClick={submitBulkOrder}
+                  onClick={handleBulkPayClick}
                 >
                   {submitting
                     ? "Processing…"
@@ -1839,6 +1824,22 @@ export function BulkBookingFlow({
           </dl>
         </aside>
       </div>
+
+      <PolicySheet
+        open={policySheetOpen}
+        onClose={() => setPolicySheetOpen(false)}
+        onAcceptAndPay={() => {
+          setPolicySheetOpen(false);
+          setAcceptPolicy(true);
+          void submitBulkOrder(true);
+        }}
+        payAmountPaise={displayAdvance}
+        advancePercent={settings.advance_percent}
+        fullRefundHours={settings.cancellation.full_refund_hours}
+        partialRefundHours={settings.cancellation.partial_refund_hours}
+        partialRefundPercent={settings.cancellation.partial_refund_percent}
+        isFullPayment={paymentMode === "full"}
+      />
     </div>
   );
 }
