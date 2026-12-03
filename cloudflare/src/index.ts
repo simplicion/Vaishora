@@ -1,9 +1,15 @@
 /**
  * Cloudflare Worker edge proxy for VAISHORA.
  *
- * Routes storefront, artist portal, and admin portal traffic through Cloudflare's edge
- * while keeping Next.js SSR, Server Actions, API routes, and Postgres on Vercel.
+ * Routes storefront (`vaishora.com`, `www.vaishora.com`), artist portal (`artist.vaishora.com`),
+ * and admin portal (`admin.vaishora.com`) traffic through Cloudflare's edge while keeping
+ * Next.js SSR, Server Actions, API routes, and Postgres on Vercel.
  */
+
+const PORTAL_ROOT_REDIRECTS: Record<string, string> = {
+  "admin.vaishora.com": "/admin",
+  "artist.vaishora.com": "/artist-portal",
+};
 
 function rewriteLocation(location: string, originUrl: string, publicOrigin: string): string {
   if (location.startsWith(originUrl)) {
@@ -15,13 +21,20 @@ function rewriteLocation(location: string, originUrl: string, publicOrigin: stri
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const incomingUrl = new URL(request.url);
+    const host = incomingUrl.hostname.toLowerCase();
 
     if (incomingUrl.pathname === "/_edge/health") {
       return Response.json({
         ok: true,
         edge: "cloudflare-worker",
+        host,
         origin: env.ORIGIN_URL,
       });
+    }
+
+    const portalPath = PORTAL_ROOT_REDIRECTS[host];
+    if (portalPath && (incomingUrl.pathname === "/" || incomingUrl.pathname === "")) {
+      return Response.redirect(new URL(portalPath, incomingUrl.origin).toString(), 307);
     }
 
     const originBase = new URL(env.ORIGIN_URL);
@@ -61,6 +74,7 @@ export default {
       console.error(
         JSON.stringify({
           event: "origin_fetch_error",
+          host,
           path: incomingUrl.pathname,
           method: request.method,
           error: err instanceof Error ? err.message : String(err),
