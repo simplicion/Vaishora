@@ -3,13 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { addServiceAreaAction } from "@/app/artist-portal/actions";
+import { usePlacesSession } from "@/lib/places-session";
 
 type Suggestion = { placeId: string; main: string; secondary: string };
 
 /** Search Google Maps for any Hyderabad area and add it to the artist's service areas. */
 export function AreaSearch() {
   const router = useRouter();
-  const [session] = useState(() => (crypto.randomUUID?.() ?? String(Date.now())).replace(/[^A-Za-z0-9]/g, "").slice(0, 32));
+  const getSession = usePlacesSession();
   const [q, setQ] = useState("");
   const [list, setList] = useState<Suggestion[]>([]);
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
@@ -19,7 +20,7 @@ export function AreaSearch() {
     if (q.trim().length < 2) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      fetch("/api/places/autocomplete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: q, session, kind: "region" }), signal: ctrl.signal })
+      fetch("/api/places/autocomplete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: q, session: getSession(), kind: "region" }), signal: ctrl.signal })
         .then((r) => r.json())
         .then((j) => setList(j.suggestions ?? []))
         .catch(() => {});
@@ -28,12 +29,12 @@ export function AreaSearch() {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q, session]);
+  }, [q, getSession]);
 
   async function add(s: Suggestion) {
     setBusy(true);
     setMsg({});
-    const r = await addServiceAreaAction(s.placeId, session);
+    const r = await addServiceAreaAction(s.placeId, getSession());
     setBusy(false);
     setMsg(r ?? {});
     if (r?.ok) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePlacesSession } from "@/lib/places-session";
 
 export interface PickedAddress {
   /** Set when the address is saved in the customer's account. */
@@ -26,7 +27,6 @@ export const addressText = (a: Pick<PickedAddress, "house" | "building" | "forma
 type Suggestion = { placeId: string; main: string; secondary: string };
 type Resolved = { placeId: string | null; formatted: string; lat: number; lng: number; locality: { id: number; name: string }; served: boolean; mapUrl: string | null };
 
-const newSession = () => (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[^A-Za-z0-9]/g, "").slice(0, 32);
 const LABELS = ["Home", "Work", "Other"];
 
 /**
@@ -35,7 +35,7 @@ const LABELS = ["Home", "Work", "Other"];
  * guests get the address back to use for this booking (it is saved when they book).
  */
 export function AddressPicker({ onClose, onSaved, saveToAccount }: { onClose: () => void; onSaved: (a: PickedAddress) => void; saveToAccount: boolean }) {
-  const [session] = useState(newSession);
+  const getSession = usePlacesSession();
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [searching, setSearching] = useState(false);
@@ -84,7 +84,7 @@ export function AddressPicker({ onClose, onSaved, saveToAccount }: { onClose: ()
     const t = setTimeout(async () => {
       setSearching(true);
       try {
-        const res = await fetch("/api/places/autocomplete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: query, session }), signal: ctrl.signal });
+        const res = await fetch("/api/places/autocomplete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: query, session: getSession() }), signal: ctrl.signal });
         const j = await res.json();
         if (!res.ok) throw new Error(j.error ?? "Search failed");
         setSuggestions(j.suggestions ?? []);
@@ -99,7 +99,7 @@ export function AddressPicker({ onClose, onSaved, saveToAccount }: { onClose: ()
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [query, session, place]);
+  }, [query, place, getSession]);
 
   const shown = place || query.trim().length < 2 ? [] : suggestions;
 
@@ -230,7 +230,7 @@ export function AddressPicker({ onClose, onSaved, saveToAccount }: { onClose: ()
               <ul className={`mt-2 divide-y hairline ${shown.length > 0 ? "animate-fade-slide-up" : ""}`} aria-label="Suggestions" aria-busy={searching}>
                 {shown.map((s) => (
                   <li key={s.placeId}>
-                    <button type="button" onClick={() => resolve({ placeId: s.placeId, session })} className="flex w-full items-start gap-3 px-2 py-3 text-left hover:bg-blush/50" disabled={resolving}>
+                    <button type="button" onClick={() => resolve({ placeId: s.placeId, session: getSession() })} className="flex w-full items-start gap-3 px-2 py-3 text-left hover:bg-blush/50" disabled={resolving}>
                       <svg className="mt-0.5 flex-none text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                         <path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" />
                         <circle cx="12" cy="10" r="2.5" />

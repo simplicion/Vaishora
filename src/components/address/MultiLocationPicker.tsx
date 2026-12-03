@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useId } from "react";
 import { useAnimatedPresence } from "@/lib/useAnimatedPresence";
+import { usePlacesSession } from "@/lib/places-session";
 
 export interface LocationTag {
   id?: number;
@@ -28,11 +29,6 @@ interface MultiLocationPickerProps {
 }
 
 type Suggestion = { placeId: string; main: string; secondary: string };
-
-const newSession = () =>
-  (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`)
-    .replace(/[^A-Za-z0-9]/g, "")
-    .slice(0, 32);
 
 // Standard top Hyderabad areas for instant one-click selection
 const TOP_HYDERABAD_AREAS = [
@@ -152,7 +148,7 @@ export function MultiLocationPicker({
   const [internalTags, setInternalTags] = useState<LocationTag[]>(() =>
     parseInitial(defaultValue, availableLocalities)
   );
-  const [session, setSession] = useState(newSession);
+  const getSession = usePlacesSession();
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [searching, setSearching] = useState(false);
@@ -218,7 +214,7 @@ export function MultiLocationPicker({
         const res = await fetch("/api/places/autocomplete", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ input: query.trim(), session, kind: "region" }),
+          body: JSON.stringify({ input: query.trim(), session: getSession(), kind: "region" }),
           signal: ctrl.signal,
         });
         const j = await res.json();
@@ -237,7 +233,7 @@ export function MultiLocationPicker({
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [query, session, open]);
+  }, [query, open, getSession]);
 
   function updateTags(next: LocationTag[]) {
     if (!value) setInternalTags(next);
@@ -286,7 +282,7 @@ export function MultiLocationPicker({
         const res = await fetch("/api/places/resolve", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ placeId: tag.placeId, session }),
+          body: JSON.stringify({ placeId: tag.placeId, session: getSession() }),
         });
         const j = await res.json();
         if (j.locality?.id) {
