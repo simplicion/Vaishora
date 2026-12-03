@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeaderAccount } from "./HeaderAccount";
 import { useSiteAccount } from "./site-account";
@@ -16,18 +16,24 @@ const SECONDARY = [
   { href: "/cancellation-refund", label: "Refunds" },
 ];
 
-export function MobileNavigation({ items }: { items: { href: string; label: string }[] }) {
+function RouteChangeCloser({ onClose }: { onClose: () => void }) {
   const pathname = usePathname();
+  const initialPath = useRef(pathname);
+  useEffect(() => {
+    if (pathname !== initialPath.current) {
+      onClose();
+    }
+  }, [pathname, onClose]);
+  return null;
+}
+
+export function MobileNavigation({ items }: { items: { href: string; label: string }[] }) {
   const [open, setOpen] = useState(false);
-  const [prevPath, setPrevPath] = useState(pathname);
-  if (prevPath !== pathname) {
-    setPrevPath(pathname);
-    if (open) setOpen(false);
-  }
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const account = useSiteAccount();
   const showBecomeArtist = !account?.artist || account.artist.status === "rejected";
+  const close = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
     if (!open) return;
@@ -45,15 +51,15 @@ export function MobileNavigation({ items }: { items: { href: string; label: stri
     const mq = window.matchMedia("(min-width: 768px)");
     const onMq = () => mq.matches && setOpen(false);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("popstate", close);
     mq.addEventListener("change", onMq);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("popstate", close);
       mq.removeEventListener("change", onMq);
     };
-  }, [open]);
-
-  const close = () => setOpen(false);
+  }, [open, close]);
 
   return (
     <div className="md:hidden">
@@ -89,6 +95,9 @@ export function MobileNavigation({ items }: { items: { href: string; label: stri
               paddingBottom: "env(safe-area-inset-bottom, 0px)",
             }}
           >
+            <Suspense fallback={null}>
+              <RouteChangeCloser onClose={close} />
+            </Suspense>
             <nav aria-label="Mobile" className="container-v flex min-h-full flex-col pb-6 pt-2">
               <ul>
                 {items.map((n) => (
