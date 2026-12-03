@@ -10,7 +10,7 @@ import { HandIllustration } from "@/components/hand/HandIllustration";
 import { previewArt, previewSide, type StudioDesign } from "@/components/studio/types";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { formatPaise } from "@/lib/money";
-import { startBookingCheckout } from "@/lib/payments/razorpay-checkout";
+import { preloadRazorpay, startBookingCheckout } from "@/lib/payments/razorpay-checkout";
 
 type BulkPaymentPhase = "idle" | "creating" | "opening" | "verifying";
 import {
@@ -203,6 +203,10 @@ export function BulkBookingFlow({
   const quoteSeq = useRef(0);
   const slotsSeq = useRef(0);
   const draftRestored = useRef(false);
+
+  useEffect(() => {
+    if (step >= 1) preloadRazorpay();
+  }, [step]);
 
   // Restore saved checkout draft after Google OAuth redirect & check auth error param.
   useEffect(() => {
@@ -719,7 +723,7 @@ export function BulkBookingFlow({
   // Empty cart view
   if (cartItems.length === 0) {
     return (
-      <div className="container-page py-12 md:py-16">
+      <div className="container-v py-12 md:py-16">
         <div className="mx-auto max-w-lg card p-8 text-center space-y-4">
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-blush text-plum">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -756,7 +760,7 @@ export function BulkBookingFlow({
   const uniqueArtists = new Set(validItems.map((it) => designsBySlug.get(it.designSlug)?.artist_name || "VAISHORA Studio")).size;
 
   return (
-    <div className="container-page py-6 md:py-10">
+    <div className="container-v py-6 md:py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">Booking cart</p>

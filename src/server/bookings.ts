@@ -755,6 +755,7 @@ export interface BookingView {
   design_name: string;
   design_region: string;
   design_assets: Record<string, string>;
+  design_photo: string | null;
   artist_id: string | null;
   artist_name: string | null;
   artist_phone: string | null;
@@ -771,6 +772,7 @@ const VIEW_SELECT = `
          c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
          b.design_id, d.slug AS design_slug, d.name AS design_name, d.region AS design_region,
          COALESCE((SELECT jsonb_object_agg(a.kind, a.url) FROM design_assets a WHERE a.design_id = d.id), '{}'::jsonb) AS design_assets,
+         (SELECT p.url FROM design_photos p WHERE p.design_id = d.id ORDER BY p.sort LIMIT 1) AS design_photo,
          b.artist_id, ar.name AS artist_name, ar.phone AS artist_phone,
          COALESCE(
            NULLIF((SELECT sum(p.amount_paise) FROM payments p WHERE p.booking_id = b.id AND p.status IN ('captured', 'refunded', 'partially_refunded')), 0),

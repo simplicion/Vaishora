@@ -58,6 +58,12 @@ export function loadRazorpay(): Promise<void> {
   return razorpayScriptPromise;
 }
 
+/** Preloads Razorpay checkout.js in the background so opening payment is instant. */
+export function preloadRazorpay(): void {
+  if (typeof window === "undefined") return;
+  loadRazorpay().catch(() => {});
+}
+
 export type CreateOrderResult =
   | { status: "ok"; order: PaymentOrder }
   | { status: "unavailable"; error: string };
@@ -139,11 +145,10 @@ export async function startBookingCheckout(
   onPhaseChange?: (phase: "opening" | "verifying") => void,
 ): Promise<BookingCheckoutOutcome> {
   onPhaseChange?.("opening");
-  const created = await createPaymentOrder(target);
+  const [created] = await Promise.all([createPaymentOrder(target), loadRazorpay()]);
   if (created.status === "unavailable") return "unavailable";
   if (created.order.provider !== "razorpay") return "manual";
 
-  await loadRazorpay();
   return new Promise<BookingCheckoutOutcome>((resolve) => {
     let settled = false;
     const finish = (outcome: BookingCheckoutOutcome) => {

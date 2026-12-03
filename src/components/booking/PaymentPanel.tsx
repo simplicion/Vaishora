@@ -1,12 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatPaise } from "@/lib/money";
 import {
   createPaymentOrder,
   openRazorpayCheckout,
+  preloadRazorpay,
   verifyRazorpayPayment,
+  type CreateOrderResult,
   type PaymentOrder,
   type RazorpaySuccessPayload,
 } from "@/lib/payments/razorpay-checkout";
@@ -38,6 +40,17 @@ export function PaymentPanel({
   );
   const [mockOrder, setMockOrder] = useState<PaymentOrder | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
+  const prefetchedOrderRef = useRef<Promise<CreateOrderResult> | null>(null);
+
+  useEffect(() => {
+    preloadRazorpay();
+    if (!groupToken && !token) return;
+    const p = createPaymentOrder(groupToken ? { groupToken } : { bookingToken: token });
+    prefetchedOrderRef.current = p;
+    p.catch(() => {
+      if (prefetchedOrderRef.current === p) prefetchedOrderRef.current = null;
+    });
+  }, [groupToken, token]);
 
   useEffect(() => {
     if (!holdExpiresAt) return;
@@ -77,7 +90,9 @@ export function PaymentPanel({
     setState("opening");
     setMessage("");
     try {
-      const created = await createPaymentOrder(target);
+      const pending = prefetchedOrderRef.current;
+      prefetchedOrderRef.current = null;
+      const created = pending ? await pending.catch(() => createPaymentOrder(target)) : await createPaymentOrder(target);
       if (created.status === "unavailable") {
         setState("unavailable");
         setMessage(created.error);

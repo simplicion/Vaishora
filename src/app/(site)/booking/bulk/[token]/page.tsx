@@ -91,7 +91,7 @@ async function BulkOrderDetails({
   const balanceRemaining = Math.max(0, group.total_paise - group.paid_paise);
 
   return (
-    <div className="container-page py-8 md:py-12">
+    <div className="container-v py-6 md:py-12">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="eyebrow">Booking order</p>
@@ -132,11 +132,17 @@ async function BulkOrderDetails({
 
           {group.bookings.map((b, idx) => {
             const side = regionToSide(b.design_region as Region);
+            const photo = b.design_photo || b.design_assets.palm_photo || b.design_assets.back_photo || null;
             const art = b.design_assets[side] || b.design_assets.palm || b.design_assets.back || b.design_assets.feet || null;
             return (
               <article key={b.id} className="card p-4 sm:p-5 flex flex-col gap-4 sm:flex-row sm:items-start">
                 <div className="relative h-20 w-20 flex-none overflow-hidden rounded-[var(--radius-sm)] border hairline bg-blush/40">
-                  <HandIllustration side={side} art={art} className="h-full w-full" />
+                  {photo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={photo} alt={b.design_name} className="h-full w-full object-cover" />
+                  ) : (
+                    <HandIllustration side={side} art={art} className="h-full w-full" />
+                  )}
                   <span className="absolute top-1 left-1 grid h-5 min-w-5 place-items-center rounded-full bg-plum px-1 text-[10px] font-bold text-ivory">
                     {idx + 1}
                   </span>
@@ -273,7 +279,7 @@ export default function BulkBookingPage(props: {
   return (
     <Suspense
       fallback={
-        <div className="container-page py-10 space-y-4">
+        <div className="container-v py-10 space-y-4">
           <div className="sk h-10 w-64 rounded-[var(--radius-sm)]" />
           <div className="sk h-60 w-full rounded-[var(--radius-md)]" />
         </div>

@@ -45,7 +45,7 @@ export default function BulkCartPage() {
   return (
     <Suspense
       fallback={
-        <div className="container-page py-10 space-y-4">
+        <div className="container-v py-10 space-y-4">
           <div className="sk h-10 w-64 rounded-[var(--radius-sm)]" />
           <div className="sk h-56 w-full rounded-[var(--radius-md)]" />
         </div>

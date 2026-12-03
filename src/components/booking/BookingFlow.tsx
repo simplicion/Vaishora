@@ -21,7 +21,7 @@ import { CustomerLite, QuickProfile, SignInCard } from "./CheckoutAccount";
 import { AddressBook } from "@/components/address/AddressBook";
 import { addressText, type PickedAddress } from "@/components/address/AddressPicker";
 import { CustomSelect } from "@/components/ui/CustomSelect";
-import { startBookingCheckout } from "@/lib/payments/razorpay-checkout";
+import { preloadRazorpay, startBookingCheckout } from "@/lib/payments/razorpay-checkout";
 
 interface RuleLite {
   code: string;
@@ -152,6 +152,10 @@ export function BookingFlow({
   const [submitError, setSubmitError] = useState("");
   const idemKey = useRef<string>("");
   const draftKey = `vsh_booking_draft:${design.slug}`;
+
+  useEffect(() => {
+    if (step >= 1) preloadRazorpay();
+  }, [step]);
 
   function saveBookingDraft() {
     try {
