@@ -1,7 +1,26 @@
 import "server-only";
+import { headers } from "next/headers";
 import { after } from "next/server";
 import { getDb, Queryable } from "./db";
-import { siteUrl } from "./env";
+import { isLocalOrigin, siteUrl } from "./env";
+
+async function resolveEmailOrigin(): Promise<string> {
+  const configured = siteUrl();
+  if (!isLocalOrigin(configured)) {
+    return configured;
+  }
+  try {
+    const h = await headers();
+    const host = (h.get("x-forwarded-host")?.split(",")[0] ?? h.get("host") ?? "").trim();
+    if (host && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)) {
+      const proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() === "http" ? "http" : "https";
+      return `${proto}://${host}`;
+    }
+  } catch {
+    // Called outside request scope (tests, CLI scripts)
+  }
+  return configured;
+}
 
 // Transactional email over SMTP (any provider: Gmail/Workspace, Zoho, Amazon SES, Brevo…).
 // Every message is recorded in `notifications`; delivery problems are logged there and never
@@ -118,7 +137,8 @@ export async function sendEmail(m: EmailMessage, q?: Queryable): Promise<"sent" 
     return "skipped";
   }
   try {
-    const cta = m.cta ? { label: m.cta.label, href: `${siteUrl()}${m.cta.path}` } : undefined;
+    const base = await resolveEmailOrigin();
+    const cta = m.cta ? { label: m.cta.label, href: `${base}${m.cta.path}` } : undefined;
     const text = [m.heading, "", ...m.paragraphs, ...(m.otpCode ? ["", `Code: ${m.otpCode}`] : []), ...(cta ? ["", `${cta.label}: ${cta.href}`] : [])].join("\n");
     await (await transport()).sendMail({ from: emailFrom(), to: m.to, subject: m.subject, text, html: layout(m.heading, m.paragraphs, cta, { otpCode: m.otpCode, footer: m.footer }) });
     await mark("sent");

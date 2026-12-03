@@ -7,7 +7,7 @@ import { currentCustomer } from "@/server/customer-auth";
 import { getDb } from "@/server/db";
 import { bookingAccessToken } from "@/server/bookings";
 import { currentArtist, devLoginEnabled } from "@/server/artist-auth";
-import { googleAuthConfigured } from "@/server/google-auth";
+import { googleAuthConfigured, sanitizeNextPath } from "@/server/google-auth";
 import { STATUS_LABEL, BookingStatus } from "@/lib/booking-status";
 import { formatPaise } from "@/lib/money";
 import { formatIstDate, formatIstTime } from "@/lib/time";
@@ -21,6 +21,7 @@ export const metadata: Metadata = { title: "My account", robots: { index: false 
 type SP = {
   artist?: string;
   applied?: string;
+  next?: string;
   tab?: string;
   q?: string;
   auth_error?: string;
@@ -35,9 +36,9 @@ const tone = (s: BookingStatus) =>
 
 async function Account({ searchParams }: { searchParams: Promise<SP> }) {
   await connection();
-  // A signed-in artist belongs in their portal.
-  if (await currentArtist()) redirect("/artist-portal");
   const sp = await searchParams;
+  const nextPath = sanitizeNextPath(sp.next, "/account");
+  if (sp.artist && (await currentArtist())) redirect("/artist-portal");
   const me = await currentCustomer();
   if (!me || sp.artist)
     return (
@@ -48,11 +49,13 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
           applied={!!sp.applied}
           devLogin={devLoginEnabled()}
           googleEnabled={googleAuthConfigured()}
+          redirectTo={nextPath}
           initialAuthError={sp.auth_message || sp.auth_error}
           initialArtistError={sp.artist_error ? { reason: sp.artist_error, email: sp.email ?? null } : undefined}
         />
       </div>
     );
+  if (sp.next && nextPath !== "/account") redirect(nextPath);
   const tab = sp.tab === "past" ? "past" : "upcoming";
   const q = (sp.q ?? "").trim().slice(0, 60);
   const db = await getDb();
@@ -82,6 +85,14 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
   ]);
   return (
     <AccountShell customer={me} tab="bookings" badge={{ support: counts[0].tickets }}>
+      {sp.applied && (
+        <div className="mb-4 rounded-[var(--radius-md)] border border-success/30 bg-[#eef6f1] p-4 text-sm" role="status">
+          <p className="font-semibold text-success">Artist application received</p>
+          <p className="mt-1 text-plum-ink">
+            Our team is verifying your details. Your normal user profile stays untouched, and you can check your status anytime in the Artist portal.
+          </p>
+        </div>
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="inline-grid w-full grid-cols-2 rounded-full bg-blush p-0.5 text-center text-sm font-semibold sm:w-auto" role="tablist" aria-label="Bookings">
           {(

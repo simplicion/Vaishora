@@ -39,10 +39,10 @@ export function SiteTabBar() {
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
   const first = account?.customer?.name?.trim().split(/\s+/)[0];
-  const accountTab = account?.artist
-    ? { href: "/artist-portal", label: "Portal", initial: account.artist.name.charAt(0).toUpperCase() }
-    : account?.customer
-      ? { href: "/account", label: first || "Account", initial: (first || account.customer.email || "A").charAt(0).toUpperCase() }
+  const accountTab = account?.customer
+    ? { href: "/account", label: first || "Account", initial: (first || account.customer.email || "A").charAt(0).toUpperCase() }
+    : account?.artist
+      ? { href: "/artist-portal", label: "Portal", initial: account.artist.name.charAt(0).toUpperCase() }
       : null;
 
   const item = (href: string, label: string, icon: React.ReactNode, active: boolean) => (

@@ -7,11 +7,15 @@ import type { ShowcaseVideo } from "@/lib/showcase-videos";
 import { youTubeId } from "@/lib/youtube";
 import {
   cachedArtists,
+  cachedBundleRules,
   cachedCategories,
   cachedDesigns,
   cachedHeroSlides,
+  cachedPlacementRates,
+  cachedPricingRules,
   cachedPublishedReviews,
   cachedReviewSummary,
+  cachedSettings,
 } from "@/server/cached";
 import type { StudioDesign } from "@/components/studio/types";
 import type { Metadata } from "next";
@@ -58,16 +62,30 @@ async function SiteSchema() {
 }
 
 async function Studio() {
-  const [designs, categories, heroSlides] = await Promise.all([
+  const [designs, categories, heroSlides, placementRates, bundleRules, pricingRules, settings] = await Promise.all([
     cachedDesigns(),
     cachedCategories(),
     cachedHeroSlides(),
+    cachedPlacementRates(),
+    cachedBundleRules(),
+    cachedPricingRules(),
+    cachedSettings(),
   ]);
+  const pricingSettings = {
+    gst_enabled: settings.gst_enabled,
+    gst_rate_bp: settings.gst_rate_bp,
+    advance_percent: settings.advance_percent,
+    platform_fee_paise: settings.platform_fee_paise,
+  };
   return (
     <DesignStudio
       designs={designs as StudioDesign[]}
       categories={categories}
       heroSlides={heroSlides}
+      placementRates={placementRates}
+      bundleRules={bundleRules}
+      pricingRules={pricingRules}
+      pricingSettings={pricingSettings}
     />
   );
 }

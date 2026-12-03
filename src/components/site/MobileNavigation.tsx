@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { HeaderAccount } from "./HeaderAccount";
+import { useSiteAccount } from "./site-account";
 
 const SECONDARY = [
   { href: "/booking/find", label: "Find my booking" },
@@ -17,6 +18,8 @@ export function MobileNavigation({ items }: { items: { href: string; label: stri
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const account = useSiteAccount();
+  const showBecomeArtist = !account?.artist || account.artist.status === "rejected";
 
   useEffect(() => {
     if (!open) return;
@@ -84,9 +87,11 @@ export function MobileNavigation({ items }: { items: { href: string; label: stri
               ))}
               <li>
                 <HeaderAccount mobile onNavigate={close} />
-                <Link href="/become-an-artist" onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
-                  Become an artist
-                </Link>
+                {showBecomeArtist && (
+                  <Link href="/become-an-artist" onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
+                    Become an artist
+                  </Link>
+                )}
               </li>
             </ul>
             <ul className="mt-3 flex flex-wrap gap-x-5">

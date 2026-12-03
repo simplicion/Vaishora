@@ -123,6 +123,61 @@ export async function logoutArtist() {
   jar.delete(ARTIST_COOKIE);
 }
 
+async function ensureArtistUser(
+  q: Queryable,
+  artistId: string,
+  opts: { googleSub?: string | null; emailVerified?: boolean; passwordHash?: string | null } = {},
+): Promise<string> {
+  const a = (await q.query<{ user_id: string | null; name: string; email: string | null }>(`SELECT user_id, name, email FROM artists WHERE id = $1 FOR UPDATE`, [artistId]))[0];
+  if (!a) throw new Error("Artist not found");
+  if (opts.googleSub || opts.emailVerified) {
+    await q.query(
+      `UPDATE artists
+       SET google_sub = COALESCE(google_sub, $2),
+           email_verified_at = CASE WHEN $3 THEN COALESCE(email_verified_at, now()) ELSE email_verified_at END,
+           updated_at = now()
+       WHERE id = $1`,
+      [artistId, opts.googleSub ?? null, !!opts.emailVerified],
+    );
+  }
+  if (a.user_id) {
+    await q.query(
+      `UPDATE users
+       SET active = true,
+           password_hash = COALESCE($2, password_hash)
+       WHERE id = $1 AND role = 'artist'`,
+      [a.user_id, opts.passwordHash ?? null],
+    );
+    return a.user_id;
+  }
+  if (!a.email) throw new Error("Artist has no email");
+  const emailLower = a.email.trim().toLowerCase();
+  const existing = (await q.query<{ id: string; role: string }>(`SELECT id, role FROM users WHERE email = $1`, [emailLower]))[0];
+  if (existing && existing.role !== "artist") {
+    const adminEmail = (process.env.ADMIN_EMAIL ?? "admin@vaishora.local").toLowerCase();
+    if (emailLower === adminEmail) {
+      throw new Error("This email belongs to the system administrator account. Please use your personal or artist email.");
+    }
+    await q.query(
+      `UPDATE users SET role = 'artist', active = true, password_hash = COALESCE($2, password_hash) WHERE id = $1`,
+      [existing.id, opts.passwordHash ?? null],
+    );
+  } else if (existing && opts.passwordHash) {
+    await q.query(`UPDATE users SET active = true, password_hash = $2 WHERE id = $1`, [existing.id, opts.passwordHash]);
+  }
+  const uid =
+    existing?.id ??
+    (
+      await q.query<{ id: string }>(`INSERT INTO users(email, name, password_hash, role) VALUES ($1, $2, $3, 'artist') RETURNING id`, [
+        emailLower,
+        a.name,
+        opts.passwordHash ?? hashPassword(crypto.randomBytes(32).toString("base64url")),
+      ])
+    )[0].id;
+  await q.query(`UPDATE artists SET user_id = $2 WHERE id = $1`, [artistId, uid]);
+  return uid;
+}
+
 /**
  * Ensures the artist has a login user (role 'artist') and starts an artist-specific session for it.
  */
@@ -136,74 +191,106 @@ export async function startArtistSession(
       : { googleSub: subOrOpts.googleSub ?? null, emailVerified: subOrOpts.emailVerified ?? true, passwordHash: subOrOpts.passwordHash ?? null };
 
   const db = await getDb();
-  const userId = await db.tx(async (q) => {
-    const a = (await q.query<{ user_id: string | null; name: string; email: string | null }>(`SELECT user_id, name, email FROM artists WHERE id = $1 FOR UPDATE`, [artistId]))[0];
-    if (!a) throw new Error("Artist not found");
-    if (opts.googleSub || opts.emailVerified) {
-      await q.query(
-        `UPDATE artists
-         SET google_sub = COALESCE(google_sub, $2),
-             email_verified_at = CASE WHEN $3 THEN COALESCE(email_verified_at, now()) ELSE email_verified_at END,
-             updated_at = now()
-         WHERE id = $1`,
-        [artistId, opts.googleSub, opts.emailVerified],
-      );
-    }
-    if (a.user_id) {
-      await q.query(
-        `UPDATE users
-         SET active = true,
-             password_hash = COALESCE($2, password_hash)
-         WHERE id = $1 AND role = 'artist'`,
-        [a.user_id, opts.passwordHash],
-      );
-      return a.user_id;
-    }
-    if (!a.email) throw new Error("Artist has no email");
-    const emailLower = a.email.trim().toLowerCase();
-    const existing = (await q.query<{ id: string; role: string }>(`SELECT id, role FROM users WHERE email = $1`, [emailLower]))[0];
-    if (existing && existing.role !== "artist") {
-      const adminEmail = (process.env.ADMIN_EMAIL ?? "admin@vaishora.local").toLowerCase();
-      if (emailLower === adminEmail) {
-        throw new Error("This email belongs to the system administrator account. Please use your personal or artist email.");
-      }
-      await q.query(
-        `UPDATE users SET role = 'artist', active = true, password_hash = COALESCE($2, password_hash) WHERE id = $1`,
-        [existing.id, opts.passwordHash],
-      );
-    } else if (existing && opts.passwordHash) {
-      await q.query(`UPDATE users SET active = true, password_hash = $2 WHERE id = $1`, [existing.id, opts.passwordHash]);
-    }
-    const uid =
-      existing?.id ??
-      (
-        await q.query<{ id: string }>(`INSERT INTO users(email, name, password_hash, role) VALUES ($1, $2, $3, 'artist') RETURNING id`, [
-          emailLower,
-          a.name,
-          opts.passwordHash ?? hashPassword(crypto.randomBytes(32).toString("base64url")),
-        ])
-      )[0].id;
-    await q.query(`UPDATE artists SET user_id = $2 WHERE id = $1`, [artistId, uid]);
-    return uid;
-  });
+  const userId = await db.tx((q) => ensureArtistUser(q, artistId, opts));
   await startArtistSessionCookie(userId);
 }
 
-/** The signed-in artist, or null (memoised per request). Checks vsh_artist first, with vsh_session legacy fallback. */
+/**
+ * Resolves an artist profile belonging to a verified customer account (matched via google_sub or
+ * verified email), provisioning the linked artist login user row if missing.
+ */
+export async function findArtistForCustomer(
+  q: Queryable,
+  cust: { email: string | null; google_sub?: string | null; email_verified_at?: string | null },
+): Promise<ArtistAccount | null> {
+  const sub = cust.google_sub?.trim() || null;
+  const emailLower = cust.email?.trim().toLowerCase() || null;
+  if (!sub && !(emailLower && cust.email_verified_at)) return null;
+
+  type Row = Omit<ArtistAccount, "user_id"> & {
+    user_id: string | null;
+    google_sub: string | null;
+    active: boolean | null;
+  };
+
+  let row: Row | undefined;
+  if (sub) {
+    row = (
+      await q.query<Row>(
+        `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url, a.google_sub, u.active
+         FROM artists a
+         LEFT JOIN users u ON u.id = a.user_id
+         WHERE a.google_sub = $1
+         LIMIT 1`,
+        [sub],
+      )
+    )[0];
+  }
+  if (!row && emailLower) {
+    row = (
+      await q.query<Row>(
+        `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url, a.google_sub, u.active
+         FROM artists a
+         LEFT JOIN users u ON u.id = a.user_id
+         WHERE LOWER(TRIM(a.email)) = $1
+         LIMIT 1`,
+        [emailLower],
+      )
+    )[0];
+  }
+  if (!row || row.active === false) return null;
+  if (row.google_sub && sub && row.google_sub !== sub) return null;
+
+  const userId =
+    row.user_id ??
+    (await ensureArtistUser(q, row.id, {
+      googleSub: sub,
+      emailVerified: !!cust.email_verified_at || !!sub,
+    }));
+
+  return {
+    id: row.id,
+    user_id: userId,
+    slug: row.slug,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    status: row.status,
+    rejection_reason: row.rejection_reason,
+    photo_url: row.photo_url,
+  };
+}
+
+/** The signed-in artist, or null (memoised per request). Checks vsh_artist/vsh_session, then verified customer account. */
 export const currentArtist = cache(async (): Promise<ArtistAccount | null> => {
   const jar = await cookies();
-  const token = jar.get(ARTIST_COOKIE)?.value ?? jar.get(ADMIN_SESSION_COOKIE)?.value;
-  if (!token) return null;
   const db = await getDb();
-  const rows = await db.query<ArtistAccount>(
-    `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url
-     FROM sessions s
-     JOIN users u ON u.id = s.user_id
-     JOIN artists a ON a.user_id = u.id
-     WHERE s.id = $1 AND s.expires_at > now() AND u.active AND u.role = 'artist'`,
-    [sha256(token)],
-  );
-  return rows[0] ?? null;
+  const token = jar.get(ARTIST_COOKIE)?.value ?? jar.get(ADMIN_SESSION_COOKIE)?.value;
+  if (token) {
+    const rows = await db.query<ArtistAccount>(
+      `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       JOIN artists a ON a.user_id = u.id
+       WHERE s.id = $1 AND s.expires_at > now() AND u.active AND u.role = 'artist'`,
+      [sha256(token)],
+    );
+    if (rows[0]) return rows[0];
+  }
+
+  const custToken = jar.get("vsh_customer")?.value;
+  if (!custToken) return null;
+  const cust = (
+    await db.query<{ email: string | null; google_sub: string | null; email_verified_at: string | null }>(
+      `SELECT c.email, c.google_sub, c.email_verified_at
+       FROM customer_sessions cs
+       JOIN customers c ON c.id = cs.customer_id
+       WHERE cs.id = $1 AND cs.expires_at > now()`,
+      [sha256(custToken)],
+    )
+  )[0];
+  if (!cust) return null;
+  return findArtistForCustomer(db, cust);
 });
 
 /** For artist pages and actions. `active` additionally requires an approved, non-suspended artist. */

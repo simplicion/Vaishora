@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { cachedArtists, cachedCategories } from "@/server/cached";
+import { cachedArtists, cachedCategories, cachedLocalities } from "@/server/cached";
 import { ArtistDirectory } from "@/components/artists/ArtistDirectory";
 
 export const metadata: Metadata = {
@@ -12,15 +12,24 @@ export const metadata: Metadata = {
 };
 
 async function List() {
-  const [artists, categories] = await Promise.all([cachedArtists(), cachedCategories()]);
-  return <ArtistDirectory artists={artists} categories={categories.map((c) => c.name)} />;
+  const [artists, categories, localities] = await Promise.all([
+    cachedArtists(),
+    cachedCategories(),
+    cachedLocalities(),
+  ]);
+  return (
+    <ArtistDirectory
+      artists={artists}
+      categories={categories.map((c) => c.name)}
+      localities={localities}
+    />
+  );
 }
 
 export default function ArtistsPage() {
   return (
     <div className="container-v py-6 md:py-12">
       <h1 className="text-[2.5rem] md:text-6xl">Artists</h1>
-      <p className="mt-2 max-w-2xl text-muted">Independent mehndi professionals reviewed by our team. Ratings appear only from completed VAISHORA bookings.</p>
       <Suspense fallback={<div className="mt-8 h-96 rounded bg-blush/50" />}>
         <List />
       </Suspense>

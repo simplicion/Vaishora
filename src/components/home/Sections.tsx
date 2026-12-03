@@ -13,7 +13,6 @@ export function PopularDesigns({ designs }: { designs: StudioDesign[] }) {
       <div className="flex items-end justify-between gap-6">
         <div>
           <h2 id="popular-title" className="text-4xl md:text-5xl">Popular mehndi designs</h2>
-          <p className="mt-2 max-w-xl text-muted">Every design is original to VAISHORA and can be previewed on the 3D hand before you book.</p>
         </div>
         <Link href="/designs" className="link hidden whitespace-nowrap sm:inline">
           Browse all designs
@@ -33,12 +32,12 @@ export function PopularDesigns({ designs }: { designs: StudioDesign[] }) {
 
 const SERVICES: { title: string; text: string; category: string; side: "palm" | "back" | "feet" }[] = [
   { title: "Bridal mehndi", text: "Full, intricate coverage for the wedding day, by bridal specialists.", category: "bridal", side: "palm" },
-  { title: "Engagement mehndi", text: "Refined designs that frame the ring finger.", category: "engagement", side: "palm" },
-  { title: "Party mehndi", text: "Quick, elegant designs for sangeet, Eid, Teej and Karva Chauth.", category: "floral", side: "palm" },
+  { title: "Indian Traditional", text: "Dense, symmetric patterns with lattice fills and paisleys.", category: "indian-traditional", side: "palm" },
+  { title: "Jewelry & Floral", text: "Hand-harness cuffs, rings, roses and leafy vines.", category: "jewelry-floral", side: "palm" },
   { title: "Arabic mehndi", text: "Flowing trails with bold florals and open skin.", category: "arabic", side: "back" },
-  { title: "Minimal mehndi", text: "Light designs that take twenty to thirty minutes.", category: "minimal", side: "palm" },
-  { title: "Full hand mehndi", text: "Fingertips to wrist, front and back.", category: "full-hand", side: "palm" },
-  { title: "Feet mehndi", text: "Matching designs for feet, for brides and festivals.", category: "feet", side: "feet" },
+  { title: "Mandala mehndi", text: "A centred mandala framed by crisp detailing.", category: "mandala", side: "palm" },
+  { title: "Minimalistic & Modern", text: "Light, clean and contemporary geometric or negative-space motifs.", category: "minimal-modern", side: "palm" },
+  { title: "Feet mehndi", text: "Matching designs for feet, for brides and festivals.", category: "indian-traditional", side: "feet" },
 ];
 
 export function Services({ designs }: { designs: StudioDesign[] }) {
@@ -46,7 +45,6 @@ export function Services({ designs }: { designs: StudioDesign[] }) {
     <section id="services" className="bg-blush/55 py-14 md:py-24" aria-labelledby="services-title">
       <div className="container-v">
         <h2 id="services-title" className="text-4xl md:text-5xl">Services</h2>
-        <p className="mt-2 max-w-xl text-muted">At home, at the venue, or wherever the celebration is — anywhere in our Hyderabad service area.</p>
         <ul className="mt-8 grid grid-cols-1 gap-px overflow-hidden rounded-[var(--radius-md)] border hairline bg-[var(--color-line)] sm:grid-cols-2 lg:grid-cols-4">
           {SERVICES.map((s) => {
             const d = designs.find((x) => x.category_slug === s.category);
@@ -133,16 +131,15 @@ export function ArtistShowcase({ artists }: { artists: PublicArtist[] }) {
       <div className="flex items-end justify-between gap-6">
         <div>
           <h2 id="artists-title" className="text-4xl md:text-5xl">Featured artists</h2>
-          <p className="mt-2 max-w-xl text-muted">Independent mehndi professionals across Hyderabad.</p>
         </div>
         <Link href="/artists" className="link hidden whitespace-nowrap sm:inline">
           All artists
         </Link>
       </div>
       {artists.length ? (
-        <div className="scroller scroller-bleed mt-6 pt-2 pb-3 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-3">
-          {artists.slice(0, 6).map((a) => (
-            <ArtistCard key={a.id} artist={a} className="w-[min(82%,320px)] sm:w-auto" />
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {artists.slice(0, 8).map((a) => (
+            <ArtistCard key={a.id} artist={a} />
           ))}
         </div>
       ) : (

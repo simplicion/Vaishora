@@ -142,7 +142,7 @@ export function AuthPanel({
       const res = await fetch("/api/auth/email/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, as }),
+        body: JSON.stringify({ email, password, as, artistMode }),
       });
       await completeResponse(res);
     } catch {
@@ -252,6 +252,7 @@ export function AuthPanel({
           ...(verifyPurpose === "reset" ? { newPassword } : {}),
           ...(name.trim() ? { name: name.trim() } : {}),
           as,
+          artistMode,
         }),
       });
       await completeResponse(res);

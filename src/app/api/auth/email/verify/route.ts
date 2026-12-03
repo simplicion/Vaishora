@@ -11,6 +11,7 @@ const schema = z.object({
   newPassword: z.string().min(8, "Use a password of at least 8 characters").max(128).optional(),
   name: z.string().trim().max(80).optional(),
   as: z.enum(["auto", "customer"]).optional(),
+  artistMode: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
       },
       {
         as: b.as,
+        artistMode: b.artistMode,
         passwordHash: verified.passwordHash,
         replacePassword: verified.replacePassword,
       },

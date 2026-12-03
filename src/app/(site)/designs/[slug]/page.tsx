@@ -125,8 +125,7 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
               By{" "}
               <Link href={`/artists/${d.artist_slug}`} className="link font-semibold">
                 {d.artist_name}
-              </Link>{" "}
-              <span className="text-muted">· booked directly with this artist</span>
+              </Link>
             </p>
           )}
           <p className="mt-3 text-base text-muted md:mt-4 md:text-[1.05rem] break-words whitespace-pre-wrap">{d.description}</p>

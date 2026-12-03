@@ -106,14 +106,19 @@ export type CompleteSignInResult =
 
 /**
  * Completes sign-in for a verified identity (Google OAuth or Email OTP):
- * routes matching artists to the Artist Portal unless `as: "customer"` (checkout) was requested,
- * otherwise starts a customer session.
+ * always starts a customer session so regular site usage & profile stay intact, and also starts an
+ * artist session if an artist profile matches. Only routes straight to Artist Portal when `artistMode` is true.
  */
 export async function completeVerifiedSignIn(
   db: Db,
   id: VerifiedIdentity,
-  opts: { as?: "auto" | "customer"; passwordHash?: string | null; replacePassword?: boolean } = {},
+  opts: { as?: "auto" | "customer"; artistMode?: boolean; passwordHash?: string | null; replacePassword?: boolean } = {},
 ): Promise<CompleteSignInResult> {
+  const customerId = await db.tx((q) =>
+    resolveCustomerIdForIdentity(q, id, { passwordHash: opts.passwordHash, replacePassword: opts.replacePassword }),
+  );
+  await startCustomerSession(customerId, db);
+
   const match = opts.as === "customer" ? null : await matchArtistForIdentity(db, id);
   if (match?.artistId) {
     await startArtistSession(match.artistId, {
@@ -121,15 +126,14 @@ export async function completeVerifiedSignIn(
       emailVerified: id.emailVerified,
       passwordHash: opts.passwordHash ?? null,
     });
-    return { role: "artist", redirect: "/artist-portal", artistId: match.artistId };
+    if (opts.artistMode) {
+      return { role: "artist", redirect: "/artist-portal", artistId: match.artistId };
+    }
   }
 
-  const customerId = await db.tx((q) =>
-    resolveCustomerIdForIdentity(q, id, { passwordHash: opts.passwordHash, replacePassword: opts.replacePassword }),
-  );
-  await startCustomerSession(customerId, db);
-  const artistCheck = match
-    ? { reason: match.reason, email: maskContact(id.email, "email"), phone: maskContact(id.phone, "phone") }
-    : undefined;
+  const artistCheck =
+    opts.artistMode && match
+      ? { reason: match.reason, email: maskContact(id.email, "email"), phone: maskContact(id.phone, "phone") }
+      : undefined;
   return { role: "customer", customer: await getCustomer(customerId, db), artistCheck };
 }

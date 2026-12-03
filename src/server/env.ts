@@ -9,8 +9,37 @@ export function appSecret(): string {
   return DEV_SECRET;
 }
 
+function normalizeOrigin(raw: string | undefined): string | null {
+  const v = (raw ?? "").trim();
+  if (!v) return null;
+  const withProto = /^https?:\/\//i.test(v) ? v : `https://${v}`;
+  try {
+    return new URL(withProto).origin;
+  } catch {
+    return null;
+  }
+}
+
+export function isLocalOrigin(origin: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+}
+
 export function siteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const explicit =
+    normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL) ??
+    normalizeOrigin(process.env.SITE_URL) ??
+    normalizeOrigin(process.env.APP_URL) ??
+    normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL);
+
+  const platform =
+    normalizeOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL) ??
+    normalizeOrigin(process.env.VERCEL_BRANCH_URL) ??
+    normalizeOrigin(process.env.VERCEL_URL);
+
+  if (explicit && !(isLocalOrigin(explicit) && platform)) {
+    return explicit;
+  }
+  return platform ?? explicit ?? "http://localhost:3000";
 }
 
 export type PaymentProviderName = "razorpay" | "mock" | "180pay" | "none";

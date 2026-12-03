@@ -25,6 +25,7 @@ export function AccountAuthCard({
   applied = false,
   devLogin = false,
   googleEnabled = true,
+  redirectTo = "/account",
   initialAuthError,
   initialArtistError,
 }: {
@@ -32,6 +33,7 @@ export function AccountAuthCard({
   applied?: boolean;
   devLogin?: boolean;
   googleEnabled?: boolean;
+  redirectTo?: string;
   initialAuthError?: string;
   initialArtistError?: ArtistCheck;
 }) {
@@ -61,6 +63,9 @@ export function AccountAuthCard({
       setError(artistHint(payload.artistCheck));
     }
     await refreshSiteAccount();
+    if (!artistMode && redirectTo && redirectTo !== "/account") {
+      router.push(redirectTo);
+    }
     router.refresh();
   }
 
@@ -110,14 +115,14 @@ export function AccountAuthCard({
             <p className="text-sm text-muted">
               {artistMode
                 ? "Use Google or the email address from your artist application."
-                : "Manage your bookings and saved addresses. Artists are taken straight to their portal."}
+                : "Sign in to manage your bookings, saved addresses and profile."}
             </p>
           </div>
         </div>
 
         <div className="mt-5 border-t hairline pt-5">
           <AuthPanel
-            redirectTo={artistMode ? "/account?artist=1" : "/account"}
+            redirectTo={artistMode ? "/account?artist=1" : redirectTo}
             as="auto"
             artistMode={artistMode}
             googleEnabled={googleEnabled}

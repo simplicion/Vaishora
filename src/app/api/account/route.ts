@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getDb } from "@/server/db";
 import { currentCustomer, endCustomerSession, getCustomer, isProfileComplete } from "@/server/customer-auth";
-import { currentArtist } from "@/server/artist-auth";
+import { currentArtist, logoutArtist } from "@/server/artist-auth";
 import { after } from "next/server";
 import { maybeSendReviewRequests } from "@/server/reviews";
 import { fail, handleError, limit, ok, readJson } from "@/server/http";
@@ -58,6 +58,6 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE() {
-  await endCustomerSession();
+  await Promise.all([endCustomerSession(), logoutArtist()]);
   return ok({ signedOut: true });
 }

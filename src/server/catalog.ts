@@ -67,8 +67,8 @@ const DESIGN_SELECT = `
          COALESCE((SELECT jsonb_object_agg(a.kind, a.url) FROM design_assets a WHERE a.design_id = d.id), '{}'::jsonb) AS assets,
          d.artist_id, ar.name AS artist_name, ar.slug AS artist_slug, COALESCE(ar.is_published, true) AS artist_is_published, d.review_status, d.includes, d.video_url,
          COALESCE((SELECT array_agg(p.url ORDER BY p.sort, p.created_at) FROM design_photos p WHERE p.design_id = d.id), '{}') AS photos,
-         COALESCE((SELECT array_agg(l.name ORDER BY l.name) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = d.artist_id), '{}') AS localities,
-         COALESCE((SELECT jsonb_agg(jsonb_build_object('name', l.name, 'lat', l.lat, 'lng', l.lng, 'zone', l.zone)) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = d.artist_id AND l.lat IS NOT NULL), '[]'::jsonb) AS service_locations
+         COALESCE((SELECT array_agg(l.name ORDER BY l.name) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = d.artist_id AND l.active), '{}') AS localities,
+         COALESCE((SELECT jsonb_agg(jsonb_build_object('name', l.name, 'lat', l.lat, 'lng', l.lng, 'zone', l.zone)) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = d.artist_id AND l.active AND l.lat IS NOT NULL), '[]'::jsonb) AS service_locations
   FROM designs d JOIN design_categories c ON c.slug = d.category_slug LEFT JOIN artists ar ON ar.id = d.artist_id`;
 
 /** Publicly listed: not draft, approved, category active, and (if an artist's) the artist is active. */
@@ -167,12 +167,14 @@ export interface Locality {
   name: string;
   zone: string;
   city: string;
+  lat: number | null;
+  lng: number | null;
   active: boolean;
 }
 
 export async function listLocalities(opts: { includeInactive?: boolean } = {}, q?: Queryable): Promise<Locality[]> {
   const db = q ?? (await getDb());
-  return db.query<Locality>(`SELECT id, name, zone, city, active FROM localities ${opts.includeInactive ? "" : "WHERE active"} ORDER BY name`);
+  return db.query<Locality>(`SELECT id, name, zone, city, lat, lng, active FROM localities ${opts.includeInactive ? "" : "WHERE active"} ORDER BY name`);
 }
 
 export interface PublicArtist {
@@ -210,7 +212,7 @@ export async function listPublicArtists(opts: { includeDemo: boolean; slug?: str
             CASE WHEN a.experience_verified THEN a.experience_years END AS experience_years,
             a.experience_verified, a.skill_level, (a.verified_at IS NOT NULL) AS verified, a.is_published, a.is_demo,
             COALESCE((SELECT array_agg(c.name ORDER BY c.sort) FROM artist_services s JOIN design_categories c ON c.slug = s.category_slug WHERE s.artist_id = a.id AND c.active), '{}') AS specialties,
-            COALESCE((SELECT array_agg(l.name ORDER BY l.name) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = a.id), '{}') AS localities,
+            COALESCE((SELECT array_agg(l.name ORDER BY l.name) FROM artist_service_areas sa JOIN localities l ON l.id = sa.locality_id WHERE sa.artist_id = a.id AND l.active), '{}') AS localities,
             COALESCE((SELECT jsonb_agg(jsonb_build_object('image_url', p.image_url, 'caption', p.caption) ORDER BY p.sort) FROM artist_portfolios p WHERE p.artist_id = a.id), '[]'::jsonb) AS portfolio,
             (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.artist_id = a.id AND r.status = 'published') AS rating,
             (SELECT count(*)::int FROM reviews r WHERE r.artist_id = a.id AND r.status = 'published') AS review_count

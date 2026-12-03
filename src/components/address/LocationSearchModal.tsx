@@ -1,12 +1,23 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from "react";
+import { HYDERABAD_LOCALITY_COORDS } from "@/lib/geo";
+
+export interface LocationOption {
+  name: string;
+  lat?: number | null;
+  lng?: number | null;
+  zone?: string;
+}
 
 export interface LocationSearchModalProps {
   open: boolean;
   onClose: () => void;
   onSelect: (locality: string, coord: { lat: number; lng: number } | null) => void;
   currentLocality: string;
+  localities?: LocationOption[];
+  localityCounts?: Record<string, number>;
+  itemNoun?: "design" | "artist";
 }
 
 export const KNOWN_LOCALITY_COORDS: Record<string, { lat: number; lng: number }> = {
@@ -54,11 +65,27 @@ export const POPULAR_AREAS = [
   "Secunderabad",
 ];
 
+export function resolveLocalityCoord(
+  name: string,
+  localities: LocationOption[] = [],
+): { lat: number; lng: number } | null {
+  const fromDb = localities.find((l) => l.name.toLowerCase() === name.toLowerCase());
+  if (fromDb && fromDb.lat != null && fromDb.lng != null) {
+    return { lat: fromDb.lat, lng: fromDb.lng };
+  }
+  const exactKnown = KNOWN_LOCALITY_COORDS[name] ?? HYDERABAD_LOCALITY_COORDS[name];
+  if (exactKnown) return { lat: exactKnown.lat, lng: exactKnown.lng };
+  return null;
+}
+
 export function LocationSearchModal({
   open,
   onClose,
   onSelect,
   currentLocality,
+  localities = [],
+  localityCounts,
+  itemNoun = "design",
 }: LocationSearchModalProps) {
   const [query, setQuery] = useState("");
   const [locating, setLocating] = useState(false);
@@ -73,13 +100,39 @@ export function LocationSearchModal({
     }
   }, [open]);
 
+  const allLocalities = useMemo(() => {
+    const map = new Map<string, { name: string; coord: { lat: number; lng: number } | null }>();
+    const source = localities.length > 0 ? localities : Object.keys(KNOWN_LOCALITY_COORDS).map((name) => ({ name }));
+    for (const l of source) {
+      map.set(l.name.toLowerCase(), {
+        name: l.name,
+        coord: resolveLocalityCoord(l.name, localities),
+      });
+    }
+    if (localityCounts) {
+      for (const name of Object.keys(localityCounts)) {
+        if (!map.has(name.toLowerCase())) {
+          map.set(name.toLowerCase(), {
+            name,
+            coord: resolveLocalityCoord(name, localities),
+          });
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      const ca = localityCounts?.[a.name] ?? 0;
+      const cb = localityCounts?.[b.name] ?? 0;
+      if ((ca > 0) !== (cb > 0)) return ca > 0 ? -1 : 1;
+      if (ca !== cb) return cb - ca;
+      return a.name.localeCompare(b.name);
+    });
+  }, [localities, localityCounts]);
+
   const filteredLocalities = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return Object.keys(KNOWN_LOCALITY_COORDS);
-    return Object.keys(KNOWN_LOCALITY_COORDS).filter((loc) =>
-      loc.toLowerCase().includes(q)
-    );
-  }, [query]);
+    if (!q) return allLocalities;
+    return allLocalities.filter((loc) => loc.name.toLowerCase().includes(q));
+  }, [allLocalities, query]);
 
   const handleDetectGPS = () => {
     if (!navigator.geolocation) {
@@ -239,13 +292,14 @@ export function LocationSearchModal({
             </div>
           ) : (
             filteredLocalities.map((loc) => {
-              const isSelected = currentLocality === loc;
+              const isSelected = currentLocality === loc.name;
+              const count = localityCounts ? (localityCounts[loc.name] ?? 0) : null;
               return (
                 <button
-                  key={loc}
+                  key={loc.name}
                   type="button"
                   onClick={() => {
-                    onSelect(loc, KNOWN_LOCALITY_COORDS[loc] ?? null);
+                    onSelect(loc.name, loc.coord);
                     onClose();
                   }}
                   className={`flex w-full items-center justify-between rounded-[var(--radius-sm)] px-3 py-2.5 text-left text-xs transition-colors ${
@@ -254,18 +308,33 @@ export function LocationSearchModal({
                       : "hover:bg-blush/60 text-plum-ink"
                   }`}
                 >
-                  <span className="flex items-center gap-2">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={isSelected ? "text-ivory" : "text-muted"}>
+                  <span className="flex items-center gap-2 min-w-0">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={`flex-none ${isSelected ? "text-ivory" : "text-muted"}`}>
                       <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
                       <circle cx="12" cy="9" r="2.5" />
                     </svg>
-                    <span>{loc}</span>
+                    <span className="truncate">{loc.name}</span>
                   </span>
-                  {isSelected && (
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
+                  <span className="flex items-center gap-2 flex-none ml-2">
+                    {count !== null && (
+                      <span
+                        className={`text-[11px] tabular-nums ${
+                          isSelected
+                            ? "text-ivory/90"
+                            : count > 0
+                              ? "font-semibold text-plum"
+                              : "text-muted"
+                        }`}
+                      >
+                        {count} {count === 1 ? itemNoun : `${itemNoun}s`}
+                      </span>
+                    )}
+                    {isSelected && (
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </span>
                 </button>
               );
             })

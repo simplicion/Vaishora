@@ -1,8 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo } from "react";
 import { formatPaise } from "@/lib/money";
+import {
+  computeDesignPriceSummary,
+  DEFAULT_PRICING_SETTINGS,
+  type CategoryBundleRule,
+  type CategoryPlacementRate,
+  type PricingRule,
+  type PricingSettings,
+} from "@/lib/pricing";
 import { HandIllustration } from "@/components/hand/HandIllustration";
 import { HeroMediaCarousel } from "@/components/home/HeroMediaCarousel";
 import type { HeroSlide } from "@/server/hero-slides";
@@ -12,33 +20,71 @@ interface Props {
   designs: StudioDesign[];
   categories: StudioCategory[];
   heroSlides: HeroSlide[];
+  placementRates?: CategoryPlacementRate[];
+  bundleRules?: CategoryBundleRule[];
+  pricingRules?: PricingRule[];
+  pricingSettings?: PricingSettings;
   initialSlug?: string;
 }
 
-export function DesignStudio({ designs, categories, heroSlides, initialSlug }: Props) {
+export function DesignStudio({
+  designs,
+  categories,
+  heroSlides,
+  placementRates = [],
+  bundleRules = [],
+  pricingRules = [],
+  pricingSettings = DEFAULT_PRICING_SETTINGS,
+}: Props) {
   const [activeFilter, setActiveFilter] = useState<string>("all");
-  const [selectedSlug, setSelectedSlug] = useState<string>(
-    initialSlug ?? designs.find((d) => d.featured)?.slug ?? designs[0]?.slug ?? "",
-  );
-  const detailsRef = useRef<HTMLDivElement>(null);
 
-  // Dynamic categories from database, preserving "All" first
+  const startingPriceById = useMemo(() => {
+    const map = new Map<string, number>();
+    const ctx = { rates: placementRates, bundles: bundleRules };
+    for (const d of designs) {
+      const summary = computeDesignPriceSummary(
+        {
+          id: d.id,
+          name: d.name,
+          category_slug: d.category_slug,
+          region: d.region,
+          base_price_paise: d.base_price_paise,
+          duration_minutes: d.duration_minutes,
+          supported_placements: d.supported_placements,
+        },
+        pricingRules,
+        pricingSettings,
+        ctx,
+      );
+      map.set(d.id, summary.startingPaise);
+    }
+    return map;
+  }, [designs, placementRates, bundleRules, pricingRules, pricingSettings]);
+
+  // Only show categories that actually have designs, with real counts
   const filterCategories = useMemo(() => {
-    const list = [{ slug: "all", name: "All" }];
+    const counts = new Map<string, number>();
+    const fallbackNames = new Map<string, string>();
+    for (const d of designs) {
+      if (!d.category_slug) continue;
+      counts.set(d.category_slug, (counts.get(d.category_slug) ?? 0) + 1);
+      if (!fallbackNames.has(d.category_slug)) {
+        fallbackNames.set(d.category_slug, d.category_name || d.category_slug);
+      }
+    }
+    const list: Array<{ slug: string; name: string; count: number }> = [
+      { slug: "all", name: "All", count: designs.length },
+    ];
     if (categories && categories.length > 0) {
-      categories.forEach((c) => {
-        if (c.slug !== "all") {
-          list.push({ slug: c.slug, name: c.name });
-        }
-      });
+      for (const c of categories) {
+        if (c.slug === "all") continue;
+        const count = counts.get(c.slug) ?? 0;
+        if (count > 0) list.push({ slug: c.slug, name: c.name, count });
+      }
     } else {
-      const seen = new Set<string>();
-      designs.forEach((d) => {
-        if (d.category_slug && !seen.has(d.category_slug)) {
-          seen.add(d.category_slug);
-          list.push({ slug: d.category_slug, name: d.category_name || d.category_slug });
-        }
-      });
+      for (const [slug, count] of counts.entries()) {
+        list.push({ slug, name: fallbackNames.get(slug) ?? slug, count });
+      }
     }
     return list;
   }, [categories, designs]);
@@ -49,14 +95,6 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
     if (activeFilter === "feet") return designs.filter((d) => d.region === "feet" || d.category_slug === "feet");
     return designs.filter((d) => d.category_slug === activeFilter);
   }, [designs, activeFilter]);
-
-  const selected = useMemo(() => {
-    return visibleDesigns.find((d) => d.slug === selectedSlug) ?? visibleDesigns[0] ?? designs[0];
-  }, [visibleDesigns, selectedSlug, designs]);
-
-  const handleSelectDesign = (slug: string) => {
-    setSelectedSlug(slug);
-  };
 
   return (
     <div className="w-full">
@@ -92,7 +130,7 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
           <div>
             <h2 className="text-3xl sm:text-4xl font-display text-plum">Choose a design</h2>
             <p className="text-sm text-muted mt-1">
-              Select your style to preview pricing, duration, and book instantly.
+              Select your style to explore details and book instantly.
             </p>
           </div>
           <Link href="/designs" className="link tap-link text-sm whitespace-nowrap self-start sm:self-auto inline-flex items-center gap-1">
@@ -123,31 +161,23 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
                     : "hover:bg-blush/40"
                 }`}
               >
-                {f.name}
+                {f.name} ({f.count})
               </button>
             );
           })}
         </div>
 
         {/* Designs Scroller / Grid */}
-        <div className="scroller scroller-bleed mt-2 pt-3 pb-4 gap-4" role="radiogroup" aria-label="Mehndi designs list">
+        <div className="scroller scroller-bleed mt-2 pt-3 pb-4 gap-4" aria-label="Mehndi designs list">
           {visibleDesigns.map((d) => {
-            const isSelected = d.slug === selected?.slug;
             const coverPhoto = d.photos?.[0];
             const art = previewArt(d);
 
             return (
-              <button
+              <Link
                 key={d.slug}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                onClick={() => handleSelectDesign(d.slug)}
-                className={`w-[clamp(140px,40vw,175px)] flex-none rounded-[var(--radius-md)] p-2.5 text-left transition-all ${
-                  isSelected
-                    ? "border-2 border-plum bg-white shadow-md ring-1 ring-plum/20"
-                    : "border hairline bg-white/80 hover:bg-white hover:border-rose shadow-xs"
-                }`}
+                href={`/designs/${d.slug}`}
+                className="w-[clamp(140px,40vw,175px)] flex-none rounded-[var(--radius-md)] border hairline bg-white/80 p-2.5 text-left shadow-xs transition-all hover:border-rose hover:bg-white"
               >
                 <div className="relative aspect-square w-full rounded-[6px] overflow-hidden bg-blush/50">
                   {coverPhoto ? (
@@ -165,70 +195,14 @@ export function DesignStudio({ designs, categories, heroSlides, initialSlug }: P
                 <p className="mt-2 text-xs font-semibold text-rose-deep truncate">{d.category_name}</p>
                 <p className="text-sm font-semibold text-plum-ink leading-snug line-clamp-1">{d.name}</p>
                 <div className="mt-1 flex items-baseline justify-between text-xs">
-                  <span className="font-semibold text-plum">From {formatPaise(d.base_price_paise)}</span>
+                  <span className="font-semibold text-plum">
+                    From {formatPaise(startingPriceById.get(d.id) ?? d.base_price_paise)}
+                  </span>
                 </div>
-              </button>
+              </Link>
             );
           })}
         </div>
-
-        {/* Selected Design Quick Details Panel */}
-        {selected && (
-          <div
-            ref={detailsRef}
-            className="mt-6 rounded-[var(--radius-lg)] border hairline bg-white p-5 sm:p-7 shadow-sm transition-all"
-          >
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="space-y-2 min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-rose-deep">
-                    {selected.category_name}
-                  </span>
-                  {selected.artist_name && (
-                    <>
-                      <span className="text-muted">•</span>
-                      <span className="text-xs text-plum font-semibold">
-                        by {selected.artist_name}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                <h3 className="text-2xl sm:text-3xl font-display text-plum">{selected.name}</h3>
-                <p className="text-sm text-muted max-w-2xl line-clamp-2">{selected.description}</p>
-
-                <div className="pt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                  <div>
-                    <span className="text-xs text-muted block">Starting price</span>
-                    <span className="text-xl font-bold text-plum">{formatPaise(selected.base_price_paise)}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action buttons */}
-              <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 flex-none min-w-[200px]">
-                {selected.status === "unavailable" || selected.artist_is_published === false ? (
-                  <span className="rounded-[var(--radius-sm)] border border-amber-300 bg-amber-50 p-2 text-center text-xs font-semibold text-amber-900">
-                    Not currently taking bookings
-                  </span>
-                ) : (
-                  <Link
-                    href={`/book/${selected.slug}`}
-                    className="btn btn-primary text-center justify-center py-3 text-sm shadow-sm"
-                  >
-                    Book this design
-                  </Link>
-                )}
-                <Link
-                  href={`/designs/${selected.slug}`}
-                  className="btn btn-secondary text-center justify-center py-2.5 text-sm"
-                >
-                  View full design details
-                </Link>
-              </div>
-            </div>
-          </div>
-        )}
       </section>
     </div>
   );

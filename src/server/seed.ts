@@ -2,7 +2,9 @@ import "server-only";
 import type { Db } from "./db";
 import { hashPassword } from "./crypto";
 import { HYDERABAD_LOCALITY_COORDS } from "../lib/geo";
-import type { PlacementCode, PlacementUnitMode } from "@/lib/pricing";
+import { RETIRED_CATEGORY_REMAP, type PlacementCode, type PlacementUnitMode } from "@/lib/pricing";
+
+export { RETIRED_CATEGORY_REMAP };
 
 export const categories = [
   ["arabic", "Arabic", "Flowing diagonal trails with bold florals and open skin."],
@@ -12,17 +14,6 @@ export const categories = [
   ["minimal-modern", "Minimalistic & Modern", "Light, clean and contemporary geometric or negative-space motifs."],
   ["jewelry-floral", "Jewelry & Floral", "Hand-harness cuffs, rings, roses and leafy vines."],
 ] as const;
-
-export const RETIRED_CATEGORY_REMAP: Record<string, string> = {
-  minimal: "minimal-modern",
-  modern: "minimal-modern",
-  floral: "jewelry-floral",
-  jewelry: "jewelry-floral",
-  engagement: "indian-traditional",
-  "full-hand": "indian-traditional",
-  "back-hand": "arabic",
-  feet: "indian-traditional",
-};
 
 export const categoryPlacementRates: ReadonlyArray<
   readonly [categorySlug: string, placementCode: PlacementCode, unitMode: PlacementUnitMode, rupees: number, minutes: number, active: boolean]

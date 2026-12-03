@@ -1,7 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/server/db";
 import { resolveCustomerIdForIdentity } from "@/server/auth-common";
-import { matchArtistForIdentity } from "@/server/artist-auth";
+import { findArtistForCustomer, matchArtistForIdentity } from "@/server/artist-auth";
+import { siteUrl } from "@/server/env";
 import {
   EmailAuthError,
   startEmailCodeChallenge,
@@ -207,5 +208,61 @@ describe("Direct Email & Google Authentication integration", () => {
         phoneVerified: false,
       }),
     ).toEqual({ artistId, reason: "email" });
+  });
+
+  it("resolves customer-linked artists after approval while rejecting unverified guests", async () => {
+    const db = await getDb();
+    const artistEmail = "post.approval@example.com";
+    const artistId = (
+      await db.query<{ id: string }>(
+        `INSERT INTO artists(slug, name, phone, email, status)
+         VALUES ('post-approval-artist', 'Post Approval', '+919000088888', $1, 'active')
+         RETURNING id`,
+        [artistEmail],
+      )
+    )[0].id;
+
+    // Unverified guest checkout session (no email_verified_at, no google_sub) must NOT resolve the artist
+    expect(
+      await findArtistForCustomer(db, {
+        email: artistEmail,
+        google_sub: null,
+        email_verified_at: null,
+      }),
+    ).toBeNull();
+
+    // Verified email customer resolves the approved artist and provisions linked user_id
+    const resolved = await findArtistForCustomer(db, {
+      email: artistEmail,
+      google_sub: null,
+      email_verified_at: new Date().toISOString(),
+    });
+    expect(resolved?.id).toBe(artistId);
+    expect(resolved?.status).toBe("active");
+    expect(resolved?.user_id).toBeTruthy();
+  });
+
+  it("resolves live siteUrl from environment variables without falling back to localhost on Vercel", () => {
+    const orig = {
+      NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+      VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL,
+      VERCEL_URL: process.env.VERCEL_URL,
+    };
+    try {
+      process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
+      process.env.VERCEL_PROJECT_PRODUCTION_URL = "vaishora.vercel.app";
+      process.env.VERCEL_URL = "vaishora-git-main.vercel.app";
+      expect(siteUrl()).toBe("https://vaishora.vercel.app");
+
+      process.env.NEXT_PUBLIC_SITE_URL = "https://custom.vaishora.in/";
+      expect(siteUrl()).toBe("https://custom.vaishora.in");
+    } finally {
+      if (orig.NEXT_PUBLIC_SITE_URL === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+      else process.env.NEXT_PUBLIC_SITE_URL = orig.NEXT_PUBLIC_SITE_URL;
+      if (orig.VERCEL_PROJECT_PRODUCTION_URL === undefined) delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+      else process.env.VERCEL_PROJECT_PRODUCTION_URL = orig.VERCEL_PROJECT_PRODUCTION_URL;
+      if (orig.VERCEL_URL === undefined) delete process.env.VERCEL_URL;
+      else process.env.VERCEL_URL = orig.VERCEL_URL;
+    }
   });
 });

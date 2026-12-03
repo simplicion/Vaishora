@@ -10,20 +10,24 @@ export function DesignCard({
   design,
   userLocality = null,
   userCoord = null,
+  startingPricePaise,
   priority = false,
 }: {
   design: StudioDesign;
   userLocality?: string | null;
   userCoord?: { lat: number; lng: number } | null;
+  startingPricePaise?: number;
   priority?: boolean;
 }) {
   void priority;
   const unavailable = design.status === "unavailable";
+  const displayPricePaise = startingPricePaise ?? design.base_price_paise;
 
   // Calculate distance & serving status if customer location is active
   const hasUserLocation = !!(userLocality || userCoord);
-  const isPlatformDesign = !design.artist_name || !design.localities?.length;
-  const prox = hasUserLocation && !isPlatformDesign
+  const isPlatformDesign = !design.artist_name;
+  const hasServiceAreas = !!(design.localities && design.localities.length > 0);
+  const prox = hasUserLocation && !isPlatformDesign && hasServiceAreas
     ? getProximityToAreas(userLocality, userCoord, design.localities || [], design.service_locations || [])
     : null;
 
@@ -114,7 +118,7 @@ export function DesignCard({
         <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-1 pt-2 sm:pt-3">
           <p>
             <span className="block text-xs text-muted">Starting from</span>
-            <span className="text-lg font-semibold text-plum">{formatPaise(design.base_price_paise)}</span>
+            <span className="text-lg font-semibold text-plum">{formatPaise(displayPricePaise)}</span>
           </p>
           {unavailable ? (
             <span className="text-xs text-muted sm:text-sm">Currently unavailable</span>

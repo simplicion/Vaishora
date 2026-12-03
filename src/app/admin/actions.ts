@@ -859,9 +859,9 @@ export async function reviewArtistAction(_: ActionState, form: FormData): Promis
           "Your artist account has been verified — you are now an official VAISHORA artist with full access to your artist portal.",
           "You can now list your mehndi designs with photos, category and applying areas — VAISHORA sets standardized transparent placement pricing automatically. Configure your working days and service areas to start receiving bookings.",
           "Every design you list is reviewed by our team before it goes live in the store, and you’ll get an email as soon as it’s published.",
-          "Sign in on the VAISHORA website with Google or email verification using this email address and you’ll be taken straight to your portal.",
+          "Your regular user profile stays unchanged — open the Artist portal anytime from your account or side menu.",
         ],
-        cta: { label: "Open my artist portal", path: "/account?artist=1" },
+        cta: { label: "Open my artist portal", path: "/artist-portal" },
       },
       reject: {
         subject: "Update on your VAISHORA artist application",

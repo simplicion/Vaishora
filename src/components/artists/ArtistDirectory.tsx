@@ -513,44 +513,42 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
 
       {/* 5. Artists Grid */}
       {filtered.length ? (
-        <div className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {filtered.map((a) => (
             <article
               key={a.id}
-              className={`card flex flex-col p-6 transition-all duration-300 hover:shadow-md ${
+              className={`card flex flex-col p-3.5 sm:p-5 transition-all duration-300 hover:shadow-md ${
                 !a.is_published ? "border-amber-200 bg-amber-50/20" : ""
               }`}
             >
-              <div className="flex items-center gap-4">
+              <div className="flex items-start gap-2.5 sm:gap-3.5">
                 {a.photo_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={a.photo_url}
                     alt={a.name}
-                    className="h-16 w-16 flex-none rounded-full object-cover ring-2 ring-plum/10"
+                    className="h-10 w-10 sm:h-13 sm:w-13 flex-none rounded-full object-cover ring-2 ring-plum/10"
                   />
                 ) : (
-                  <div className="grid h-16 w-16 flex-none place-items-center rounded-full bg-blush font-display text-2xl text-plum ring-2 ring-plum/10">
+                  <div className="grid h-10 w-10 sm:h-13 sm:w-13 flex-none place-items-center rounded-full bg-blush font-display text-base sm:text-xl text-plum ring-2 ring-plum/10">
                     {initials(a.name)}
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <h2 className="font-display text-2xl text-plum leading-tight truncate">
-                      <Link href={`/artists/${a.slug}`} className="hover:underline">
-                        {a.name}
-                      </Link>
-                    </h2>
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                  <h2 className="font-display text-lg sm:text-[1.35rem] text-plum leading-tight truncate">
+                    <Link href={`/artists/${a.slug}`} className="hover:underline">
+                      {a.name}
+                    </Link>
+                  </h2>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs">
                     {!a.is_published && (
-                      <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                      <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                         Not taking bookings
                       </span>
                     )}
                     {a.verified && (
                       <span className="inline-flex items-center gap-1 font-semibold text-success">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                           <polyline points="20 6 9 17 4 12" />
                         </svg>
                         <span>Verified</span>
@@ -558,7 +556,7 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
                     )}
                     {a.rating != null && a.review_count > 0 && (
                       <span className="inline-flex items-center gap-1 font-semibold text-plum">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="text-gold" aria-hidden>
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="text-gold" aria-hidden>
                           <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                         </svg>
                         <span>{a.rating} ({a.review_count})</span>
@@ -568,51 +566,53 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
                       <span className="text-muted">{a.experience_years} yrs exp</span>
                     )}
                   </div>
-                  <div className="mt-1">
+                  <div className="mt-1 hidden sm:block">
                     <SocialLinks instagram={a.instagram} facebook={a.facebook} youtube={a.youtube} />
                   </div>
                 </div>
               </div>
 
-              {a.bio && <p className="mt-4 text-sm text-muted line-clamp-3 flex-1">{a.bio}</p>}
+              {a.bio && <p className="mt-3 text-xs sm:text-sm text-muted line-clamp-2 flex-1">{a.bio}</p>}
 
               {a.specialties?.length > 0 && (
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {a.specialties.slice(0, 4).map((s) => (
+                <div className="mt-3 flex flex-wrap gap-1">
+                  {a.specialties.slice(0, 3).map((s) => (
                     <span
                       key={s}
-                      className="rounded-full bg-blush/60 px-2.5 py-0.5 text-xs text-plum font-medium"
+                      className="rounded-full bg-blush/60 px-2 py-0.5 text-[11px] sm:text-xs text-plum font-medium"
                     >
                       {s}
                     </span>
                   ))}
-                  {a.specialties.length > 4 && (
-                    <span className="rounded-full bg-blush/30 px-2 py-0.5 text-xs text-muted">
-                      +{a.specialties.length - 4}
+                  {a.specialties.length > 3 && (
+                    <span className="rounded-full bg-blush/30 px-2 py-0.5 text-[11px] sm:text-xs text-muted">
+                      +{a.specialties.length - 3}
                     </span>
                   )}
                 </div>
               )}
 
-              <div className="mt-5 border-t hairline pt-4 flex items-center justify-between gap-3">
-                <Link
-                  href={`/artists/${a.slug}`}
-                  className="btn btn-secondary text-xs flex-1 text-center justify-center py-2"
-                >
-                  View Profile & Designs
-                </Link>
-                {a.is_published ? (
+              <div className="mt-auto pt-3 sm:pt-4">
+                <div className="border-t hairline pt-3 flex flex-col gap-1.5 sm:gap-2">
                   <Link
-                    href={`/designs?artist=${a.slug}`}
-                    className="btn btn-primary text-xs flex-1 text-center justify-center py-2 shadow-xs"
+                    href={`/artists/${a.slug}`}
+                    className="btn btn-secondary btn-sm w-full justify-center"
                   >
-                    Book with {a.name.split(" ")[0]}
+                    View profile
                   </Link>
-                ) : (
-                  <span className="text-xs text-amber-800 bg-amber-50 px-2 py-1.5 rounded text-center flex-1 font-medium">
-                    Bookings paused
-                  </span>
-                )}
+                  {a.is_published ? (
+                    <Link
+                      href={`/designs?artist=${a.slug}`}
+                      className="btn btn-primary btn-sm w-full justify-center shadow-xs"
+                    >
+                      Book {a.name.split(" ")[0]}
+                    </Link>
+                  ) : (
+                    <span className="text-[11px] sm:text-xs text-amber-800 bg-amber-50 px-2 py-1.5 rounded text-center font-medium">
+                      Bookings paused
+                    </span>
+                  )}
+                </div>
               </div>
             </article>
           ))}

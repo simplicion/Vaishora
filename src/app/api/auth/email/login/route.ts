@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getDb } from "@/server/db";
-import { completeVerifiedSignIn, maskContact } from "@/server/auth-common";
+import { completeVerifiedSignIn, maskContact, resolveCustomerIdForIdentity } from "@/server/auth-common";
 import { startArtistSession } from "@/server/artist-auth";
 import { getCustomer, startCustomerSession } from "@/server/customer-auth";
 import { EmailAuthError, verifyEmailPasswordLogin } from "@/server/email-auth";
@@ -10,6 +10,7 @@ const schema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address").max(120),
   password: z.string().min(1, "Enter your password").max(128),
   as: z.enum(["auto", "customer"]).optional(),
+  artistMode: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {
@@ -27,7 +28,23 @@ export async function POST(req: Request) {
 
     if (res.kind === "artist") {
       await startArtistSession(res.artistId, { emailVerified: true });
-      return ok({ role: "artist", redirect: "/artist-portal" });
+      const artistName = (await db.query<{ name: string }>(`SELECT name FROM artists WHERE id = $1`, [res.artistId]))[0]?.name ?? null;
+      const customerId = await db.tx((q) =>
+        resolveCustomerIdForIdentity(q, {
+          provider: "email",
+          sub: "",
+          email: res.email,
+          emailVerified: true,
+          name: artistName,
+          phone: null,
+          phoneVerified: false,
+        }),
+      );
+      await startCustomerSession(customerId, db);
+      if (b.artistMode) {
+        return ok({ role: "artist", redirect: "/artist-portal" });
+      }
+      return ok({ role: "customer", customer: await getCustomer(customerId, db) });
     }
 
     if (res.customerId) {

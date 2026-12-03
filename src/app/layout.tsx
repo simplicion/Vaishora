@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Manrope } from "next/font/google";
+import { siteUrl } from "@/server/env";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -17,7 +18,7 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(siteUrl()),
   title: { default: "VAISHORA — Mehndi artists in Hyderabad, booked online", template: "%s · VAISHORA" },
   description:
     "Explore mehndi designs on an interactive 3D hand, see transparent prices and book a mehndi artist at home in Hyderabad.",

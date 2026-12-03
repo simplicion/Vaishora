@@ -59,7 +59,7 @@ export async function GET(req: Request) {
         phoneVerified: false,
         avatarUrl: claims.picture,
       },
-      { as: tx.as },
+      { as: tx.as, artistMode: tx.artistMode },
     );
 
     if (res.role === "artist") {

@@ -1,8 +1,24 @@
 // Pure pricing engine. The server is the only place that calls `computeQuote` for
 // money that is charged; the client receives quotes from /api/quote. All values in paise.
+import { formatPaise } from "./money";
 
 export type RuleGroup = "hands" | "side" | "coverage" | "addon" | "people";
 export type Region = "palm" | "back" | "palm_back" | "feet";
+
+export const RETIRED_CATEGORY_REMAP: Record<string, string> = {
+  minimal: "minimal-modern",
+  modern: "minimal-modern",
+  floral: "jewelry-floral",
+  jewelry: "jewelry-floral",
+  engagement: "indian-traditional",
+  "full-hand": "indian-traditional",
+  "back-hand": "arabic",
+  feet: "indian-traditional",
+};
+
+export function resolveCategorySlug(slug: string): string {
+  return RETIRED_CATEGORY_REMAP[slug] ?? slug;
+}
 
 export const PLACEMENT_CODES = [
   "front_palm",
@@ -171,6 +187,13 @@ export interface PricingSettings {
   advance_percent: number; // 0..100
   platform_fee_paise: number;
 }
+
+export const DEFAULT_PRICING_SETTINGS: PricingSettings = {
+  gst_enabled: false,
+  gst_rate_bp: 1800,
+  advance_percent: 30,
+  platform_fee_paise: 0,
+};
 
 export interface QuoteDesign {
   id: string;
@@ -568,4 +591,94 @@ export function computeQuote(
     },
     coupon: couponResult,
   };
+}
+
+export interface PlacementPriceQuote {
+  placement: PlacementCode;
+  label: string;
+  pricePaise: number;
+  durationMinutes: number;
+}
+
+export interface DesignPriceSummary {
+  startingPaise: number;
+  maxSinglePaise: number;
+  startingDurationMinutes: number;
+  placementQuotes: PlacementPriceQuote[];
+}
+
+/** Computes real starting and per-placement prices for a design using `computeQuote`. */
+export function computeDesignPriceSummary(
+  design: QuoteDesign,
+  rules: PricingRule[],
+  settings: PricingSettings,
+  placementCtx?: PlacementPricingContext,
+): DesignPriceSummary {
+  const availableRates = placementCtx ? activeRatesForDesign(design, placementCtx.rates) : [];
+  if (availableRates.length > 0) {
+    const placementQuotes: PlacementPriceQuote[] = availableRates.map((rate) => {
+      const q = computeQuote(
+        design,
+        rules,
+        settings,
+        { selections: [{ placement: rate.placement_code, quantity: 1 }] },
+        null,
+        undefined,
+        placementCtx,
+      );
+      return {
+        placement: rate.placement_code,
+        label: rate.short_label || rate.label || placementShortLabel(rate.placement_code),
+        pricePaise: q.total_paise,
+        durationMinutes: q.duration_minutes,
+      };
+    });
+    const sorted = [...placementQuotes].sort(
+      (a, b) => a.pricePaise - b.pricePaise || a.durationMinutes - b.durationMinutes,
+    );
+    return {
+      startingPaise: sorted[0].pricePaise,
+      maxSinglePaise: sorted[sorted.length - 1].pricePaise,
+      startingDurationMinutes: sorted[0].durationMinutes,
+      placementQuotes,
+    };
+  }
+  const fallback = computeQuote(design, rules, settings, {});
+  return {
+    startingPaise: fallback.total_paise,
+    maxSinglePaise: fallback.total_paise,
+    startingDurationMinutes: fallback.duration_minutes,
+    placementQuotes: [],
+  };
+}
+
+export interface RealPriceBracket {
+  id: string;
+  minPaise: number;
+  maxPaise: number;
+  label: string;
+}
+
+/** Builds up to 4 non-empty, non-overlapping price filter brackets from actual design prices. */
+export function buildRealPriceBrackets(pricesPaise: number[]): RealPriceBracket[] {
+  const unique = Array.from(new Set(pricesPaise.filter((p) => Number.isFinite(p) && p >= 0))).sort((a, b) => a - b);
+  if (!unique.length) return [];
+
+  const bucketCount = Math.min(4, unique.length);
+  const brackets: RealPriceBracket[] = [];
+  for (let i = 0; i < bucketCount; i++) {
+    const start = Math.floor((i * unique.length) / bucketCount);
+    const end = Math.floor(((i + 1) * unique.length) / bucketCount);
+    const slice = unique.slice(start, end);
+    if (!slice.length) continue;
+    const minPaise = slice[0];
+    const maxPaise = slice[slice.length - 1];
+    brackets.push({
+      id: minPaise === maxPaise ? `p-${minPaise}` : `${minPaise}-${maxPaise}`,
+      minPaise,
+      maxPaise,
+      label: minPaise === maxPaise ? formatPaise(minPaise) : `${formatPaise(minPaise)} – ${formatPaise(maxPaise)}`,
+    });
+  }
+  return brackets;
 }
