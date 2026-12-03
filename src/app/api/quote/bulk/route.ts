@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   try {
     const body = bulkQuoteRequestSchema.parse(await readJson(req));
     const db = await getDb();
-    const bulk = await quoteForBulk(db, body.items, body.couponCode);
+    const bulk = await quoteForBulk(db, body.items, body.couponCode, body.paymentMode);
     return ok({
       items: bulk.items.map((it) => ({
         itemId: it.itemId,

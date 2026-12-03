@@ -6,7 +6,7 @@ import { Design, getDesignBySlug, listCategoryBundleRules, listCategoryPlacement
 import { assignDistinctArtists, computeDaySlots, expireStaleHolds, type AssignmentRequestItem } from "./availability";
 import { bookingCode, sha256 } from "./crypto";
 import { appSecret } from "./env";
-import { computeQuote, Quote, QuoteCoupon, QuoteError, QuoteLine, QuoteOptions } from "@/lib/pricing";
+import { computeQuote, FULL_PAYMENT_DISCOUNT_PERCENT, PaymentMode, Quote, QuoteCoupon, QuoteError, QuoteLine, QuoteOptions } from "@/lib/pricing";
 import { assertTransition, BookingStatus } from "@/lib/booking-status";
 import type { BookingRequest, BulkBookingRequest } from "@/lib/schemas";
 import { istToUtc } from "@/lib/time";
@@ -119,6 +119,7 @@ export async function quoteForBulk(
   q: Queryable,
   items: Array<{ itemId: string; designSlug: string; options: QuoteOptions }>,
   couponCode?: string,
+  paymentMode: PaymentMode = "advance",
 ): Promise<BulkQuoteResult> {
   if (!items.length) throw new BookingError("Add at least one design to your cart.", "invalid", 400);
   const [settings, coupon] = await Promise.all([getSettings(q), findCoupon(q, couponCode)]);
@@ -134,19 +135,26 @@ export async function quoteForBulk(
 
   const groupSubtotal = rawItems.reduce((s, r) => s + r.subtotal, 0);
 
-  let groupDiscount = 0;
+  let couponDiscount = 0;
   let couponResult: Quote["coupon"] | null = null;
   if (couponCode) {
     if (!coupon) couponResult = { code: couponCode, applied: false, message: "This code is not valid or has expired." };
     else if (groupSubtotal < coupon.min_order_paise) {
       couponResult = { code: coupon.code, applied: false, message: `Valid on orders of ₹${coupon.min_order_paise / 100} or more.` };
     } else {
-      groupDiscount = coupon.kind === "percent" ? Math.round((groupSubtotal * coupon.value) / 100) : coupon.value;
-      if (coupon.max_discount_paise != null) groupDiscount = Math.min(groupDiscount, coupon.max_discount_paise);
-      groupDiscount = Math.min(Math.round(groupDiscount / 100) * 100, groupSubtotal);
+      couponDiscount = coupon.kind === "percent" ? Math.round((groupSubtotal * coupon.value) / 100) : coupon.value;
+      if (coupon.max_discount_paise != null) couponDiscount = Math.min(couponDiscount, coupon.max_discount_paise);
+      couponDiscount = Math.min(Math.round(couponDiscount / 100) * 100, groupSubtotal);
       couponResult = { code: coupon.code, applied: true, message: "Code applied." };
     }
   }
+
+  let fullDiscount = 0;
+  if (paymentMode === "full") {
+    const afterCoupon = Math.max(0, groupSubtotal - couponDiscount);
+    fullDiscount = Math.min(Math.round(((afterCoupon * FULL_PAYMENT_DISCOUNT_PERCENT) / 100) / 100) * 100, afterCoupon);
+  }
+  const groupDiscount = couponDiscount + fullDiscount;
 
   const groupFee = settings.platform_fee_paise;
   const groupTaxable = groupSubtotal - groupDiscount + groupFee;
@@ -154,11 +162,13 @@ export async function quoteForBulk(
   const groupTotal = groupTaxable + groupTax;
 
   const pct = Math.min(100, Math.max(0, settings.advance_percent));
-  let groupAdvance = Math.ceil((groupTotal * pct) / 100 / 100) * 100;
+  let groupAdvance = paymentMode === "full" ? groupTotal : Math.ceil((groupTotal * pct) / 100 / 100) * 100;
   groupAdvance = Math.min(groupTotal, Math.max(groupAdvance, groupTotal > 0 ? 100 : 0));
 
   const subtotals = rawItems.map((r) => r.subtotal);
-  const itemDiscounts = allocateProportionally(groupDiscount, subtotals);
+  const itemCouponDiscounts = allocateProportionally(couponDiscount, subtotals);
+  const itemFullDiscounts = allocateProportionally(fullDiscount, subtotals);
+  const itemDiscounts = rawItems.map((_, i) => itemCouponDiscounts[i] + itemFullDiscounts[i]);
   const itemFees = rawItems.map((_, i) => (i === 0 ? groupFee : 0));
   const itemTaxables = rawItems.map((r, i) => r.subtotal - itemDiscounts[i] + itemFees[i]);
   const itemTaxes = allocateProportionally(groupTax, itemTaxables);
@@ -167,8 +177,17 @@ export async function quoteForBulk(
 
   const builtItems: BulkItemQuoteResult[] = rawItems.map((r, i) => {
     const lines: QuoteLine[] = [...r.baseLines];
-    if (itemDiscounts[i] > 0 && couponResult?.applied) {
-      lines.push({ kind: "discount", code: couponResult.code, label: `Discount (${couponResult.code})`, quantity: 1, amount_paise: -itemDiscounts[i] });
+    if (itemCouponDiscounts[i] > 0 && couponResult?.applied) {
+      lines.push({ kind: "discount", code: couponResult.code, label: `Discount (${couponResult.code})`, quantity: 1, amount_paise: -itemCouponDiscounts[i] });
+    }
+    if (itemFullDiscounts[i] > 0) {
+      lines.push({
+        kind: "discount",
+        code: "full_online_5",
+        label: `Full online payment (${FULL_PAYMENT_DISCOUNT_PERCENT}% instant discount)`,
+        quantity: 1,
+        amount_paise: -itemFullDiscounts[i],
+      });
     }
     if (itemFees[i] > 0) {
       lines.push({ kind: "fee", code: "platform_fee", label: "Booking fee", quantity: 1, amount_paise: itemFees[i] });
@@ -558,6 +577,7 @@ export async function createBulkBooking(
         q,
         input.items.map((it) => ({ itemId: it.itemId, designSlug: it.designSlug, options: it.options })),
         input.couponCode,
+        input.paymentMode ?? "advance",
       );
       if (input.couponCode && !bulk.coupon?.applied) {
         throw new BookingError(bulk.coupon?.message ?? "Coupon is not valid.");

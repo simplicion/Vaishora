@@ -14,6 +14,7 @@ import { preloadRazorpay, startBookingCheckout } from "@/lib/payments/razorpay-c
 
 type BulkPaymentPhase = "idle" | "creating" | "opening" | "verifying";
 import {
+  FULL_PAYMENT_DISCOUNT_PERCENT,
   PLACEMENT_META,
   activeRatesForDesign,
   allowedSides,
@@ -22,6 +23,7 @@ import {
   placementShortLabel,
   type CategoryBundleRule,
   type CategoryPlacementRate,
+  type PaymentMode,
   type PlacementCode,
   type PricingRule,
   type Quote,
@@ -182,6 +184,7 @@ export function BulkBookingFlow({
 
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState("");
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>("advance");
   const [serverQuote, setServerQuote] = useState<BulkQuoteResponse | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState("");
@@ -338,6 +341,7 @@ export function BulkBookingFlow({
             designSlug: it.designSlug,
             options: it.options,
           })),
+          paymentMode,
           ...(appliedCoupon ? { couponCode: appliedCoupon } : {}),
         }),
       })
@@ -359,7 +363,7 @@ export function BulkBookingFlow({
     }, 120);
 
     return () => window.clearTimeout(timer);
-  }, [validItems, hasUnavailableItems, appliedCoupon]);
+  }, [validItems, hasUnavailableItems, appliedCoupon, paymentMode]);
 
   const quoteByItemId = useMemo(() => {
     const m = new Map<string, Quote>();
@@ -658,6 +662,7 @@ export function BulkBookingFlow({
           };
         }),
         ...(serverQuote?.coupon?.applied && appliedCoupon ? { couponCode: appliedCoupon } : {}),
+        paymentMode,
         address: {
           ...(address.id ? { id: address.id } : {}),
           line: addressText(address),
@@ -781,11 +786,14 @@ export function BulkBookingFlow({
   }
 
   const displaySubtotal = serverQuote?.subtotal_paise ?? optimisticQuotes.subtotal;
-  const displayDiscount = serverQuote?.discount_paise ?? 0;
+  const optimisticFullDiscount =
+    paymentMode === "full" ? Math.round(((displaySubtotal * FULL_PAYMENT_DISCOUNT_PERCENT) / 100) / 100) * 100 : 0;
+  const displayDiscount = serverQuote?.discount_paise ?? optimisticFullDiscount;
   const displayFee = serverQuote?.fee_paise ?? settings.platform_fee_paise;
   const displayTax = serverQuote?.tax_paise ?? 0;
-  const displayTotal = serverQuote?.total_paise ?? Math.max(0, displaySubtotal + displayFee);
-  const displayAdvance = serverQuote?.advance_paise ?? Math.round((displayTotal * settings.advance_percent) / 100);
+  const displayTotal = serverQuote?.total_paise ?? Math.max(0, displaySubtotal - displayDiscount + displayFee);
+  const displayAdvance =
+    serverQuote?.advance_paise ?? (paymentMode === "full" ? displayTotal : Math.round((displayTotal * settings.advance_percent) / 100));
   const displayBalance = serverQuote?.balance_paise ?? Math.max(0, displayTotal - displayAdvance);
   const displayDuration = serverQuote?.total_duration_minutes ?? optimisticQuotes.totalDuration;
   const uniqueArtists = new Set(validItems.map((it) => designsBySlug.get(it.designSlug)?.artist_name || "VAISHORA Studio")).size;
@@ -1607,7 +1615,48 @@ export function BulkBookingFlow({
                   })}
                 </ul>
 
-                <label className="flex items-start gap-2.5 text-xs text-muted cursor-pointer pt-2 border-t hairline">
+                <div className="space-y-2.5 pt-2 border-t hairline">
+                <p className="text-sm font-semibold text-plum-ink">Choose how you want to pay</p>
+                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Payment option">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={paymentMode === "advance"}
+                    onClick={() => setPaymentMode("advance")}
+                    className={`option-card rounded-[var(--radius-md)] border p-4 text-left transition-all ${
+                      paymentMode === "advance"
+                        ? "border-plum bg-blush/60 shadow-[0_0_0_1.5px_var(--color-plum)]"
+                        : "hairline bg-white hover:border-rose"
+                    }`}
+                  >
+                    <p className="font-semibold text-plum-ink">{settings.advance_percent}% Advance online</p>
+                    <p className="mt-1 text-xs text-muted leading-relaxed">
+                      Pay {settings.advance_percent}% now via Razorpay and the remaining {100 - settings.advance_percent}% to the artist after work (Cash / UPI).
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={paymentMode === "full"}
+                    onClick={() => setPaymentMode("full")}
+                    className={`option-card relative rounded-[var(--radius-md)] border p-4 text-left transition-all ${
+                      paymentMode === "full"
+                        ? "border-plum bg-blush/70 shadow-[0_0_0_1.5px_var(--color-plum)]"
+                        : "border-gold/60 bg-gradient-to-br from-blush/40 to-ivory hover:border-plum"
+                    }`}
+                  >
+                    <span className="inline-flex items-center rounded-full bg-plum px-2.5 py-0.5 text-[11px] font-semibold text-ivory">
+                      Save {FULL_PAYMENT_DISCOUNT_PERCENT}% instantly
+                    </span>
+                    <p className="mt-2 font-semibold text-plum-ink">Full online payment (100%)</p>
+                    <p className="mt-1 text-xs text-muted leading-relaxed">
+                      Pay 100% online now, get an instant {FULL_PAYMENT_DISCOUNT_PERCENT}% discount, and ₹0 due after work.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 text-xs text-muted cursor-pointer pt-2 border-t hairline">
                   <input
                     type="checkbox"
                     checked={acceptPolicy}
@@ -1674,7 +1723,11 @@ export function BulkBookingFlow({
                   disabled={submitting || !customer?.profile_complete || quoteLoading || !serverQuote}
                   onClick={submitBulkOrder}
                 >
-                  {submitting ? "Processing…" : `Pay ${formatPaise(displayAdvance)} advance`}
+                  {submitting
+                    ? "Processing…"
+                    : paymentMode === "full"
+                      ? `Pay ${formatPaise(displayAdvance)} (5% off)`
+                      : `Pay ${formatPaise(displayAdvance)} advance`}
                 </button>
               )}
             </div>

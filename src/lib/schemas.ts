@@ -22,6 +22,7 @@ export const quoteOptionsSchema = z.object({
   addons: z.array(z.string().max(40)).max(10).optional(),
   people: z.coerce.number().int().min(1).max(20).optional(),
   selections: z.array(quoteSelectionSchema).max(16).optional(),
+  paymentMode: z.enum(["advance", "full"]).optional(),
 });
 
 export const quoteRequestSchema = z.object({
@@ -81,6 +82,7 @@ export const bulkCartItemInputSchema = z.object({
 export const bulkQuoteRequestSchema = z.object({
   items: z.array(bulkCartItemInputSchema.pick({ itemId: true, designSlug: true, options: true })).min(1).max(12),
   couponCode: z.string().trim().toUpperCase().max(30).optional().or(z.literal("").transform(() => undefined)),
+  paymentMode: z.enum(["advance", "full"]).optional().default("advance"),
 });
 
 export const bulkSlotRequestSchema = z.object({
@@ -92,6 +94,7 @@ export const bulkSlotRequestSchema = z.object({
 export const bulkBookingRequestSchema = z.object({
   items: z.array(bulkCartItemInputSchema).min(1).max(12),
   couponCode: z.string().trim().toUpperCase().max(30).optional().or(z.literal("").transform(() => undefined)),
+  paymentMode: z.enum(["advance", "full"]).optional(),
   address: bookingRequestSchema.shape.address,
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   startMinute: z.coerce.number().int().min(0).max(1440).optional(),

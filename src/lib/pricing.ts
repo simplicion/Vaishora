@@ -210,6 +210,9 @@ export interface QuoteSelection {
   quantity: number; // 1 = one hand/leg side (or full pair package); 2 = both sides
 }
 
+export type PaymentMode = "advance" | "full";
+export const FULL_PAYMENT_DISCOUNT_PERCENT = 5;
+
 export interface QuoteOptions {
   hands?: string;
   side?: string;
@@ -217,6 +220,7 @@ export interface QuoteOptions {
   addons?: string[];
   people?: number;
   selections?: QuoteSelection[];
+  paymentMode?: PaymentMode;
 }
 
 export interface QuoteCoupon {
@@ -558,6 +562,23 @@ export function computeQuote(
     }
   }
 
+  const paymentMode: PaymentMode = opts.paymentMode === "full" ? "full" : "advance";
+  let fullOnlineDiscount = 0;
+  if (paymentMode === "full") {
+    const afterCoupon = Math.max(0, subtotal - discount);
+    fullOnlineDiscount = Math.min(roundRupee((afterCoupon * FULL_PAYMENT_DISCOUNT_PERCENT) / 100), afterCoupon);
+    if (fullOnlineDiscount > 0) {
+      discount += fullOnlineDiscount;
+      lines.push({
+        kind: "discount",
+        code: "full_online_5",
+        label: `Full online payment (${FULL_PAYMENT_DISCOUNT_PERCENT}% instant discount)`,
+        quantity: 1,
+        amount_paise: -fullOnlineDiscount,
+      });
+    }
+  }
+
   const fee = settings.platform_fee_paise;
   if (fee > 0) lines.push({ kind: "fee", code: "platform_fee", label: "Booking fee", quantity: 1, amount_paise: fee });
 
@@ -567,7 +588,7 @@ export function computeQuote(
 
   const total = taxable + tax;
   const pct = Math.min(100, Math.max(0, settings.advance_percent));
-  let advance = Math.ceil((total * pct) / 100 / 100) * 100;
+  let advance = paymentMode === "full" ? total : Math.ceil((total * pct) / 100 / 100) * 100;
   advance = Math.min(total, Math.max(advance, total > 0 ? 100 : 0));
 
   return {
@@ -588,6 +609,7 @@ export function computeQuote(
       addons: finalAddons,
       people,
       selections: finalSelections,
+      paymentMode,
     },
     coupon: couponResult,
   };

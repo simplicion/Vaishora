@@ -17,7 +17,7 @@ import type {
   Quote,
   QuoteSelection,
 } from "@/lib/pricing";
-import { activeRatesForDesign, allowedSides, computeQuote, defaultSelectionsForDesign } from "@/lib/pricing";
+import { activeRatesForDesign, allowedSides, computeQuote, defaultSelectionsForDesign, FULL_PAYMENT_DISCOUNT_PERCENT, type PaymentMode } from "@/lib/pricing";
 import { CustomerLite, QuickProfile, SignInCard } from "./CheckoutAccount";
 import { AddressBook } from "@/components/address/AddressBook";
 import { addressText, type PickedAddress } from "@/components/address/AddressPicker";
@@ -146,6 +146,7 @@ export function BookingFlow({
 
   const [coupon, setCoupon] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState("");
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>("advance");
   const [accept, setAccept] = useState(false);
   const [honeypot, setHoneypot] = useState("");
 
@@ -270,9 +271,9 @@ export function BookingFlow({
   const options = useMemo(
     () =>
       usePlacementMode
-        ? { selections, people }
-        : { hands, side: side || undefined, coverage: coverage || undefined, addons, people },
-    [usePlacementMode, selections, hands, side, coverage, addons, people],
+        ? { selections, people, paymentMode }
+        : { hands, side: side || undefined, coverage: coverage || undefined, addons, people, paymentMode },
+    [usePlacementMode, selections, hands, side, coverage, addons, people, paymentMode],
   );
 
   // Slots and the chosen time are only valid for the exact options, locality and date they were fetched for.
@@ -658,12 +659,12 @@ export function BookingFlow({
           </div>
           <div className="mt-2 rounded-[var(--radius-sm)] bg-blush/70 p-3 text-sm">
             <div className="flex justify-between font-semibold">
-              <span>Advance to pay now</span>
+              <span>{paymentMode === "full" ? "Pay online now (100%)" : "Advance to pay now"}</span>
               <span>{formatPaise(quote.advance_paise)}</span>
             </div>
             <div className="mt-0.5 flex justify-between text-muted">
-              <span>Balance to the artist at booking</span>
-              <span>{formatPaise(quote.balance_paise)}</span>
+              <span>Balance to the artist after work</span>
+              <span>{quote.balance_paise > 0 ? formatPaise(quote.balance_paise) : "₹0 (Paid in full)"}</span>
             </div>
           </div>
         </>
@@ -1196,6 +1197,47 @@ export function BookingFlow({
                 {quote.coupon && <p className={quote.coupon.applied ? "text-sm text-success" : "field-error"}>{quote.coupon.message}</p>}
               </div>
 
+              <div className="space-y-2.5">
+                <p className="text-sm font-semibold text-plum-ink">Choose how you want to pay</p>
+                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Payment option">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={paymentMode === "advance"}
+                    onClick={() => setPaymentMode("advance")}
+                    className={`option-card rounded-[var(--radius-md)] border p-4 text-left transition-all ${
+                      paymentMode === "advance"
+                        ? "border-plum bg-blush/60 shadow-[0_0_0_1.5px_var(--color-plum)]"
+                        : "hairline bg-white hover:border-rose"
+                    }`}
+                  >
+                    <p className="font-semibold text-plum-ink">{policy.advancePercent}% Advance online</p>
+                    <p className="mt-1 text-xs text-muted leading-relaxed">
+                      Pay {policy.advancePercent}% now via Razorpay and the remaining {100 - policy.advancePercent}% to the artist after work (Cash / UPI).
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={paymentMode === "full"}
+                    onClick={() => setPaymentMode("full")}
+                    className={`option-card relative rounded-[var(--radius-md)] border p-4 text-left transition-all ${
+                      paymentMode === "full"
+                        ? "border-plum bg-blush/70 shadow-[0_0_0_1.5px_var(--color-plum)]"
+                        : "border-gold/60 bg-gradient-to-br from-blush/40 to-ivory hover:border-plum"
+                    }`}
+                  >
+                    <span className="inline-flex items-center rounded-full bg-plum px-2.5 py-0.5 text-[11px] font-semibold text-ivory">
+                      Save {FULL_PAYMENT_DISCOUNT_PERCENT}% instantly
+                    </span>
+                    <p className="mt-2 font-semibold text-plum-ink">Full online payment (100%)</p>
+                    <p className="mt-1 text-xs text-muted leading-relaxed">
+                      Pay 100% online now, get an instant {FULL_PAYMENT_DISCOUNT_PERCENT}% discount, and ₹0 due after work.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
               <div className="rounded-[var(--radius-md)] border hairline bg-blush/40 p-4 text-sm">
                 <h3 className="font-sans text-base font-semibold text-plum-ink">Cancellation and refund policy</h3>
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
@@ -1246,7 +1288,13 @@ export function BookingFlow({
                 </button>
               ) : (
                 <button type="button" className="btn btn-primary" onClick={submit} disabled={submitting || !quote || !customer?.profile_complete || !addr}>
-                  {submitting ? (paymentPhase === "verifying" ? "Confirming payment…" : "Opening secure payment…") : `Pay ${quote ? formatPaise(quote.advance_paise) : ""} advance`}
+                  {submitting
+                    ? paymentPhase === "verifying"
+                      ? "Confirming payment…"
+                      : "Opening secure payment…"
+                    : paymentMode === "full"
+                      ? `Pay ${quote ? formatPaise(quote.advance_paise) : ""} (5% off)`
+                      : `Pay ${quote ? formatPaise(quote.advance_paise) : ""} advance`}
                 </button>
               )}
             </div>
