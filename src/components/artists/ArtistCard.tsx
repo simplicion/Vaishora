@@ -82,15 +82,20 @@ export function ArtistCard({
       {artist.bio && <p className="mt-2.5 text-xs sm:text-sm text-muted line-clamp-2">{artist.bio}</p>}
 
       {artist.specialties?.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
-          {artist.specialties.slice(0, 3).map((s) => (
+        <div className="mt-2.5 flex w-full flex-nowrap items-center justify-center gap-1 overflow-hidden">
+          {artist.specialties.slice(0, 2).map((s) => (
             <span
               key={s}
-              className="rounded-full bg-blush/65 px-2.5 py-0.5 text-[11px] font-medium text-plum-ink/85"
+              className="truncate rounded-full bg-blush/65 px-2 py-0.5 text-[10px] font-medium text-plum-ink/85"
             >
               {s}
             </span>
           ))}
+          {artist.specialties.length > 2 && (
+            <span className="flex-none rounded-full bg-blush/65 px-1.5 py-0.5 text-[10px] font-medium text-plum-ink/70">
+              +{artist.specialties.length - 2}
+            </span>
+          )}
         </div>
       )}
 
