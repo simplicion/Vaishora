@@ -1,4 +1,5 @@
 import "server-only";
+import { adminPortalOrigin, artistPortalOrigin, normalizeOriginUrl } from "@/lib/urls";
 
 const DEV_SECRET = "vaishora-dev-only-secret-change-me-0000000000";
 
@@ -9,37 +10,68 @@ export function appSecret(): string {
   return DEV_SECRET;
 }
 
-function normalizeOrigin(raw: string | undefined): string | null {
-  const v = (raw ?? "").trim();
-  if (!v) return null;
-  const withProto = /^https?:\/\//i.test(v) ? v : `https://${v}`;
-  try {
-    return new URL(withProto).origin;
-  } catch {
-    return null;
-  }
-}
-
 export function isLocalOrigin(origin: string): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
 }
 
 export function siteUrl(): string {
   const explicit =
-    normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL) ??
-    normalizeOrigin(process.env.SITE_URL) ??
-    normalizeOrigin(process.env.APP_URL) ??
-    normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL);
+    normalizeOriginUrl(process.env.NEXT_PUBLIC_SITE_URL) ??
+    normalizeOriginUrl(process.env.SITE_URL) ??
+    normalizeOriginUrl(process.env.APP_URL) ??
+    normalizeOriginUrl(process.env.NEXT_PUBLIC_APP_URL);
 
   const platform =
-    normalizeOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL) ??
-    normalizeOrigin(process.env.VERCEL_BRANCH_URL) ??
-    normalizeOrigin(process.env.VERCEL_URL);
+    normalizeOriginUrl(process.env.VERCEL_PROJECT_PRODUCTION_URL) ??
+    normalizeOriginUrl(process.env.VERCEL_BRANCH_URL) ??
+    normalizeOriginUrl(process.env.VERCEL_URL);
 
   if (explicit && !(isLocalOrigin(explicit) && platform)) {
     return explicit;
   }
   return platform ?? explicit ?? "http://localhost:3000";
+}
+
+/**
+ * Extracts the apex/registrable domain (e.g. `vaishora.com` from `www.vaishora.com`)
+ * for custom domains, or `null` for localhost / IPs / `.vercel.app`.
+ */
+export function customApexDomain(): string | null {
+  try {
+    const hostname = new URL(siteUrl()).hostname.toLowerCase();
+    if (!hostname || hostname === "localhost" || /^\d+\.\d+\.\d+\.\d+$/.test(hostname)) return null;
+    if (hostname.endsWith(".vercel.app") || hostname.endsWith(".localhost") || hostname.endsWith(".local")) return null;
+    const parts = hostname.split(".").filter(Boolean);
+    if (parts.length < 2) return null;
+    return parts.slice(-2).join(".");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Shared cookie domain (e.g. `.vaishora.com`) so auth sessions work across
+ * `vaishora.com`, `www.vaishora.com`, `artist.vaishora.com`, and `admin.vaishora.com`.
+ */
+export function sharedCookieDomain(): string | undefined {
+  if (process.env.NODE_ENV !== "production") return undefined;
+  const apex = customApexDomain();
+  if (!apex) return undefined;
+  return `.${apex}`;
+}
+
+/** Returns all configured public origins (storefront, artist portal, admin portal). */
+export function configuredPublicHosts(): string[] {
+  const hosts = new Set<string>();
+  for (const origin of [siteUrl(), artistPortalOrigin(), adminPortalOrigin()]) {
+    if (!origin) continue;
+    try {
+      hosts.add(new URL(origin).host.toLowerCase());
+    } catch {
+      /* ignore invalid */
+    }
+  }
+  return [...hosts];
 }
 
 export type PaymentProviderName = "razorpay" | "mock" | "none";

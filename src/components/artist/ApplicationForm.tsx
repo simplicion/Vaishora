@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MultiLocationPicker, type LocationTag } from "@/components/address/MultiLocationPicker";
 import { refreshSiteAccount, useSiteAccount } from "@/components/site/site-account";
+import { artistPortalHref } from "@/lib/urls";
 
 const DRAFT_KEY = "vsh_artist_apply_draft";
 
@@ -176,9 +177,9 @@ export function ApplicationForm() {
           <p className="mt-1 text-xs text-muted">
             Your normal customer profile and bookings stay as they are, and you can manage your artist work anytime in the Artist portal.
           </p>
-          <Link href="/artist-portal" className="btn btn-secondary btn-sm mt-3">
+          <a href={artistPortalHref()} className="btn btn-secondary btn-sm mt-3">
             Open artist portal
-          </Link>
+          </a>
         </div>
       )}
 

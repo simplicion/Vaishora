@@ -7,6 +7,7 @@ import { getDb } from "@/server/db";
 import { logoutAction } from "../actions";
 import { AdminNav, AdminSideNav, NavItem } from "@/components/admin/AdminNav";
 import { AdaptiveSkeleton } from "@/components/admin/AdaptiveSkeleton";
+import { mainSiteHref } from "@/lib/urls";
 
 export const metadata: Metadata = { title: { default: "Admin", template: "%s · VAISHORA Admin" }, robots: { index: false, follow: false } };
 
@@ -55,9 +56,9 @@ async function Shell({ children }: { children: React.ReactNode }) {
           <p className="truncate text-blush/80">
             {user.name} · <span className="capitalize">{user.role}</span>
           </p>
-          <Link href="/" className="block text-blush/80 hover:text-ivory">
+          <a href={mainSiteHref("/")} className="block text-blush/80 hover:text-ivory">
             View site ↗
-          </Link>
+          </a>
           {signOut}
         </div>
       </aside>
@@ -71,9 +72,9 @@ async function Shell({ children }: { children: React.ReactNode }) {
             <span className="font-display text-xl">Admin</span>
           </Link>
           <div className="ml-auto flex items-center gap-1 text-sm">
-            <Link href="/" className="inline-flex min-h-11 items-center px-2 text-blush/80 hover:text-ivory">
+            <a href={mainSiteHref("/")} className="inline-flex min-h-11 items-center px-2 text-blush/80 hover:text-ivory">
               View site
-            </Link>
+            </a>
             <form action={logoutAction}>
               <button className="min-h-11 rounded-[var(--radius-sm)] border border-white/20 px-3 hover:bg-white/10">Sign out</button>
             </form>

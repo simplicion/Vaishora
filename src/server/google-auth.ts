@@ -1,7 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import { hmacSha256Hex, randomToken, safeEqual } from "./crypto";
-import { appSecret, siteUrl } from "./env";
+import { appSecret, configuredPublicHosts, customApexDomain, siteUrl } from "./env";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -40,13 +40,14 @@ export function sanitizeNextPath(raw: string | null | undefined, fallback = "/ac
 }
 
 function isTrustedHost(host: string): boolean {
-  if (/^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i.test(host)) return true;
-  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/i.test(host)) return true;
-  try {
-    return host.toLowerCase() === new URL(siteUrl()).host.toLowerCase();
-  } catch {
-    return false;
-  }
+  const clean = host.toLowerCase().trim();
+  const hostname = clean.split(":")[0];
+  if (/^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i.test(clean)) return true;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/i.test(hostname)) return true;
+  if (configuredPublicHosts().includes(clean)) return true;
+  const apex = customApexDomain();
+  if (apex && (hostname === apex || hostname.endsWith(`.${apex}`))) return true;
+  return false;
 }
 
 export function resolveRequestOrigin(req: Request): string {

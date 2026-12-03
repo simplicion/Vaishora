@@ -8,6 +8,7 @@ import { PortalSideNav, PortalTabBar } from "@/components/artist/PortalNav";
 import { PortalLiveToggle } from "@/components/artist/PortalLiveToggle";
 import { initials } from "@/components/artists/ArtistCard";
 import { AdaptiveSkeleton } from "@/components/artist/AdaptiveSkeleton";
+import { mainSiteHref } from "@/lib/urls";
 import { artistSignOutAction } from "../actions";
 
 export const metadata: Metadata = { title: { default: "Artist portal", template: "%s · VAISHORA Artist" }, robots: { index: false, follow: false } };
@@ -51,9 +52,9 @@ async function Shell({ children }: { children: React.ReactNode }) {
               <span className="block truncate text-xs text-blush/80">{STATUS_LABEL[a.status]}</span>
             </span>
           </Link>
-          <Link href="/" className="block text-blush/80 hover:text-ivory">
+          <a href={mainSiteHref("/")} className="block text-blush/80 hover:text-ivory">
             VAISHORA website ↗
-          </Link>
+          </a>
           <form action={artistSignOutAction}>
             <button className="min-h-10 w-full rounded-[var(--radius-sm)] border border-white/20 px-3 hover:bg-white/10">Sign out</button>
           </form>

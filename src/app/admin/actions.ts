@@ -18,6 +18,7 @@ import { queueEmail } from "@/server/email";
 import { LedgerError, processPayout } from "@/server/ledger";
 import { replyToTicket, TICKET_PRIORITIES, TICKET_STATUSES } from "@/server/support";
 import { formatPaise } from "@/lib/money";
+import { adminPortalHref, artistPortalHref } from "@/lib/urls";
 import { applySnapshot, DesignSnapshot } from "@/server/design-revisions";
 import { PLACEMENT_CODES, deriveLegacyRegion, type PlacementCode } from "@/lib/pricing";
 
@@ -44,7 +45,7 @@ export async function loginAction(_: ActionState, form: FormData): Promise<Actio
   const user = await login(s(form.get("email")), s(form.get("password")));
   if (!user) return { error: "Email or password is incorrect.", email: s(form.get("email")) };
   await audit(user.id, "login", "user", user.id);
-  redirect(user.role === "artist" ? "/artist-portal" : "/admin");
+  redirect(user.role === "artist" ? artistPortalHref() : adminPortalHref());
 }
 
 export async function logoutAction() {

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { ApplicationForm } from "@/components/artist/ApplicationForm";
+import { artistPortalHref } from "@/lib/urls";
 
 export const metadata: Metadata = { title: "Become a VAISHORA artist" };
 
@@ -20,9 +20,9 @@ export default function BecomeArtistPage() {
         </ol>
         <p className="mt-6 text-sm">
           Already applied?{" "}
-          <Link href="/artist-portal" className="link">
+          <a href={artistPortalHref()} className="link">
             Open the artist portal
-          </Link>
+          </a>
         </p>
       </div>
       <ApplicationForm />

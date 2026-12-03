@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { getDb, Queryable } from "./db";
 import { randomToken, sha256 } from "./crypto";
+import { sharedCookieDomain } from "./env";
 
 // Customer accounts. Customers can sign in/sign up via Google OAuth or Email, or check out as a
 // guest; we keep our own signed/hashed session cookie (vsh_customer). Admin/staff/artist sessions
@@ -33,14 +34,24 @@ export async function startCustomerSession(customerId: string, q?: Queryable) {
   await db.query(`INSERT INTO customer_sessions(id, customer_id, expires_at) VALUES ($1, $2, $3)`, [sha256(token), customerId, expires.toISOString()]);
   await db.query(`UPDATE customers SET last_login_at = now() WHERE id = $1`, [customerId]);
   await db.query(`DELETE FROM customer_sessions WHERE expires_at < now()`);
-  (await cookies()).set(COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", expires });
+  const domain = sharedCookieDomain();
+  (await cookies()).set(COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    expires,
+    ...(domain ? { domain } : {}),
+  });
 }
 
 export async function endCustomerSession() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (token) await (await getDb()).query(`DELETE FROM customer_sessions WHERE id = $1`, [sha256(token)]);
-  jar.delete(COOKIE);
+  const domain = sharedCookieDomain();
+  if (domain) jar.delete({ name: COOKIE, path: "/", domain });
+  else jar.delete(COOKIE);
 }
 
 const currentCustomerCached = cache(async (): Promise<Customer | null> => {

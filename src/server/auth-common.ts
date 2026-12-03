@@ -1,6 +1,7 @@
 import "server-only";
 import type { Db, Queryable } from "./db";
 import { matchArtistForIdentity, startArtistSession, type ArtistMatchReason, type VerifiedIdentity } from "./artist-auth";
+import { artistPortalHref } from "@/lib/urls";
 import { getCustomer, startCustomerSession, type Customer } from "./customer-auth";
 
 export class AuthCommonError extends Error {
@@ -127,7 +128,7 @@ export async function completeVerifiedSignIn(
       passwordHash: opts.passwordHash ?? null,
     });
     if (opts.artistMode) {
-      return { role: "artist", redirect: "/artist-portal", artistId: match.artistId };
+      return { role: "artist", redirect: artistPortalHref(), artistId: match.artistId };
     }
   }
 

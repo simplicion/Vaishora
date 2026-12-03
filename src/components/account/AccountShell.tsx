@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Customer } from "@/server/customer-auth";
 import { currentArtist, type ArtistStatus } from "@/server/artist-auth";
 import { formatPhone } from "@/lib/format";
+import { artistPortalHref } from "@/lib/urls";
 
 const TABS = [
   { key: "bookings", href: "/account", label: "Bookings" },
@@ -32,6 +33,7 @@ export async function AccountShell({
   badge?: Partial<Record<AccountTab, number>>;
 }) {
   const artist = await currentArtist();
+  const artistHref = artistPortalHref();
   const initial = (customer.name || customer.email || "?").trim().charAt(0).toUpperCase();
   const statusInfo = artist ? ARTIST_STATUS_BADGE[artist.status] : null;
 
@@ -48,13 +50,13 @@ export async function AccountShell({
           </div>
         </div>
         {artist && statusInfo && (
-          <Link
-            href="/artist-portal"
+          <a
+            href={artistHref}
             className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] border border-plum/25 bg-white px-4 py-2 text-sm font-semibold text-plum shadow-2xs transition-colors hover:border-plum hover:bg-blush/35"
           >
             <span>Artist portal</span>
             <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${statusInfo.tone}`}>{statusInfo.label}</span>
-          </Link>
+          </a>
         )}
       </div>
       <nav className="mt-5 grid grid-cols-4 gap-1 rounded-[var(--radius-md)] bg-blush p-1" aria-label="My account">
@@ -71,8 +73,8 @@ export async function AccountShell({
         ))}
       </nav>
       {artist && statusInfo && (
-        <Link
-          href="/artist-portal"
+        <a
+          href={artistHref}
           className="mt-2.5 flex items-center justify-between gap-3 rounded-[var(--radius-md)] border hairline bg-white px-4 py-2.5 text-sm font-semibold text-plum transition-colors hover:border-rose hover:bg-blush/25"
         >
           <span className="flex items-center gap-2 min-w-0">
@@ -86,7 +88,7 @@ export async function AccountShell({
               <polyline points="12 5 19 12 12 19" />
             </svg>
           </span>
-        </Link>
+        </a>
       )}
       <div className="mt-6">{children}</div>
     </div>

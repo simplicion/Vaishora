@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthPanel, type ArtistCheck, type AuthMode, type AuthSuccessPayload } from "@/components/auth/AuthPanel";
 import { refreshSiteAccount } from "@/components/site/site-account";
+import { artistPortalHref } from "@/lib/urls";
 
 function artistHint(c: ArtistCheck | undefined): string {
   const who = [c?.email, c?.phone].filter(Boolean).join(" / ");
@@ -57,7 +58,7 @@ export function AccountAuthCard({
 
   async function handleAuthenticated(payload: AuthSuccessPayload) {
     if (payload.role === "artist") {
-      window.location.assign(payload.redirect ?? "/artist-portal");
+      window.location.assign(payload.redirect ?? artistPortalHref());
       return;
     }
     if (artistMode) {
@@ -82,7 +83,7 @@ export function AccountAuthCard({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error ?? "Sign-in could not be completed.");
-      window.location.assign(json.redirect ?? "/artist-portal");
+      window.location.assign(json.redirect ?? artistPortalHref());
     } catch (err) {
       setError((err as Error).message);
     } finally {

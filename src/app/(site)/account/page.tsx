@@ -14,6 +14,7 @@ import { formatIstDate, formatIstTime } from "@/lib/time";
 import { AccountAuthCard } from "./AccountAuthCard";
 import { AccountShell } from "@/components/account/AccountShell";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
+import { artistPortalHref } from "@/lib/urls";
 import { REVIEW_ALLOWED_SQL } from "@/server/reviews";
 
 export const metadata: Metadata = { title: "My account", robots: { index: false } };
@@ -38,7 +39,7 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
   await connection();
   const sp = await searchParams;
   const nextPath = sanitizeNextPath(sp.next, "/account");
-  if (sp.artist && (await currentArtist())) redirect("/artist-portal");
+  if (sp.artist && (await currentArtist())) redirect(artistPortalHref());
   const me = await currentCustomer();
   if (!me || sp.artist)
     return (

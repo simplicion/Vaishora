@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { getDb, Queryable } from "./db";
 import { COOKIE as ADMIN_SESSION_COOKIE } from "./auth";
 import { hashPassword, randomToken, sha256 } from "./crypto";
+import { sharedCookieDomain } from "./env";
+import { mainSiteHref } from "@/lib/urls";
 
 // Artists sign in with Google OAuth or verified Email Auth, matched to their application by verified
 // email (and, after the first Google sign-in, by the bound Google subject). They receive a dedicated
@@ -105,12 +107,14 @@ export async function startArtistSessionCookie(userId: string) {
   const expires = new Date(Date.now() + ARTIST_SESSION_DAYS * 86400_000);
   await db.query(`INSERT INTO sessions(id, user_id, expires_at) VALUES ($1, $2, $3)`, [sha256(token), userId, expires.toISOString()]);
   await db.query(`DELETE FROM sessions WHERE expires_at < now()`);
+  const domain = sharedCookieDomain();
   (await cookies()).set(ARTIST_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     expires,
+    ...(domain ? { domain } : {}),
   });
 }
 
@@ -121,7 +125,9 @@ export async function logoutArtist() {
     const db = await getDb();
     await db.query(`DELETE FROM sessions WHERE id = $1`, [sha256(token)]);
   }
-  jar.delete(ARTIST_COOKIE);
+  const domain = sharedCookieDomain();
+  if (domain) jar.delete({ name: ARTIST_COOKIE, path: "/", domain });
+  else jar.delete(ARTIST_COOKIE);
 }
 
 async function ensureArtistUser(
@@ -298,7 +304,7 @@ export const currentArtist = cache(async (): Promise<ArtistAccount | null> => {
 /** For artist pages and actions. `active` additionally requires an approved, non-suspended artist. */
 export async function requireArtist(opts: { active?: boolean } = {}): Promise<ArtistAccount> {
   const a = await currentArtist();
-  if (!a) redirect("/account?artist=1");
+  if (!a) redirect(mainSiteHref("/account?artist=1"));
   if (opts.active && a.status !== "active") redirect("/artist-portal");
   return a;
 }

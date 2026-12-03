@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { artistPortalHref } from "@/lib/urls";
 import { getDb } from "@/server/db";
 import { safeEqual } from "@/server/crypto";
 import { AuthCommonError, completeVerifiedSignIn } from "@/server/auth-common";
@@ -63,7 +64,7 @@ export async function GET(req: Request) {
     );
 
     if (res.role === "artist") {
-      return NextResponse.redirect(new URL("/artist-portal", origin), 302);
+      return NextResponse.redirect(new URL(artistPortalHref(), origin), 302);
     }
 
     if (tx.artistMode) {

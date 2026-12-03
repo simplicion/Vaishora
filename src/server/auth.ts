@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "./db";
 import { randomToken, sha256, verifyPassword } from "./crypto";
+import { sharedCookieDomain } from "./env";
 
 export type Role = "admin" | "staff" | "artist";
 
@@ -39,12 +40,14 @@ export async function startSession(userId: string) {
   const expires = new Date(Date.now() + SESSION_DAYS * 86400_000);
   await db.query(`INSERT INTO sessions(id, user_id, expires_at) VALUES ($1, $2, $3)`, [sha256(token), userId, expires.toISOString()]);
   await db.query(`DELETE FROM sessions WHERE expires_at < now()`);
+  const domain = sharedCookieDomain();
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     expires,
+    ...(domain ? { domain } : {}),
   });
 }
 
@@ -55,7 +58,9 @@ export async function logout() {
     const db = await getDb();
     await db.query(`DELETE FROM sessions WHERE id = $1`, [sha256(token)]);
   }
-  jar.delete(COOKIE);
+  const domain = sharedCookieDomain();
+  if (domain) jar.delete({ name: COOKIE, path: "/", domain });
+  else jar.delete(COOKIE);
 }
 
 export async function currentUser(): Promise<SessionUser | null> {

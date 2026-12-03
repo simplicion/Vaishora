@@ -50,7 +50,9 @@ jobs:
       PGLITE_DIR: /tmp/vaishora-ci-pglite
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       APP_SECRET: ${{ secrets.APP_SECRET || 'vaishora-ci-build-placeholder-secret-32chars' }}
-      NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://vaishora.com' }}
+      NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000' }}
+      NEXT_PUBLIC_ARTIST_URL: ${{ vars.NEXT_PUBLIC_ARTIST_URL || '' }}
+      NEXT_PUBLIC_ADMIN_URL: ${{ vars.NEXT_PUBLIC_ADMIN_URL || '' }}
       NEXT_PUBLIC_SUPPORT_PHONE: ${{ vars.NEXT_PUBLIC_SUPPORT_PHONE || '' }}
       NEXT_PUBLIC_SUPPORT_WHATSAPP: ${{ vars.NEXT_PUBLIC_SUPPORT_WHATSAPP || '' }}
       NEXT_PUBLIC_SUPPORT_EMAIL: ${{ vars.NEXT_PUBLIC_SUPPORT_EMAIL || '' }}
