@@ -64,11 +64,20 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
       ).startingPaise
     : undefined;
 
+  const isPreConfirmPaid =
+    b.status === "paid" ||
+    b.status === "awaiting_artist_assignment" ||
+    b.status === "awaiting_artist_confirmation";
+  const displayStatusLabel = isPreConfirmPaid ? "Order confirmed" : STATUS_LABEL[b.status];
+  const displayNextStep = isPreConfirmPaid
+    ? "Payment received. Your booking is confirmed and scheduled for your selected date and time."
+    : STATUS_NEXT_STEP[b.status];
+
   return (
     <div className="container-v max-w-3xl py-8 md:py-12">
       {confirmedish && sp.new && (
         <p className="mb-4 rounded-[var(--radius-sm)] bg-success/10 px-4 py-3 text-sm font-semibold text-success" role="status">
-          Payment received. Your booking is recorded.
+          Payment received. Your booking is confirmed.
         </p>
       )}
       {b.status === "pending_payment" && sp.pay === "retry" && (
@@ -79,7 +88,7 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
       <p className="text-sm text-muted">Booking ID</p>
       <h1 className="text-4xl md:text-5xl tracking-wide">{b.code}</h1>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-2 rounded-full bg-blush px-3 py-1 text-sm font-semibold text-plum">{STATUS_LABEL[b.status]}</span>
+        <span className="inline-flex items-center gap-2 rounded-full bg-blush px-3 py-1 text-sm font-semibold text-plum">{displayStatusLabel}</span>
         {b.group_id && b.group_code && (
           <Link
             href={`/booking/bulk/${bookingGroupAccessToken(b.group_id)}`}
@@ -89,7 +98,7 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
           </Link>
         )}
       </div>
-      <p className="mt-3 max-w-xl text-muted">{STATUS_NEXT_STEP[b.status]}</p>
+      <p className="mt-3 max-w-xl text-muted">{displayNextStep}</p>
 
       {b.status === "pending_payment" && (
         <div className="mt-6">
@@ -119,7 +128,7 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
       <div className="mt-8 grid gap-6 sm:grid-cols-[minmax(0,260px)_1fr] sm:items-start">
         {design && (
           <div className="min-w-0">
-            <DesignCard design={design} startingPricePaise={startingPricePaise} priority />
+            <DesignCard design={design} startingPricePaise={startingPricePaise} priority showAddToCart={false} />
           </div>
         )}
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -137,7 +146,7 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
           </div>
           <div>
             <dt className="text-muted">Artist</dt>
-            <dd className="font-semibold">{b.status === "confirmed" || b.status === "in_progress" || b.status === "completed" ? b.artist_name : "Shown once the artist confirms"}</dd>
+            <dd className="font-semibold">{b.artist_name || "Assigned shortly"}</dd>
           </div>
           <div className="sm:col-span-2">
             <dt className="text-muted">Address</dt>

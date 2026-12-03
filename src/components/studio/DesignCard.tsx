@@ -13,12 +13,14 @@ export function DesignCard({
   userCoord = null,
   startingPricePaise,
   priority = false,
+  showAddToCart = true,
 }: {
   design: StudioDesign;
   userLocality?: string | null;
   userCoord?: { lat: number; lng: number } | null;
   startingPricePaise?: number;
   priority?: boolean;
+  showAddToCart?: boolean;
 }) {
   const unavailable = design.status === "unavailable";
   const displayPricePaise = startingPricePaise ?? design.base_price_paise;
@@ -127,7 +129,7 @@ export function DesignCard({
             <span className="text-xs text-muted sm:text-sm">Currently unavailable</span>
           ) : null}
         </div>
-        {!unavailable && !(design.artist_id && design.artist_is_published === false) ? (
+        {showAddToCart && !unavailable && !(design.artist_id && design.artist_is_published === false) ? (
           <div className="relative z-10 mt-2.5 sm:mt-3">
             <AddToCartButton design={design} variant="card" className="w-full justify-center" />
           </div>
