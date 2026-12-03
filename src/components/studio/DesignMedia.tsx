@@ -91,6 +91,8 @@ export function DesignMedia({
 function Carousel({ name, photos, videoId }: { name: string; photos: string[]; videoId: string | null }) {
   const track = useRef<HTMLUListElement>(null);
   const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const pauseUntilRef = useRef(0);
   const count = photos.length + (videoId ? 1 : 0);
 
   useEffect(() => {
@@ -101,10 +103,27 @@ function Carousel({ name, photos, videoId }: { name: string; photos: string[]; v
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
 
-  const go = (i: number) => {
+  const go = (i: number, manual = false) => {
     const el = track.current;
-    if (el) el.scrollTo({ left: Math.max(0, Math.min(count - 1, i)) * el.clientWidth, behavior: "smooth" });
+    if (!el || count <= 1) return;
+    if (manual) pauseUntilRef.current = Date.now() + 6000;
+    const target = ((i % count) + count) % count;
+    el.scrollTo({ left: target * el.clientWidth, behavior: "smooth" });
   };
+
+  useEffect(() => {
+    if (count <= 1 || paused) return;
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const id = window.setInterval(() => {
+      if (Date.now() < pauseUntilRef.current) return;
+      const el = track.current;
+      if (!el) return;
+      const current = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+      const next = (current + 1) % count;
+      el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+    }, 3500);
+    return () => window.clearInterval(id);
+  }, [count, paused]);
 
   if (count === 0) {
     return (
@@ -115,7 +134,22 @@ function Carousel({ name, photos, videoId }: { name: string; photos: string[]; v
   }
 
   return (
-    <div className="absolute inset-0" role="region" aria-roledescription="carousel" aria-label={`Video and photos of ${name}`}>
+    <div
+      className="absolute inset-0"
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={`Video and photos of ${name}`}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
+      onTouchStart={() => {
+        pauseUntilRef.current = Date.now() + 6000;
+      }}
+      onWheel={() => {
+        pauseUntilRef.current = Date.now() + 6000;
+      }}
+    >
       <ul ref={track} className="flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {videoId && (
           <li className="relative h-full w-full flex-none snap-center" aria-roledescription="slide" aria-label={`Video, 1 of ${count}`}>
@@ -134,15 +168,32 @@ function Carousel({ name, photos, videoId }: { name: string; photos: string[]; v
       </ul>
       {count > 1 && (
         <>
-          <button type="button" aria-label="Previous" onClick={() => go(index - 1)} disabled={index === 0} className="absolute top-1/2 left-2 z-10 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-ivory/90 text-plum shadow disabled:opacity-0 sm:grid">
+          <button
+            type="button"
+            aria-label="Previous"
+            onClick={() => go(index - 1, true)}
+            className="absolute top-1/2 left-2 z-10 grid h-9 w-9 sm:h-10 sm:w-10 -translate-y-1/2 place-items-center rounded-full bg-ivory/90 text-plum shadow transition-opacity hover:bg-ivory"
+          >
             ‹
           </button>
-          <button type="button" aria-label="Next" onClick={() => go(index + 1)} disabled={index === count - 1} className="absolute top-1/2 right-2 z-10 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-ivory/90 text-plum shadow disabled:opacity-0 sm:grid">
+          <button
+            type="button"
+            aria-label="Next"
+            onClick={() => go(index + 1, true)}
+            className="absolute top-1/2 right-2 z-10 grid h-9 w-9 sm:h-10 sm:w-10 -translate-y-1/2 place-items-center rounded-full bg-ivory/90 text-plum shadow transition-opacity hover:bg-ivory"
+          >
             ›
           </button>
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center gap-1.5" aria-hidden>
+          <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center gap-1.5">
             {Array.from({ length: count }, (_, i) => (
-              <span key={i} className={`h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-ivory" : "w-1.5 bg-ivory/55"}`} />
+              <button
+                key={i}
+                type="button"
+                aria-label={`Go to slide ${i + 1}`}
+                aria-current={i === index ? "true" : undefined}
+                onClick={() => go(i, true)}
+                className={`h-2 rounded-full transition-all ${i === index ? "w-6 bg-ivory" : "w-2 bg-ivory/55 hover:bg-ivory/80"}`}
+              />
             ))}
           </div>
         </>
