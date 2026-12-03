@@ -167,22 +167,22 @@ export function DesignStudio({
           })}
         </div>
 
-        {/* Designs Scroller / Grid */}
-        <div className="scroller scroller-bleed mt-2 py-3 gap-4" aria-label="Mehendi designs list">
+        {/* Designs Grid (2 cols on mobile, 4 cards per row on desktop) */}
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4" aria-label="Mehendi designs list">
           {visibleDesigns.map((d) => {
-            const coverPhoto = d.photos?.[0];
             const art = previewArt(d);
+            const coverPhoto = d.photos?.[0] ?? (!art ? (d.assets?.palm_photo ?? d.assets?.back_photo) : undefined);
 
             return (
               <Link
                 key={d.slug}
                 href={`/designs/${d.slug}`}
-                className="w-[clamp(140px,40vw,175px)] flex-none rounded-[var(--radius-md)] border hairline bg-white/80 p-2.5 text-left shadow-xs transition-all hover:border-rose hover:bg-white"
+                className="group min-w-0 rounded-[var(--radius-md)] border hairline bg-white/80 p-2.5 sm:p-3 text-left shadow-xs transition-all hover:border-rose hover:bg-white hover:shadow-sm"
               >
                 <div className="relative aspect-square w-full rounded-[6px] overflow-hidden bg-blush/50">
                   {coverPhoto ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={coverPhoto} alt={d.name} className="h-full w-full object-cover" />
+                    <img src={coverPhoto} alt={d.name} className="h-full w-full object-cover transition-transform duration-500 ease-[var(--ease-out-soft)] group-hover:scale-[1.03]" />
                   ) : (
                     <HandIllustration side={previewSide(d)} art={art} />
                   )}
@@ -192,9 +192,9 @@ export function DesignStudio({
                     </span>
                   )}
                 </div>
-                <p className="mt-2 text-xs font-semibold text-rose-deep truncate">{d.category_name}</p>
-                <p className="text-sm font-semibold text-plum-ink leading-snug line-clamp-1">{d.name}</p>
-                <div className="mt-1 flex items-baseline justify-between text-xs">
+                <p className="mt-2.5 text-xs font-semibold text-rose-deep truncate">{d.category_name}</p>
+                <p className="text-sm sm:text-base font-semibold text-plum-ink leading-snug line-clamp-1">{d.name}</p>
+                <div className="mt-1 flex items-baseline justify-between text-xs sm:text-sm">
                   <span className="font-semibold text-plum">
                     From {formatPaise(startingPriceById.get(d.id) ?? d.base_price_paise)}
                   </span>
