@@ -194,6 +194,7 @@ export function BulkBookingFlow({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [paymentPhase, setPaymentPhase] = useState<BulkPaymentPhase>("idle");
+  const [createdOrder, setCreatedOrder] = useState<{ groupToken: string; groupCode?: string } | null>(null);
 
   const handRules = useMemo(() => rules.filter((r) => r.active && r.group_code === "hands"), [rules]);
   const sideRules = useMemo(() => rules.filter((r) => r.active && r.group_code === "side"), [rules]);
@@ -699,7 +700,8 @@ export function BulkBookingFlow({
         throw new Error(json.error ?? "Could not create booking");
       }
 
-      // Clear cart and draft once the hold is safely created in DB.
+      // Keep checkout status visible while Razorpay is open and during redirect so the empty-cart view never flashes.
+      setCreatedOrder({ groupToken: json.groupToken, groupCode: json.groupCode });
       clearBulkCart();
       if (typeof window !== "undefined") {
         window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -718,6 +720,35 @@ export function BulkBookingFlow({
       setSubmitError((e as Error).message);
       setSubmitting(false);
     }
+  }
+
+  if (createdOrder) {
+    return (
+      <div className="container-v py-12 md:py-16">
+        <div className="mx-auto max-w-lg card p-8 text-center space-y-4">
+          <p className="eyebrow">Order {createdOrder.groupCode ?? "reserved"}</p>
+          <h1 className="text-3xl text-plum">
+            {paymentPhase === "opening"
+              ? "Complete your payment"
+              : paymentPhase === "verifying"
+                ? "Confirming your payment…"
+                : "Opening your order…"}
+          </h1>
+          <p className="text-sm text-muted leading-relaxed">
+            {paymentPhase === "opening"
+              ? "Your slots are reserved. Finish the advance payment in the Razorpay window to confirm all bookings."
+              : paymentPhase === "verifying"
+                ? "Please wait a moment while we verify your payment with Razorpay."
+                : "Your slots are reserved. Taking you to your order page…"}
+          </p>
+          <div className="pt-2">
+            <Link href={`/booking/bulk/${createdOrder.groupToken}`} className="btn btn-primary">
+              View order &amp; pay
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   // Empty cart view

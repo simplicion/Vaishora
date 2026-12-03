@@ -1,6 +1,9 @@
 import "server-only";
 import { getDb, Queryable } from "../db";
 import { BookingError, getBookingByToken, getBookingGroupByToken, recordStatus, transitionBooking } from "../bookings";
+import { notifyTeam, queueEmail } from "../email";
+import { formatPaise } from "@/lib/money";
+import { formatIstDate, formatIstTime } from "@/lib/time";
 import { getPaymentProvider, PaymentProvider, PaymentProviderError, ProviderPayment } from "./provider";
 import type { BookingStatus } from "@/lib/booking-status";
 
@@ -124,9 +127,11 @@ async function finalizePaidBooking(
       artistId ? "Artist requested; waiting for their confirmation" : "Needs manual artist assignment",
     );
     await queueNotifications(q, b.id);
+    return true;
   } else {
     // Captured payment for a booking that is already cancelled/refunded etc. — flag for the team.
     await recordStatus(q, b.id, b.status, b.status, { type: actor }, `Payment ${paymentId} captured while booking was ${b.status}; review required`);
+    return false;
   }
 }
 
@@ -172,11 +177,14 @@ export async function applyPayment(q: Queryable, p: ProviderPayment, actor: "sys
       [pay.booking_group_id],
     );
     let couponCounted = false;
+    let finalizedCount = 0;
     for (const b of children) {
       const shouldCountCoupon = !couponCounted && !!(b.coupon_id || grp?.coupon_id);
-      await finalizePaidBooking(q, b, actor, p.id, shouldCountCoupon);
+      const finalized = await finalizePaidBooking(q, b, actor, p.id, shouldCountCoupon);
+      if (finalized) finalizedCount++;
       if (shouldCountCoupon) couponCounted = true;
     }
+    if (finalizedCount > 0) await queueGroupPaidEmails(q, pay.booking_group_id);
     return { outcome: "captured" as const, bookingId: children[0]?.id ?? null, bookingGroupId: pay.booking_group_id };
   }
 
@@ -184,8 +192,148 @@ export async function applyPayment(q: Queryable, p: ProviderPayment, actor: "sys
     `SELECT id, status, artist_id, coupon_id FROM bookings WHERE id = $1 FOR UPDATE`,
     [pay.booking_id],
   ))[0];
-  await finalizePaidBooking(q, b, actor, p.id, true);
+  const finalized = await finalizePaidBooking(q, b, actor, p.id, true);
+  if (finalized) await queueBookingPaidEmails(q, b.id);
   return { outcome: "captured" as const, bookingId: b.id, bookingGroupId: null };
+}
+
+async function queueBookingPaidEmails(q: Queryable, bookingId: string) {
+  const r = (
+    await q.query<{
+      code: string;
+      starts_at: string;
+      total_paise: number;
+      advance_paise: number;
+      artist_id: string | null;
+      customer_name: string;
+      customer_phone: string | null;
+      customer_email: string | null;
+      design_name: string;
+      locality_name: string;
+      artist_name: string | null;
+    }>(
+      `SELECT b.code, b.starts_at, b.total_paise, b.advance_paise, b.artist_id,
+              c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
+              d.name AS design_name, l.name AS locality_name, ar.name AS artist_name
+       FROM bookings b
+       JOIN customers c ON c.id = b.customer_id
+       JOIN designs d ON d.id = b.design_id
+       JOIN localities l ON l.id = b.locality_id
+       LEFT JOIN artists ar ON ar.id = b.artist_id
+       WHERE b.id = $1`,
+      [bookingId],
+    )
+  )[0];
+  if (!r) return;
+
+  const when = `${formatIstDate(r.starts_at)} at ${formatIstTime(r.starts_at)} (IST)`;
+  if (r.customer_email) {
+    queueEmail({
+      to: r.customer_email,
+      template: "booking_paid_customer",
+      bookingId,
+      subject: `Advance paid for booking ${r.code} — ${formatIstDate(r.starts_at)}`,
+      heading: "Your advance payment is confirmed",
+      paragraphs: [
+        `Hi ${r.customer_name}, we've received your advance of ${formatPaise(r.advance_paise)} for booking ${r.code}.`,
+        `${r.design_name} in ${r.locality_name} on ${when}. Total: ${formatPaise(r.total_paise)} (remaining balance: ${formatPaise(Math.max(0, r.total_paise - r.advance_paise))}).`,
+        r.artist_name
+          ? `We've notified ${r.artist_name} and will email you as soon as they confirm.`
+          : "Our team is assigning an artist to your booking and will confirm shortly.",
+      ],
+      cta: { label: "View your bookings", path: "/account" },
+    });
+  }
+
+  notifyTeam({
+    template: "booking_paid_admin",
+    artistId: r.artist_id,
+    subject: `Paid booking ${r.code} (${formatPaise(r.advance_paise)})`,
+    heading: `New paid booking ${r.code}`,
+    paragraphs: [
+      `Customer: ${r.customer_name}${r.customer_phone ? ` (${r.customer_phone})` : ""}`,
+      `Session: ${r.design_name} in ${r.locality_name} on ${when}`,
+      `Advance paid: ${formatPaise(r.advance_paise)} of ${formatPaise(r.total_paise)}.`,
+      r.artist_name ? `Requested artist: ${r.artist_name} (notified).` : "Needs manual artist assignment.",
+    ],
+    path: `/admin/bookings/${bookingId}`,
+  });
+}
+
+async function queueGroupPaidEmails(q: Queryable, groupId: string) {
+  const g = (
+    await q.query<{
+      code: string;
+      total_paise: number;
+      advance_paise: number;
+      customer_name: string;
+      customer_phone: string | null;
+      customer_email: string | null;
+    }>(
+      `SELECT bg.code, bg.total_paise, bg.advance_paise,
+              c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email
+       FROM booking_groups bg
+       JOIN customers c ON c.id = bg.customer_id
+       WHERE bg.id = $1`,
+      [groupId],
+    )
+  )[0];
+  if (!g) return;
+
+  const items = await q.query<{
+    id: string;
+    code: string;
+    starts_at: string;
+    artist_id: string | null;
+    design_name: string;
+    locality_name: string;
+    artist_name: string | null;
+  }>(
+    `SELECT b.id, b.code, b.starts_at, b.artist_id,
+            d.name AS design_name, l.name AS locality_name, ar.name AS artist_name
+     FROM bookings b
+     JOIN designs d ON d.id = b.design_id
+     JOIN localities l ON l.id = b.locality_id
+     LEFT JOIN artists ar ON ar.id = b.artist_id
+     WHERE b.group_id = $1
+     ORDER BY b.created_at`,
+    [groupId],
+  );
+  if (!items.length) return;
+
+  const summaryLines = items.map(
+    (it) => `• ${it.code}: ${it.design_name} on ${formatIstDate(it.starts_at)} at ${formatIstTime(it.starts_at)} (${it.artist_name ?? "Artist to be assigned"})`,
+  );
+  const unassignedCount = items.filter((it) => !it.artist_id).length;
+
+  if (g.customer_email) {
+    queueEmail({
+      to: g.customer_email,
+      template: "bulk_booking_paid_customer",
+      bookingId: items[0].id,
+      subject: `Advance paid for order ${g.code} (${items.length} ${items.length === 1 ? "booking" : "bookings"})`,
+      heading: "Your advance payment is confirmed",
+      paragraphs: [
+        `Hi ${g.customer_name}, we've received your advance of ${formatPaise(g.advance_paise)} for order ${g.code}. Total: ${formatPaise(g.total_paise)} (remaining balance: ${formatPaise(Math.max(0, g.total_paise - g.advance_paise))}).`,
+        ...summaryLines,
+        "We've notified the artist(s) and will email you as each session is confirmed.",
+      ],
+      cta: { label: "View your bookings", path: "/account" },
+    });
+  }
+
+  notifyTeam({
+    template: "bulk_booking_paid_admin",
+    subject: `Paid order ${g.code} (${items.length} ${items.length === 1 ? "booking" : "bookings"}, ${formatPaise(g.advance_paise)})`,
+    heading: `New paid order ${g.code}`,
+    paragraphs: [
+      `Customer: ${g.customer_name}${g.customer_phone ? ` (${g.customer_phone})` : ""}`,
+      `Advance paid: ${formatPaise(g.advance_paise)} of ${formatPaise(g.total_paise)}.`,
+      ...summaryLines,
+      ...(unassignedCount > 0 ? [`${unassignedCount} booking(s) need manual artist assignment.`] : ["All requested artists have been notified."]),
+    ],
+    path: `/admin/bookings?q=${encodeURIComponent(g.code)}`,
+  });
 }
 
 async function queueNotifications(q: Queryable, bookingId: string) {
