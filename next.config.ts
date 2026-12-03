@@ -7,13 +7,39 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" }, // location: "use my current location" when adding an address,
 ];
 
+function envHost(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    return new URL(raw).host;
+  } catch {
+    return null;
+  }
+}
+
+const serverActionOrigins = Array.from(
+  new Set(
+    [
+      "vaishora.com",
+      "www.vaishora.com",
+      "admin.vaishora.com",
+      "artist.vaishora.com",
+      "*.vaishora.com",
+      "vaishora.vercel.app",
+      "localhost:3000",
+      envHost(process.env.NEXT_PUBLIC_SITE_URL),
+      envHost(process.env.NEXT_PUBLIC_ADMIN_URL),
+      envHost(process.env.NEXT_PUBLIC_ARTIST_URL),
+    ].filter((x): x is string => !!x),
+  ),
+);
+
 const nextConfig: NextConfig = {
   // Allows a second, isolated dev/build output (e.g. NEXT_DIST_DIR=.next-alt) alongside another dev server.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   // Artist portal uploads up to 10 (browser-compressed) photos per design in one server action.
   experimental: {
-    serverActions: { bodySizeLimit: "40mb" },
+    serverActions: { bodySizeLimit: "40mb", allowedOrigins: serverActionOrigins },
     // Keep recently visited dynamic/account/dashboard pages warm in the Client Router Cache so
     // back/forward and tab switching stays instant instead of flashing loading states.
     staleTimes: { dynamic: 60, static: 300 },
