@@ -54,7 +54,7 @@ interface Slot {
   reason?: string;
 }
 
-const STEPS = ["Customize & schedule", "Checkout"] as const;
+const STEPS = ["Customize", "Address, date & time", "Checkout"] as const;
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const TWO_SIDED_TIERS = [
@@ -62,6 +62,17 @@ const TWO_SIDED_TIERS = [
   { key: "wrist", label: "Wrist", front: "front_wrist" as PlacementCode, back: "back_wrist" as PlacementCode },
   { key: "arm", label: "Arm", front: "front_arm" as PlacementCode, back: "back_arm" as PlacementCode },
 ] as const;
+
+const HAND_CODES = new Set<PlacementCode>([
+  "front_palm",
+  "back_palm",
+  "front_wrist",
+  "back_wrist",
+  "front_arm",
+  "back_arm",
+  "bridal_full_arm",
+]);
+const FEET_CODES = new Set<PlacementCode>(["feet", "half_leg", "bridal_full_feet"]);
 
 type Errors = Record<string, string>;
 
@@ -144,7 +155,7 @@ export function BookingFlow({
       sessionStorage.setItem(
         draftKey,
         JSON.stringify({
-          step: 1,
+          step: 2,
           selections,
           hands,
           side,
@@ -223,7 +234,7 @@ export function BookingFlow({
             if (typeof d.coupon === "string") setCoupon(d.coupon);
             if (typeof d.appliedCoupon === "string") setAppliedCoupon(d.appliedCoupon);
             if (typeof d.accept === "boolean") setAccept(d.accept);
-            if (typeof d.step === "number") setStep(Math.min(1, Math.max(0, d.step)));
+            if (typeof d.step === "number") setStep(Math.min(2, Math.max(0, d.step)));
           }
         }
       } catch {
@@ -304,9 +315,9 @@ export function BookingFlow({
     }
   }
 
-  // Re-fetch available slots automatically if date & locality are already chosen and options change while on Step 0.
+  // Re-fetch available slots automatically if date & locality are already chosen and options change while on Step 2.
   useEffect(() => {
-    if (step !== 0 || !localityId || !date || slotState?.key === slotKey) return;
+    if (step !== 1 || !localityId || !date || slotState?.key === slotKey) return;
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       setSlotsLoading(true);
@@ -343,12 +354,12 @@ export function BookingFlow({
 
   function validate(s: number): boolean {
     const e: Errors = {};
-    if (s === 0) {
+    if (s === 1) {
       if (!addr) e.locality = "Add or choose the address where the artist should come";
       else if (!date) e.date = "Choose a date";
       else if (startMinute == null) e.slot = "Choose a time";
     }
-    if (s === 1 && !accept) e.accept = "Please accept the cancellation and refund policy";
+    if (s === 2 && !accept) e.accept = "Please accept the cancellation and refund policy";
     setErrors(e);
     if (Object.keys(e).length) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"], [data-error="true"]')?.focus());
@@ -359,11 +370,11 @@ export function BookingFlow({
 
   const next = () => {
     if (!validate(step)) return;
-    goto(1);
+    goto(Math.min(STEPS.length - 1, step + 1));
   };
 
   async function submit() {
-    if (!validate(1) || !quote || startMinute == null || !localityId || !customer?.profile_complete) return;
+    if (!validate(2) || !quote || startMinute == null || !localityId || !customer?.profile_complete) return;
     setSubmitting(true);
     setSubmitError("");
     if (!idemKey.current) idemKey.current = newIdempotencyKey();
@@ -405,7 +416,7 @@ export function BookingFlow({
           idemKey.current = "";
           setChosen(null);
           await loadSlots(date);
-          goto(0);
+          goto(1);
           setErrors({ slot: json.error });
         }
         if (json.code === "auth_required") setCustomer(null);
@@ -420,15 +431,123 @@ export function BookingFlow({
   }
 
   // Helpers for Grouped Two-Sided Tiers & Single Tiers
-  function toggleTwoSidedTier(front: PlacementCode, back: PlacementCode) {
+  const handOptions = useMemo(() => {
+    const out: Array<{ value: string; label: string }> = [];
+    for (const tier of TWO_SIDED_TIERS) {
+      const fRate = rateByCode.get(tier.front);
+      const bRate = rateByCode.get(tier.back);
+      if (!fRate && !bRate) continue;
+      const samplePrice = fRate?.price_paise ?? bRate?.price_paise ?? 0;
+      const note =
+        tier.key === "wrist"
+          ? " (includes Palm)"
+          : tier.key === "arm"
+            ? " (includes Palm & Wrist)"
+            : "";
+      out.push({
+        value: tier.key,
+        label: `${tier.label}${note} · ${formatPaise(samplePrice)}/side`,
+      });
+    }
+    const bridalArm = rateByCode.get("bridal_full_arm");
+    if (bridalArm) {
+      out.push({
+        value: "bridal_full_arm",
+        label: `${bridalArm.short_label || bridalArm.label || "Full Arm"} · ${formatPaise(bridalArm.price_paise)}`,
+      });
+    }
+    return out;
+  }, [rateByCode]);
+
+  const feetOptions = useMemo(() => {
+    const out: Array<{ value: string; label: string }> = [];
+    for (const code of ["feet", "half_leg", "bridal_full_feet"] as const) {
+      const rate = rateByCode.get(code);
+      if (!rate) continue;
+      const note = code === "half_leg" ? " (includes Feet)" : "";
+      const baseLabel = rate.short_label || rate.label || code;
+      const unitSuffix = rate.unit_mode === "per_side" ? "/side" : "";
+      out.push({
+        value: code,
+        label: `${baseLabel}${note} · ${formatPaise(rate.price_paise)}${unitSuffix}`,
+      });
+    }
+    return out;
+  }, [rateByCode]);
+
+  const selectedHandKey = useMemo(() => {
+    if (selections.some((s) => s.placement === "bridal_full_arm")) return "bridal_full_arm";
+    for (const tier of [...TWO_SIDED_TIERS].reverse()) {
+      if (selections.some((s) => s.placement === tier.front || s.placement === tier.back)) return tier.key;
+    }
+    return "";
+  }, [selections]);
+
+  const selectedFeetKey = useMemo(() => {
+    for (const code of ["half_leg", "feet", "bridal_full_feet"] as const) {
+      if (selections.some((s) => s.placement === code)) return code;
+    }
+    return "";
+  }, [selections]);
+
+  function selectHandOption(nextKey: string) {
     setSelections((prev) => {
-      const hasAny = prev.some((s) => s.placement === front || s.placement === back);
-      if (hasAny) {
-        const nextList = prev.filter((s) => s.placement !== front && s.placement !== back);
-        return nextList.length ? nextList : prev;
+      const prevHands = prev.filter((s) => HAND_CODES.has(s.placement));
+      const keptFeet = prev.filter((s) => !HAND_CODES.has(s.placement));
+
+      if (!nextKey) {
+        if (keptFeet.length > 0) return keptFeet;
+        const firstFeet = feetOptions[0]?.value as PlacementCode | undefined;
+        return firstFeet ? [{ placement: firstFeet, quantity: 1 }] : prev;
       }
-      const firstAvail = rateByCode.has(front) ? front : back;
-      return [...prev, { placement: firstAvail, quantity: 1 }];
+
+      if (nextKey === "bridal_full_arm") {
+        return [{ placement: "bridal_full_arm", quantity: 1 }, ...keptFeet];
+      }
+
+      const tier = TWO_SIDED_TIERS.find((t) => t.key === nextKey);
+      if (!tier) return prev;
+
+      const prevWasFront = prevHands.some((s) => s.placement.startsWith("front_"));
+      const prevWasBack = prevHands.some((s) => s.placement.startsWith("back_"));
+      const qty = Math.max(...prevHands.map((s) => s.quantity), 1);
+      const nextHands: QuoteSelection[] = [];
+
+      if (prevWasFront && prevWasBack) {
+        if (rateByCode.has(tier.front)) nextHands.push({ placement: tier.front, quantity: qty });
+        if (rateByCode.has(tier.back)) nextHands.push({ placement: tier.back, quantity: qty });
+      } else if (prevWasBack && rateByCode.has(tier.back)) {
+        nextHands.push({ placement: tier.back, quantity: qty });
+      } else if (rateByCode.has(tier.front)) {
+        nextHands.push({ placement: tier.front, quantity: qty });
+      } else if (rateByCode.has(tier.back)) {
+        nextHands.push({ placement: tier.back, quantity: qty });
+      }
+
+      return nextHands.length ? [...nextHands, ...keptFeet] : prev;
+    });
+  }
+
+  function selectFeetOption(nextKey: string) {
+    setSelections((prev) => {
+      const prevFeet = prev.filter((s) => FEET_CODES.has(s.placement));
+      const keptHands = prev.filter((s) => !FEET_CODES.has(s.placement));
+
+      if (!nextKey) {
+        if (keptHands.length > 0) return keptHands;
+        const firstHand = handOptions[0];
+        if (!firstHand) return prev;
+        if (firstHand.value === "bridal_full_arm") return [{ placement: "bridal_full_arm", quantity: 1 }];
+        const tier = TWO_SIDED_TIERS.find((t) => t.key === firstHand.value);
+        if (!tier) return prev;
+        const firstCode = rateByCode.has(tier.front) ? tier.front : tier.back;
+        return [{ placement: firstCode, quantity: 1 }];
+      }
+
+      const nextCode = nextKey as PlacementCode;
+      if (!rateByCode.has(nextCode)) return prev;
+      const qty = nextCode === "bridal_full_feet" ? 1 : Math.max(...prevFeet.map((s) => s.quantity), 1);
+      return [...keptHands, { placement: nextCode, quantity: qty }];
     });
   }
 
@@ -439,15 +558,6 @@ export function BookingFlow({
       if ((mode === "front" || mode === "both") && rateByCode.has(front)) next.push({ placement: front, quantity: qty });
       if ((mode === "back" || mode === "both") && rateByCode.has(back)) next.push({ placement: back, quantity: qty });
       return next.length ? next : prev;
-    });
-  }
-
-  function toggleSingleCode(code: PlacementCode) {
-    setSelections((prev) => {
-      if (prev.some((s) => s.placement === code)) {
-        return prev.length > 1 ? prev.filter((s) => s.placement !== code) : prev;
-      }
-      return [...prev, { placement: code, quantity: 1 }];
     });
   }
 
@@ -560,7 +670,7 @@ export function BookingFlow({
               className="group w-full text-left disabled:cursor-default"
             >
               <span className={`block h-1.5 rounded-full transition-all duration-300 ease-[var(--ease-out-soft)] ${i <= step ? "bg-plum shadow-2xs" : "bg-[var(--color-line)] group-hover:bg-plum/30"}`} />
-              <span className={`mt-1.5 block text-xs transition-colors duration-200 ${i === step ? "font-semibold text-plum" : i < step ? "font-medium text-plum/70" : "text-muted"}`}>
+              <span className={`mt-1.5 block text-[11px] leading-tight sm:text-xs transition-colors duration-200 ${i === step ? "font-semibold text-plum" : i < step ? "font-medium text-plum/70" : "text-muted"}`}>
                 Step {i + 1}: {s}
               </span>
             </button>
@@ -588,7 +698,7 @@ export function BookingFlow({
                     <p className="truncate font-display text-2xl text-plum leading-tight">{design.name}</p>
                     {design.artist_name && (
                       <p className="text-xs text-muted">
-                        With <strong className="text-plum-ink">{design.artist_name}</strong> — available times shown below
+                        With <strong className="text-plum-ink">{design.artist_name}</strong>
                       </p>
                     )}
                   </div>
@@ -613,49 +723,58 @@ export function BookingFlow({
 
                 {usePlacementMode ? (
                   <div className="space-y-5">
-                    {/* 1. Applying Region Chips */}
+                    {/* 1. Coverage Dropdowns: Hands tier + Feet/Legs tier */}
                     <fieldset>
                       <legend className="text-sm font-semibold text-plum-ink">1. Select where to apply ({design.category_name})</legend>
-                      <p className="mt-0.5 text-xs text-muted">Tap one or more areas below to customize sides and hands.</p>
-                      <div className="mt-2.5 flex flex-wrap gap-2">
-                        {TWO_SIDED_TIERS.map((tier) => {
-                          const fRate = rateByCode.get(tier.front);
-                          const bRate = rateByCode.get(tier.back);
-                          if (!fRate && !bRate) return null;
-                          const samplePrice = fRate?.price_paise ?? bRate?.price_paise ?? 0;
-                          const isOn = selections.some((s) => s.placement === tier.front || s.placement === tier.back);
-                          return (
-                            <button
-                              key={tier.key}
-                              type="button"
-                              aria-pressed={isOn}
-                              onClick={() => toggleTwoSidedTier(tier.front, tier.back)}
-                              className={`chip cursor-pointer text-sm ${isOn ? "!border-plum !bg-plum !text-ivory font-semibold shadow-xs" : "bg-white hover:border-rose"}`}
+                      <p className="mt-0.5 text-xs text-muted">
+                        Choose your hand coverage, feet/leg coverage, or both. Higher coverage includes smaller areas.
+                      </p>
+                      <div className={`mt-3 grid gap-3 ${handOptions.length > 0 && feetOptions.length > 0 ? "sm:grid-cols-2" : "max-w-md"}`}>
+                        {handOptions.length > 0 && (
+                          <div className="space-y-1">
+                            <label htmlFor="booking-hands-tier" className="block text-xs font-medium text-muted">
+                              Hands
+                            </label>
+                            <select
+                              id="booking-hands-tier"
+                              value={selectedHandKey}
+                              onChange={(e) => selectHandOption(e.target.value)}
+                              className="input min-h-11 bg-white px-3 py-2 text-sm font-medium text-plum-ink"
                             >
-                              {tier.label} · {formatPaise(samplePrice)}/side
-                            </button>
-                          );
-                        })}
-                        {singleCodes.map((code) => {
-                          const rate = rateByCode.get(code)!;
-                          const isOn = selections.some((s) => s.placement === code);
-                          return (
-                            <button
-                              key={code}
-                              type="button"
-                              aria-pressed={isOn}
-                              onClick={() => toggleSingleCode(code)}
-                              className={`chip cursor-pointer text-sm ${isOn ? "!border-plum !bg-plum !text-ivory font-semibold shadow-xs" : "bg-white hover:border-rose"}`}
+                              {feetOptions.length > 0 && <option value="">Not selected</option>}
+                              {handOptions.map((o) => (
+                                <option key={o.value} value={o.value}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        {feetOptions.length > 0 && (
+                          <div className="space-y-1">
+                            <label htmlFor="booking-feet-tier" className="block text-xs font-medium text-muted">
+                              Feet &amp; Legs
+                            </label>
+                            <select
+                              id="booking-feet-tier"
+                              value={selectedFeetKey}
+                              onChange={(e) => selectFeetOption(e.target.value)}
+                              className="input min-h-11 bg-white px-3 py-2 text-sm font-medium text-plum-ink"
                             >
-                              {rate.short_label || rate.label || code} · {formatPaise(rate.price_paise)}
-                              {rate.unit_mode === "per_side" ? "/side" : ""}
-                            </button>
-                          );
-                        })}
+                              {handOptions.length > 0 && <option value="">Not selected</option>}
+                              {feetOptions.map((o) => (
+                                <option key={o.value} value={o.value}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </div>
                     </fieldset>
 
-                    {/* 2. Per-Region Front/Back Chips + Number of Hands */}
+                    {/* 2. Per-Region Side & Quantity Dropdowns */}
                     <div className="space-y-3">
                       {TWO_SIDED_TIERS.map((tier) => {
                         const fRate = rateByCode.get(tier.front);
@@ -685,47 +804,42 @@ export function BookingFlow({
                               <p className="text-base font-bold text-plum tabular-nums">{formatPaise(tierTotal)}</p>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-4">
-                              {fRate && bRate ? (
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="text-xs font-medium text-muted mr-1">Side:</span>
-                                  {(
-                                    [
-                                      ["front", "Front"],
-                                      ["back", "Back"],
-                                      ["both", "Front & Back"],
-                                    ] as const
-                                  ).map(([modeKey, label]) => (
-                                    <button
-                                      key={modeKey}
-                                      type="button"
-                                      onClick={() => setTwoSidedMode(tier.front, tier.back, modeKey, handsQty)}
-                                      className={`chip chip-sm text-xs ${
-                                        sideMode === modeKey ? "!border-plum !bg-plum !text-ivory font-semibold" : "bg-white"
-                                      }`}
-                                    >
-                                      {label}
-                                    </button>
-                                  ))}
-                                </div>
-                              ) : (
-                                <span className="text-xs text-muted">{fRate ? "Front only" : "Back only"}</span>
-                              )}
-
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs font-medium text-muted mr-1">Number of hands:</span>
-                                {[1, 2].map((n) => (
-                                  <button
-                                    key={n}
-                                    type="button"
-                                    onClick={() => setTwoSidedMode(tier.front, tier.back, sideMode, n)}
-                                    className={`chip chip-sm text-xs ${
-                                      handsQty === n ? "!border-plum !bg-plum !text-ivory font-semibold" : "bg-white"
-                                    }`}
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="space-y-1">
+                                <label htmlFor={`side-${tier.key}`} className="block text-xs font-medium text-muted">
+                                  Side
+                                </label>
+                                {fRate && bRate ? (
+                                  <select
+                                    id={`side-${tier.key}`}
+                                    value={sideMode}
+                                    onChange={(e) => setTwoSidedMode(tier.front, tier.back, e.target.value as "front" | "back" | "both", handsQty)}
+                                    className="input min-h-10 bg-white px-3 py-1.5 text-sm font-medium text-plum-ink"
                                   >
-                                    {n === 1 ? "1 Hand" : "2 Hands"}
-                                  </button>
-                                ))}
+                                    <option value="front">Front</option>
+                                    <option value="back">Back</option>
+                                    <option value="both">Front &amp; Back</option>
+                                  </select>
+                                ) : (
+                                  <p className="flex min-h-10 items-center rounded-[var(--radius-sm)] border hairline bg-white/70 px-3 text-sm text-muted">
+                                    {fRate ? "Front only" : "Back only"}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="space-y-1">
+                                <label htmlFor={`hands-${tier.key}`} className="block text-xs font-medium text-muted">
+                                  Number of hands
+                                </label>
+                                <select
+                                  id={`hands-${tier.key}`}
+                                  value={handsQty}
+                                  onChange={(e) => setTwoSidedMode(tier.front, tier.back, sideMode, Number(e.target.value))}
+                                  className="input min-h-10 bg-white px-3 py-1.5 text-sm font-medium text-plum-ink"
+                                >
+                                  <option value={1}>1 Hand</option>
+                                  <option value={2}>2 Hands</option>
+                                </select>
                               </div>
                             </div>
                           </div>
@@ -751,20 +865,19 @@ export function BookingFlow({
                                 </p>
                                 <p className="text-base font-bold text-plum tabular-nums">{formatPaise(rate.price_paise * sel.quantity)}</p>
                               </div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs font-medium text-muted mr-1">{isLeg ? "Legs:" : isFoot ? "Feet:" : "Count:"}</span>
-                                {[1, 2].map((n) => (
-                                  <button
-                                    key={n}
-                                    type="button"
-                                    onClick={() => setSingleQty(code, n)}
-                                    className={`chip chip-sm text-xs ${
-                                      sel.quantity === n ? "!border-plum !bg-plum !text-ivory font-semibold" : "bg-white"
-                                    }`}
-                                  >
-                                    {n === 1 ? (isLeg ? "1 Leg (1 side)" : "1 Foot (1 side)") : (isLeg ? "Both Legs (2 sides)" : "Both Feet (2 sides)")}
-                                  </button>
-                                ))}
+                              <div className="space-y-1">
+                                <label htmlFor={`qty-${code}`} className="block text-xs font-medium text-muted">
+                                  {isLeg ? "Number of legs" : isFoot ? "Number of feet" : "Count"}
+                                </label>
+                                <select
+                                  id={`qty-${code}`}
+                                  value={sel.quantity}
+                                  onChange={(e) => setSingleQty(code, Number(e.target.value))}
+                                  className="input min-h-10 bg-white px-3 py-1.5 text-sm font-medium text-plum-ink sm:max-w-xs"
+                                >
+                                  <option value={1}>{isLeg ? "1 Leg (1 side)" : isFoot ? "1 Foot (1 side)" : "1"}</option>
+                                  <option value={2}>{isLeg ? "Both Legs (2 sides)" : isFoot ? "Both Feet (2 sides)" : "2"}</option>
+                                </select>
                               </div>
                             </div>
                           );
@@ -839,102 +952,103 @@ export function BookingFlow({
                   </div>
                 </div>
               </section>
-
-              {/* Part B: When & where (in the same Step 1) */}
-              <section aria-labelledby="s-when-where" className="border-t hairline pt-6 space-y-5">
-                <h2 id="s-when-where" className="text-2xl sm:text-3xl">Address, date &amp; time</h2>
-                <div className="max-w-xl">
-                  <AddressBook
-                    signedIn={!!customer}
-                    selected={addr}
-                    invalid={!!errors.locality}
-                    onSelect={(a) => {
-                      if (a?.locality_id !== addr?.locality_id) {
-                        setChosen(null);
-                        setSlotState(null);
-                      }
-                      setAddr(a);
-                      if (a?.instructions) setInstructions(a.instructions);
-                    }}
-                  />
-                  {errors.locality && <p className="field-error mt-2">{errors.locality}</p>}
-                </div>
-
-                <p className="text-sm text-muted">
-                  All times are India Standard Time.{locName ? ` Showing available slots in ${locName}.` : ""}
-                </p>
-
-                <div className="scroller -mx-4 px-4 pb-1 sm:mx-0 sm:px-0" role="radiogroup" aria-label="Date" data-error={!!errors.date} tabIndex={errors.date ? -1 : undefined}>
-                  {dates.map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      role="radio"
-                      aria-checked={date === d}
-                      onClick={() => {
-                        setDate(d);
-                        setChosen(null);
-                        if (localityId) loadSlots(d);
-                      }}
-                      className={`date-pill flex h-[74px] w-[62px] flex-col items-center justify-center rounded-[var(--radius-sm)] border ${date === d ? "border-plum bg-plum text-ivory shadow-md scale-[1.03]" : "hairline bg-white hover:border-rose/60"}`}
-                      aria-label={formatIstDateString(d, true)}
-                    >
-                      <span className="text-xs uppercase tracking-wide opacity-80">{WEEKDAY[istWeekday(d)]}</span>
-                      <span className="text-xl font-bold leading-tight mt-0.5">{Number(d.slice(8))}</span>
-                      <span className="text-[0.65rem] opacity-75 mt-0.5">{formatIstDateString(d).split(" ").slice(-1)[0]}</span>
-                    </button>
-                  ))}
-                </div>
-                {errors.date && <p className="field-error mt-2">{errors.date}</p>}
-
-                <div aria-live="polite">
-                  {!localityId ? (
-                    <p className="text-muted">Add your address to see available start times in your area.</p>
-                  ) : !date ? (
-                    <p className="text-muted">Pick a date to see available times.</p>
-                  ) : slotsLoading ? (
-                    <div className="flex items-center gap-2 text-muted" role="status">
-                      <span className="btn-spinner" aria-hidden="true" />
-                      <span>Checking artist availability…</span>
-                    </div>
-                  ) : slotsError ? (
-                    <p className="field-error">{slotsError}</p>
-                  ) : slots && slots.some((s) => s.available) ? (
-                    <div className="animate-fade-slide-up">
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Start time" data-error={!!errors.slot} tabIndex={errors.slot ? -1 : undefined}>
-                        {slots
-                          .filter((s) => s.reason !== "past")
-                          .map((s) => (
-                            <button
-                              key={s.start_minute}
-                              type="button"
-                              role="radio"
-                              aria-checked={startMinute === s.start_minute}
-                              disabled={!s.available}
-                              onClick={() => setStartMinute(s.start_minute)}
-                              className={`h-12 rounded-[var(--radius-sm)] border text-sm font-semibold transition-all duration-150 ease-[var(--ease-spring)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-blush/40 disabled:text-muted disabled:line-through ${
-                                startMinute === s.start_minute ? "border-plum bg-plum text-ivory shadow-sm scale-[1.02]" : "hairline bg-white hover:border-rose hover:-translate-y-0.5 active:scale-95"
-                              }`}
-                            >
-                              {formatMinutes(s.start_minute)}
-                            </button>
-                          ))}
-                      </div>
-                      <p className="mt-2 text-xs text-muted">Crossed-out times are already booked or outside artist hours.</p>
-                    </div>
-                  ) : (
-                    <div className="card animate-fade-slide-up p-5">
-                      <p className="font-semibold text-plum">No artist is available on this date for your area.</p>
-                      <p className="mt-1 text-sm text-muted">Try another date, or <Link href="/contact" className="link">contact us</Link> and we’ll try to arrange one.</p>
-                    </div>
-                  )}
-                  {errors.slot && <p className="field-error mt-2">{errors.slot}</p>}
-                </div>
-              </section>
             </div>
           )}
 
-          {step === 1 && quote && !customer && (
+          {step === 1 && (
+            <section aria-labelledby="s-when-where" className="space-y-5">
+              <h2 id="s-when-where" className="text-2xl sm:text-3xl">Address, date &amp; time</h2>
+              <div className="max-w-xl">
+                <AddressBook
+                  signedIn={!!customer}
+                  selected={addr}
+                  invalid={!!errors.locality}
+                  onSelect={(a) => {
+                    if (a?.locality_id !== addr?.locality_id) {
+                      setChosen(null);
+                      setSlotState(null);
+                    }
+                    setAddr(a);
+                    if (a?.instructions) setInstructions(a.instructions);
+                  }}
+                />
+                {errors.locality && <p className="field-error mt-2">{errors.locality}</p>}
+              </div>
+
+              <p className="text-sm text-muted">
+                All times are India Standard Time.{locName ? ` Showing available slots in ${locName}.` : ""}
+              </p>
+
+              <div className="scroller -mx-4 px-4 pb-1 sm:mx-0 sm:px-0" role="radiogroup" aria-label="Date" data-error={!!errors.date} tabIndex={errors.date ? -1 : undefined}>
+                {dates.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    role="radio"
+                    aria-checked={date === d}
+                    onClick={() => {
+                      setDate(d);
+                      setChosen(null);
+                      if (localityId) loadSlots(d);
+                    }}
+                    className={`date-pill flex h-[74px] w-[62px] flex-col items-center justify-center rounded-[var(--radius-sm)] border ${date === d ? "border-plum bg-plum text-ivory shadow-md scale-[1.03]" : "hairline bg-white hover:border-rose/60"}`}
+                    aria-label={formatIstDateString(d, true)}
+                  >
+                    <span className="text-xs uppercase tracking-wide opacity-80">{WEEKDAY[istWeekday(d)]}</span>
+                    <span className="text-xl font-bold leading-tight mt-0.5">{Number(d.slice(8))}</span>
+                    <span className="text-[0.65rem] opacity-75 mt-0.5">{formatIstDateString(d).split(" ").slice(-1)[0]}</span>
+                  </button>
+                ))}
+              </div>
+              {errors.date && <p className="field-error mt-2">{errors.date}</p>}
+
+              <div aria-live="polite">
+                {!localityId ? (
+                  <p className="text-muted">Add your address to see available start times in your area.</p>
+                ) : !date ? (
+                  <p className="text-muted">Pick a date to see available times.</p>
+                ) : slotsLoading ? (
+                  <div className="flex items-center gap-2 text-muted" role="status">
+                    <span className="btn-spinner" aria-hidden="true" />
+                    <span>Checking artist availability…</span>
+                  </div>
+                ) : slotsError ? (
+                  <p className="field-error">{slotsError}</p>
+                ) : slots && slots.some((s) => s.available) ? (
+                  <div className="animate-fade-slide-up">
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Start time" data-error={!!errors.slot} tabIndex={errors.slot ? -1 : undefined}>
+                      {slots
+                        .filter((s) => s.reason !== "past")
+                        .map((s) => (
+                          <button
+                            key={s.start_minute}
+                            type="button"
+                            role="radio"
+                            aria-checked={startMinute === s.start_minute}
+                            disabled={!s.available}
+                            onClick={() => setStartMinute(s.start_minute)}
+                            className={`h-12 rounded-[var(--radius-sm)] border text-sm font-semibold transition-all duration-150 ease-[var(--ease-spring)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-blush/40 disabled:text-muted disabled:line-through ${
+                              startMinute === s.start_minute ? "border-plum bg-plum text-ivory shadow-sm scale-[1.02]" : "hairline bg-white hover:border-rose hover:-translate-y-0.5 active:scale-95"
+                            }`}
+                          >
+                            {formatMinutes(s.start_minute)}
+                          </button>
+                        ))}
+                    </div>
+                    <p className="mt-2 text-xs text-muted">Crossed-out times are already booked or outside artist hours.</p>
+                  </div>
+                ) : (
+                  <div className="card animate-fade-slide-up p-5">
+                    <p className="font-semibold text-plum">No artist is available on this date for your area.</p>
+                    <p className="mt-1 text-sm text-muted">Try another date, or <Link href="/contact" className="link">contact us</Link> and we’ll try to arrange one.</p>
+                  </div>
+                )}
+                {errors.slot && <p className="field-error mt-2">{errors.slot}</p>}
+              </div>
+            </section>
+          )}
+
+          {step === 2 && quote && !customer && (
             <section aria-labelledby="s4a" className="space-y-4">
               <h2 id="s4a" className="text-3xl">Checkout</h2>
               {guest ? (
@@ -955,13 +1069,13 @@ export function BookingFlow({
               )}
             </section>
           )}
-          {step === 1 && quote && customer && !customer.profile_complete && (
+          {step === 2 && quote && customer && !customer.profile_complete && (
             <section aria-labelledby="s4b" className="space-y-4">
               <h2 id="s4b" className="text-3xl">Checkout</h2>
               <QuickProfile customer={customer} onSaved={(c) => setCustomer(c)} />
             </section>
           )}
-          {step === 1 && quote && customer?.profile_complete && (
+          {step === 2 && quote && customer?.profile_complete && (
             <section aria-labelledby="s4" className="space-y-5">
               <h2 id="s4" className="text-3xl">Review and pay</h2>
               <dl className="card divide-y divide-[var(--color-line)]">
@@ -994,8 +1108,10 @@ export function BookingFlow({
                 ))}
               </dl>
 
-              <p className="-mt-2 text-sm">
-                <button type="button" className="link" onClick={() => goto(0)}>Edit customization, address or time</button>
+              <p className="-mt-2 flex flex-wrap gap-3 text-sm">
+                <button type="button" className="link" onClick={() => goto(0)}>Edit customization</button>
+                <span aria-hidden className="text-muted">·</span>
+                <button type="button" className="link" onClick={() => goto(1)}>Edit address or time</button>
               </p>
               <div className="field">
                 <label htmlFor="instructions">Instructions for the artist (optional)</label>
@@ -1045,13 +1161,17 @@ export function BookingFlow({
 
           <div className="sticky bottom-0 z-20 -mx-4 mt-8 flex items-center gap-3 border-t hairline bg-ivory/95 px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
             {step > 0 && (
-              <button type="button" className="btn btn-ghost" onClick={() => goto(0)}>
+              <button type="button" className="btn btn-ghost" onClick={() => goto(step - 1)}>
                 Back
               </button>
             )}
             <div className="ml-auto flex items-center gap-3">
               {quote && <span className="text-sm font-semibold text-plum lg:hidden">{formatPaise(quote.total_paise)}</span>}
               {step === 0 ? (
+                <button type="button" className="btn btn-primary" onClick={next} disabled={!quote}>
+                  Continue
+                </button>
+              ) : step === 1 ? (
                 <button type="button" className="btn btn-primary" onClick={next} disabled={!quote}>
                   Continue to checkout
                 </button>
