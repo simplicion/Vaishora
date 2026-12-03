@@ -93,7 +93,19 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
 
       {b.status === "pending_payment" && (
         <div className="mt-6">
-          <PaymentPanel token={token} advancePaise={b.advance_paise} holdExpiresAt={b.hold_expires_at} supportWhatsapp={support.whatsapp} initialPayHint={sp.pay} />
+          {b.group_id && b.group_code ? (
+            <div className="card p-5 space-y-3 border-plum/25 bg-blush/40">
+              <p className="text-sm font-semibold text-plum">Part of bulk order {b.group_code}</p>
+              <p className="text-sm text-muted">
+                This design was booked together with other designs in one order. Complete the combined advance payment from your bulk order page to confirm all sessions together.
+              </p>
+              <Link href={`/booking/bulk/${bookingGroupAccessToken(b.group_id)}`} className="btn btn-primary btn-sm">
+                Go to bulk order payment →
+              </Link>
+            </div>
+          ) : (
+            <PaymentPanel token={token} advancePaise={b.advance_paise} holdExpiresAt={b.hold_expires_at} supportWhatsapp={support.whatsapp} initialPayHint={sp.pay} />
+          )}
         </div>
       )}
 

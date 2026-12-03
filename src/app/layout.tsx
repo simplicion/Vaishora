@@ -1,5 +1,9 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Manrope } from "next/font/google";
+import { NavigationProgress } from "@/components/site/NavigationProgress";
+import { ProductionGuard } from "@/components/site/ProductionGuard";
+import { isLocalHostname } from "@/lib/live-guard";
 import { siteUrl } from "@/server/env";
 import "./globals.css";
 
@@ -31,19 +35,34 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
 };
 
+const IS_LIVE_SITE = (() => {
+  if (process.env.NODE_ENV !== "production") return false;
+  try {
+    return !isLocalHostname(new URL(siteUrl()).hostname);
+  } catch {
+    return false;
+  }
+})();
+
 export const viewport: Viewport = {
   themeColor: "#4b1d3f",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 5,
-  userScalable: true,
+  maximumScale: IS_LIVE_SITE ? 1 : 5,
+  userScalable: !IS_LIVE_SITE,
   viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en-IN" className={`${cormorant.variable} ${manrope.variable}`}>
-      <body className="min-h-dvh flex flex-col w-full max-w-full overflow-x-clip">{children}</body>
+      <body className="min-h-dvh flex flex-col w-full max-w-full overflow-x-clip">
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
+        <ProductionGuard />
+        {children}
+      </body>
     </html>
   );
 }

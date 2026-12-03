@@ -44,7 +44,12 @@ export async function recordBookingEarning(q: Queryable, bookingId: string) {
   const b = (
     await q.query<{ artist_id: string | null; total_paise: number; paid: number }>(
       `SELECT b.artist_id, b.total_paise,
-              (COALESCE((SELECT sum(p.amount_paise) FROM payments p WHERE p.booking_id = b.id AND p.status IN ('captured','refunded','partially_refunded')), 0)
+              (COALESCE(
+                 NULLIF((SELECT sum(p.amount_paise) FROM payments p WHERE p.booking_id = b.id AND p.status IN ('captured','refunded','partially_refunded')), 0),
+                 CASE WHEN b.group_id IS NOT NULL AND EXISTS (
+                   SELECT 1 FROM payments gp WHERE gp.booking_group_id = b.group_id AND gp.status IN ('captured','refunded','partially_refunded')
+                 ) THEN b.advance_paise ELSE 0 END
+               )
                - COALESCE((SELECT sum(r.amount_paise) FROM refunds r WHERE r.booking_id = b.id AND r.status <> 'failed'), 0))::int AS paid
        FROM bookings b WHERE b.id = $1`,
       [bookingId],

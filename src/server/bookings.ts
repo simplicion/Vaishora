@@ -536,7 +536,7 @@ export async function createBulkBooking(
         );
         if (existingGroup[0]) {
           const children = await q.query<CreatedBooking & { hold_expires_at: string }>(
-            `SELECT id, code, status, advance_paise, total_paise, hold_expires_at FROM bookings WHERE group_id = $1 ORDER BY created_at`,
+            `SELECT id, code, status, advance_paise, total_paise, hold_expires_at FROM bookings WHERE group_id = $1 ORDER BY starts_at, created_at, id`,
             [existingGroup[0].id],
           );
           return {
@@ -848,7 +848,7 @@ export async function getBookingGroupByToken(token: string, q?: Queryable): Prom
   const g = grpRows[0];
   if (!g) return null;
 
-  const children = await db.query<BookingView>(`${VIEW_SELECT} WHERE b.group_id = $1 ORDER BY b.starts_at, b.created_at`, [g.id]);
+  const children = await db.query<BookingView>(`${VIEW_SELECT} WHERE b.group_id = $1 ORDER BY b.starts_at, b.created_at, b.id`, [g.id]);
   const hold = children.find((c) => c.status === "pending_payment" && c.hold_expires_at)?.hold_expires_at ?? null;
   return {
     ...g,

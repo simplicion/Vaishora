@@ -13,6 +13,7 @@ import {
 import { listPublishedReviews, reviewSummary } from "./reviews";
 import { getSettings } from "./settings";
 import { listActiveHeroSlides } from "./hero-slides";
+import { getFeatures } from "./features";
 
 // Catalogue reads are cached and tagged; admin mutations call revalidateTag("catalog").
 
@@ -99,4 +100,11 @@ export async function cachedHeroSlides() {
   cacheTag("hero_slides");
   cacheLife("minutes");
   return listActiveHeroSlides();
+}
+
+export async function cachedFeatures() {
+  "use cache";
+  cacheTag("features", "catalog");
+  cacheLife("minutes");
+  return getFeatures();
 }

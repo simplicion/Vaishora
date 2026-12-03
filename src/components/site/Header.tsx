@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CartDrawerButton } from "@/components/cart/CartDrawerButton";
 import { MobileNavigation } from "./MobileNavigation";
 import { HeaderAccount } from "./HeaderAccount";
 
@@ -30,16 +31,17 @@ export function Header() {
         <Logo />
         <nav aria-label="Primary" className="hidden md:flex items-center gap-1">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="btn-ghost btn text-[0.9rem] font-medium">
+            <Link key={n.href} href={n.href} prefetch={true} className="btn-ghost btn text-[0.9rem] font-medium">
               {n.label}
             </Link>
           ))}
         </nav>
         <div className="flex items-center gap-2">
+          <CartDrawerButton />
           <div className="hidden sm:block">
             <HeaderAccount />
           </div>
-          <Link href="/designs" className="btn btn-primary btn-sm hidden sm:inline-flex">
+          <Link href="/designs" prefetch={true} className="btn btn-primary btn-sm hidden sm:inline-flex">
             Book an artist
           </Link>
           <MobileNavigation items={NAV} />

@@ -215,9 +215,11 @@ export function assignDistinctArtists(
   function dfs(idx: number): boolean {
     if (idx >= ordered.length) return true;
     const item = ordered[idx];
-    const sorted = [...item.candidates].sort(
-      (a, b) => (loadByArtistAndDate.get(`${a}|${item.date}`) ?? 0) - (loadByArtistAndDate.get(`${b}|${item.date}`) ?? 0),
-    );
+    const sorted = [...item.candidates].sort((a, b) => {
+      const aLoad = (loadByArtistAndDate.get(`${a}|${item.date}`) ?? 0) + (chosenDayAdds.get(`${a}|${item.date}`) ?? 0);
+      const bLoad = (loadByArtistAndDate.get(`${b}|${item.date}`) ?? 0) + (chosenDayAdds.get(`${b}|${item.date}`) ?? 0);
+      return aLoad - bLoad;
+    });
     for (const artistId of sorted) {
       const existing = chosenBlocks.get(artistId) ?? [];
       if (existing.some((b) => b.lo < item.blockHiMs && b.hi > item.blockLoMs)) continue;

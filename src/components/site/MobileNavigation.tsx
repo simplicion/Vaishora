@@ -102,7 +102,7 @@ export function MobileNavigation({ items }: { items: { href: string; label: stri
               <ul>
                 {items.map((n) => (
                   <li key={n.href}>
-                    <Link href={n.href} onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
+                    <Link href={n.href} prefetch={true} onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
                       {n.label}
                     </Link>
                   </li>

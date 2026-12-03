@@ -45,9 +45,10 @@ export function SiteTabBar() {
       ? { href: "/artist-portal", label: "Portal", initial: account.artist.name.charAt(0).toUpperCase() }
       : null;
 
-  const item = (href: string, label: string, icon: React.ReactNode, active: boolean) => (
+  const item = (href: string, label: string, icon: React.ReactNode, active: boolean, prefetch?: boolean) => (
     <Link
       href={href}
+      prefetch={prefetch}
       aria-current={active ? "page" : undefined}
       className={`relative flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-[0.72rem] font-semibold ${active ? "text-plum" : "text-muted"}`}
     >
@@ -68,9 +69,9 @@ export function SiteTabBar() {
       <div className="h-[var(--tabbar-h)] md:hidden" aria-hidden />
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t hairline bg-ivory/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         <ul className="mx-auto grid max-w-lg grid-cols-4">
-          <li>{item("/", "Home", svg("home", isActive("/")), isActive("/"))}</li>
-          <li>{item("/designs", "Designs", svg("designs", isActive("/designs")), isActive("/designs"))}</li>
-          <li>{item("/artists", "Artists", svg("artists", isActive("/artists")), isActive("/artists"))}</li>
+          <li>{item("/", "Home", svg("home", isActive("/")), isActive("/"), true)}</li>
+          <li>{item("/designs", "Designs", svg("designs", isActive("/designs")), isActive("/designs"), true)}</li>
+          <li>{item("/artists", "Artists", svg("artists", isActive("/artists")), isActive("/artists"), true)}</li>
           <li>
             {accountTab
               ? item(

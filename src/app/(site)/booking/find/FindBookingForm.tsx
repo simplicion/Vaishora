@@ -16,13 +16,14 @@ export function FindBookingForm() {
     const json = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) return setError(json.error ?? "Booking not found");
-    router.push(`/booking/${json.token}`);
+    if (json.groupToken) router.push(`/booking/bulk/${json.groupToken}`);
+    else router.push(`/booking/${json.token}`);
   }
   return (
     <form onSubmit={onSubmit} className="mt-6 space-y-4">
       <div className="field">
         <label htmlFor="code">Booking ID</label>
-        <input id="code" name="code" required className="input uppercase" placeholder="VSH-XXXXXX" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" />
+        <input id="code" name="code" required className="input uppercase" placeholder="VSH-XXXXXX or BLK-XXXXXX" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" />
       </div>
       <div className="field">
         <label htmlFor="phone">Mobile number</label>

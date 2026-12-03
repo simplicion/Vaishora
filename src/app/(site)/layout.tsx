@@ -2,6 +2,7 @@ import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
 import { ResponsiveFooter } from "@/components/site/ResponsiveFooter";
 import { Suspense } from "react";
+import { FloatingCartBar } from "@/components/cart/FloatingCartBar";
 import { SiteTabBar } from "@/components/site/SiteTabBar";
 import { ReviewPrompt } from "@/components/site/ReviewPrompt";
 
@@ -19,6 +20,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         <Footer />
       </ResponsiveFooter>
       <Suspense fallback={null}>
+        <FloatingCartBar />
         <SiteTabBar />
         <ReviewPrompt />
       </Suspense>

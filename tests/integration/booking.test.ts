@@ -6,12 +6,15 @@ import { getDb } from "@/server/db";
 import {
   BookingError,
   createBooking,
+  createBulkBooking,
   getBookingById,
   getBookingByToken,
+  getBookingGroupByToken,
+  quoteForBulk,
   transitionBooking,
 } from "@/server/bookings";
 import { getDesignById } from "@/server/catalog";
-import { computeDaySlots, expireStaleHolds } from "@/server/availability";
+import { computeBulkDaySlots, computeDaySlots, expireStaleHolds } from "@/server/availability";
 import { getSettings, setSetting } from "@/server/settings";
 import { applyPayment, cancelWithRefund, createPaymentOrder, handleRazorpayWebhook, verifyCheckout } from "@/server/payments/service";
 import { mockCompletePayment } from "@/server/payments/provider";
@@ -297,6 +300,268 @@ describe("payments", () => {
       });
       const unknownSig = crypto.createHmac("sha256", "whsec_integration_test").update(unknownOrderBody).digest("hex");
       await expect(handleRazorpayWebhook(unknownOrderBody, unknownSig, "evt_rzp_unknown")).resolves.toEqual({ duplicate: false });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("bulk booking", () => {
+  let artistBId = "";
+  const bulkDate = addDays(date, 25);
+
+  beforeAll(async () => {
+    const db = await getDb();
+    const artistB = (
+      await db.query<{ id: string }>(
+        `INSERT INTO artists(slug, name, phone, status, is_published)
+         VALUES ('artist-b', 'Artist B', '+919000000002', 'active', true) RETURNING id`,
+      )
+    )[0];
+    artistBId = artistB.id;
+    await db.query(`INSERT INTO artist_services VALUES ($1, 'mandala')`, [artistBId]);
+    await db.query(`INSERT INTO artist_service_areas VALUES ($1, $2)`, [artistBId, localityId]);
+    for (let wd = 0; wd < 7; wd++) {
+      await db.query(`INSERT INTO artist_availability(artist_id, weekday, start_minute, end_minute) VALUES ($1,$2,540,1200)`, [artistBId, wd]);
+    }
+    await db.query(
+      `INSERT INTO designs(slug, name, category_slug, region, complexity, duration_minutes, base_price_paise, artist_id, status, review_status)
+       VALUES ('artist-b-design', 'Artist B Bridal', 'mandala', 'palm', 'intricate', 90, 149900, $1, 'active', 'approved')`,
+      [artistBId],
+    );
+    await db.query(
+      `INSERT INTO coupons(code, kind, value, min_order_paise) VALUES ('BULK10', 'percent', 10, 100000)`,
+    );
+  });
+
+  it("quotes multiple designs proportionally with a combined coupon and single fee", async () => {
+    const db = await getDb();
+    const bulk = await quoteForBulk(
+      db,
+      [
+        { itemId: "item-1", designSlug: "test-design", options: { people: 1 } },
+        { itemId: "item-2", designSlug: "artist-b-design", options: { people: 1 } },
+      ],
+      "BULK10",
+    );
+    expect(bulk.items).toHaveLength(2);
+    expect(bulk.subtotal_paise).toBe(bulk.items[0].quote.subtotal_paise + bulk.items[1].quote.subtotal_paise);
+    expect(bulk.coupon?.applied).toBe(true);
+    expect(bulk.discount_paise).toBe(
+      bulk.items.reduce((s, it) => s + it.quote.discount_paise, 0),
+    );
+    expect(bulk.advance_paise).toBe(
+      bulk.items.reduce((s, it) => s + it.quote.advance_paise, 0),
+    );
+    expect(bulk.total_duration_minutes).toBe(150);
+  });
+
+  it("computes simultaneous slots across distinct artists and detects same-artist conflicts", async () => {
+    const db = await getDb();
+    const settings = await getSettings(db);
+    const dB = await db.query<{ id: string }>(`SELECT id FROM designs WHERE slug = 'artist-b-design'`);
+    expect(dB[0]).toBeTruthy();
+
+    // Two distinct eligible sets (one fixed to artistB, one flexible platform design) -> simultaneous OK
+    const distinct = await computeBulkDaySlots(
+      db,
+      [
+        { itemId: "a1", date: bulkDate, durationMinutes: 60, localityId, categorySlug: "mandala", eligibility: "standard", artistId: null },
+        { itemId: "a2", date: bulkDate, durationMinutes: 90, localityId, categorySlug: "mandala", eligibility: "standard", artistId: artistBId },
+      ],
+      settings,
+    );
+    expect(distinct.sameArtistConflict).toBe(false);
+    expect(distinct.sharedSlots.some((s) => s.start_minute === 10 * 60 && s.available)).toBe(true);
+
+    // Two items both fixed to artistB -> sameArtistConflict flagged and simultaneous slots blocked
+    const sameArtist = await computeBulkDaySlots(
+      db,
+      [
+        { itemId: "s1", date: bulkDate, durationMinutes: 60, localityId, categorySlug: "mandala", eligibility: "standard", artistId: artistBId },
+        { itemId: "s2", date: bulkDate, durationMinutes: 60, localityId, categorySlug: "mandala", eligibility: "standard", artistId: artistBId },
+      ],
+      settings,
+    );
+    expect(sameArtist.sameArtistConflict).toBe(true);
+    expect(sameArtist.sharedSlots.every((s) => !s.available)).toBe(true);
+  });
+
+  it("rejects overlapping same-artist slots, books sequentially or across distinct artists, captures group payment and supports per-booking refund", async () => {
+    const cid = await customerId({ name: "Bulk Priya", phone: "+919876543299" });
+
+    // Reject two items pinned to Artist B at simultaneous time
+    await expect(
+      createBulkBooking(
+        {
+          items: [
+            { itemId: "c1", designSlug: "artist-b-design", options: {}, specialRequirements: "" },
+            { itemId: "c2", designSlug: "artist-b-design", options: {}, specialRequirements: "" },
+          ],
+          address: { line: "Flat 10, Test Street", localityId, city: "Hyderabad", landmark: "", instructions: "" },
+          date: bulkDate,
+          startMinute: 10 * 60,
+          acceptPolicy: true,
+        },
+        "idem-blk-fail-0000001",
+        cid,
+      ),
+    ).rejects.toMatchObject({ code: "slot_taken" });
+
+    // Book platform design (will assign Only Artist) + Artist B design at simultaneous 10:00 AM
+    const blk = await createBulkBooking(
+      {
+        items: [
+          { itemId: "ok1", designSlug: "test-design", options: { people: 1 }, specialRequirements: "Hand mandala" },
+          { itemId: "ok2", designSlug: "artist-b-design", options: { people: 1 }, specialRequirements: "Bridal hand" },
+        ],
+        couponCode: "BULK10",
+        address: { line: "Flat 10, Test Street", localityId, city: "Hyderabad", landmark: "", instructions: "" },
+        date: bulkDate,
+        startMinute: 10 * 60,
+        acceptPolicy: true,
+      },
+      "idem-blk-succ-0000001",
+      cid,
+    );
+
+    expect(blk.groupCode).toMatch(/^BLK-/);
+    expect(blk.bookings).toHaveLength(2);
+
+    const db = await getDb();
+    const b0 = await getBookingById(blk.bookings[0].id, db);
+    const b1 = await getBookingById(blk.bookings[1].id, db);
+    expect(b0!.artist_id).not.toBe(b1!.artist_id);
+    expect([b0!.artist_id, b1!.artist_id]).toContain(artistBId);
+
+    // Paying an individual child booking inside a bulk group is blocked
+    await expect(createPaymentOrder(blk.bookings[0].token)).rejects.toMatchObject({ code: "invalid" });
+
+    // Idempotent replay returns same groupToken without duplicating rows
+    const replay = await createBulkBooking(
+      {
+        items: [
+          { itemId: "ok1", designSlug: "test-design", options: { people: 1 }, specialRequirements: "Hand mandala" },
+          { itemId: "ok2", designSlug: "artist-b-design", options: { people: 1 }, specialRequirements: "Bridal hand" },
+        ],
+        couponCode: "BULK10",
+        address: { line: "Flat 10, Test Street", localityId, city: "Hyderabad", landmark: "", instructions: "" },
+        date: bulkDate,
+        startMinute: 10 * 60,
+        acceptPolicy: true,
+      },
+      "idem-blk-succ-0000001",
+      cid,
+    );
+    expect(replay.groupToken).toBe(blk.groupToken);
+
+    // Single combined group payment captures & moves both bookings to awaiting_artist_confirmation
+    const order = await createPaymentOrder({ groupToken: blk.groupToken });
+    expect(order.amount).toBe(blk.advance_paise);
+
+    await verifyCheckout({
+      groupToken: blk.groupToken,
+      ...mockCompletePayment(order.orderId, order.amount, "success"),
+    });
+
+    // Coupon usage counted exactly once for the whole bulk order
+    const usedRow = await db.query<{ used_count: number }>(`SELECT used_count FROM coupons WHERE code = 'BULK10'`);
+    expect(usedRow[0].used_count).toBe(1);
+
+    const groupView = await getBookingGroupByToken(blk.groupToken);
+    expect(groupView).not.toBeNull();
+    expect(groupView!.paid_paise).toBe(blk.advance_paise);
+    for (const child of groupView!.bookings) {
+      expect(child.status).toBe("awaiting_artist_confirmation");
+      expect(child.group_code).toBe(blk.groupCode);
+    }
+
+    // Cancel ONLY the first child booking -> refunds proportional share, keeps second child active
+    const targetChild0 = groupView!.bookings[0];
+    const targetChild1 = groupView!.bookings[1];
+    const cancelledChild = await cancelWithRefund(
+      targetChild0.id,
+      targetChild0.advance_paise,
+      { type: "customer" },
+      "Changed mind for guest",
+    );
+    expect(cancelledChild.refunded).toBe(targetChild0.advance_paise);
+
+    const afterGroup = await getBookingGroupByToken(blk.groupToken);
+    expect(afterGroup!.bookings.map((b) => b.id)).toEqual([targetChild0.id, targetChild1.id]);
+    expect(afterGroup!.bookings[0].status).toBe("refunded");
+    expect(afterGroup!.bookings[1].status).toBe("awaiting_artist_confirmation");
+
+    // Completing the remaining child credits the artist's ledger with its bulk advance share
+    const child1 = afterGroup!.bookings[1];
+    await db.tx(async (q) => {
+      await transitionBooking(q, child1.id, "confirmed", { type: "artist", id: child1.artist_id });
+      await transitionBooking(q, child1.id, "in_progress", { type: "artist", id: child1.artist_id });
+      await transitionBooking(q, child1.id, "completed", { type: "artist", id: child1.artist_id });
+    });
+    const ledgerRows = await db.query<{ advance_paise: number; gross_paise: number }>(
+      `SELECT advance_paise, gross_paise FROM artist_ledger WHERE booking_id = $1 AND kind = 'booking'`,
+      [child1.id],
+    );
+    expect(ledgerRows).toHaveLength(1);
+    expect(ledgerRows[0].gross_paise).toBe(child1.total_paise);
+    expect(ledgerRows[0].advance_paise).toBe(child1.advance_paise);
+  });
+
+  it("books same artist sequentially and captures bulk payment via Razorpay webhook", async () => {
+    const db = await getDb();
+    const cid = await customerId({ name: "Webhook Bulk Meera", phone: "+919876543288" });
+    const seqDate = addDays(bulkDate, 2);
+
+    const seqBlk = await createBulkBooking(
+      {
+        items: [
+          { itemId: "sq1", designSlug: "artist-b-design", options: { people: 1 }, specialRequirements: "", date: seqDate, startMinute: 10 * 60 },
+          { itemId: "sq2", designSlug: "artist-b-design", options: { people: 1 }, specialRequirements: "", date: seqDate, startMinute: 13 * 60 },
+        ],
+        address: { line: "Flat 11, Test Street", localityId, city: "Hyderabad", landmark: "", instructions: "" },
+        date: seqDate,
+        acceptPolicy: true,
+      },
+      "idem-blk-seq-00000001",
+      cid,
+    );
+    expect(seqBlk.bookings).toHaveLength(2);
+
+    await db.query(
+      `INSERT INTO payments(booking_group_id, provider, provider_order_id, amount_paise, status)
+       VALUES ($1, 'razorpay', 'order_rzp_blk_wh_1', $2, 'created')`,
+      [seqBlk.groupId, seqBlk.advance_paise],
+    );
+
+    vi.stubEnv("PAYMENT_PROVIDER", "razorpay");
+    vi.stubEnv("RAZORPAY_KEY_ID", "rzp_test_blk");
+    vi.stubEnv("RAZORPAY_KEY_SECRET", "rzp_secret_blk");
+    vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "whsec_blk_test");
+
+    try {
+      const payload = JSON.stringify({
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_rzp_blk_wh_1",
+              order_id: "order_rzp_blk_wh_1",
+              amount: seqBlk.advance_paise,
+              currency: "INR",
+              status: "captured",
+              method: "upi",
+            },
+          },
+        },
+      });
+      const sig = crypto.createHmac("sha256", "whsec_blk_test").update(payload).digest("hex");
+      const whRes = await handleRazorpayWebhook(payload, sig, "evt_rzp_blk_1");
+      expect(whRes).toEqual({ duplicate: false });
+
+      const gv = await getBookingGroupByToken(seqBlk.groupToken);
+      expect(gv!.paid_paise).toBe(seqBlk.advance_paise);
+      expect(gv!.bookings.every((c) => c.status === "awaiting_artist_confirmation")).toBe(true);
     } finally {
       vi.unstubAllEnvs();
     }

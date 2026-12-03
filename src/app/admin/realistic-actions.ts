@@ -17,6 +17,7 @@ export async function setRealisticLiveAction(_: LabState, form: FormData): Promi
     if (on && form.get("confirm") !== "on") return { error: "Tick the box to confirm you checked the designs." };
     await setFeature(await getDb(), "realistic3d", on);
     await audit(user.id, "feature_flag", "feature", "realistic3d", { on });
+    updateTag("features");
     revalidatePath("/admin/designs/realistic");
     return { ok: on ? "Realistic 3D is now live for customers." : "Realistic 3D is hidden from customers again." };
   } catch (e) {
@@ -36,6 +37,7 @@ async function setPreviewFlag(
     const on = z.enum(["on", "off"]).parse(form.get("state")) === "on";
     await setFeature(await getDb(), flag, on);
     await audit(user.id, "feature_flag", "feature", flag, { on });
+    updateTag("features");
     if (invalidateCatalog) updateTag("catalog");
     for (const p of paths) {
       if (p.type) revalidatePath(p.path, p.type);

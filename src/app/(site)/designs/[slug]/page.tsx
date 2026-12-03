@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { AddToCartButton } from "@/components/cart/AddToCartButton";
 import { notFound } from "next/navigation";
 import { DesignCard } from "@/components/studio/DesignCard";
 import { DesignMedia } from "@/components/studio/DesignMedia";
 import { StudioDesign } from "@/components/studio/types";
-import { cachedDesigns } from "@/server/cached";
+import { cachedDesigns, cachedFeatures } from "@/server/cached";
 import { placementShortLabel } from "@/lib/pricing";
 import { formatPaise } from "@/lib/money";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
@@ -12,7 +13,6 @@ import type { Metadata } from "next";
 import { JsonLd } from "@/components/site/JsonLd";
 import { abs, CITY, designDescription, designImage, SITE_NAME } from "@/server/seo";
 import { youTubeId, youTubeThumb } from "@/lib/youtube";
-import { getFeatures } from "@/server/features";
 
 async function findDesign(slug: string) {
   const designs = (await cachedDesigns()) as StudioDesign[];
@@ -91,7 +91,7 @@ const REGION_LABEL = { palm: "Palm", back: "Back of hand", palm_back: "Palm and 
 
 async function Detail({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [{ designs, d }, features] = await Promise.all([findDesign(slug), getFeatures()]);
+  const [{ designs, d }, features] = await Promise.all([findDesign(slug), cachedFeatures()]);
   if (!d) notFound();
   const related = designs.filter((x) => x.slug !== d.slug && (x.category_slug === d.category_slug || x.featured)).slice(0, 4);
   return (
@@ -175,14 +175,17 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
           ) : (
             // Phones: sticks to the bottom of the screen while the details are on screen, then rests
             // in place at the end of them. Static from sm up.
-            <div className="sticky bottom-[var(--tabbar-h)] z-30 -mx-4 mt-5 flex items-center gap-3 border-t hairline bg-ivory/95 px-4 pt-3 pb-3 backdrop-blur-md sm:static sm:mx-0 sm:mt-6 sm:block sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+            <div className="sticky bottom-[var(--tabbar-h)] z-30 -mx-4 mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t hairline bg-ivory/95 px-4 pt-3 pb-3 backdrop-blur-md sm:static sm:mx-0 sm:mt-6 sm:flex sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
               <p className="min-w-0 flex-1 sm:hidden">
                 <span className="block text-xs text-muted">Starting from</span>
                 <span className="text-lg font-semibold text-plum">{formatPaise(d.base_price_paise)}</span>
               </p>
-              <Link href={`/book/${d.slug}`} className="btn btn-primary flex-none">
-                Book this design
-              </Link>
+              <div className="flex flex-wrap items-center gap-2 flex-none sm:gap-3">
+                <AddToCartButton design={d} variant="button" />
+                <Link href={`/book/${d.slug}`} className="btn btn-primary flex-none">
+                  Book this design
+                </Link>
+              </div>
             </div>
           )}
         </div>

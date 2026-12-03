@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AddToCartButton } from "@/components/cart/AddToCartButton";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HandIllustration } from "@/components/hand/HandIllustration";
@@ -1175,9 +1176,18 @@ export function BookingFlow({
             <div className="ml-auto flex items-center gap-2 sm:gap-3">
               {quote && <span className="text-sm font-semibold text-plum lg:hidden">{formatPaise(quote.total_paise)}</span>}
               {step === 0 ? (
-                <button type="button" className="btn btn-primary" onClick={next} disabled={!quote}>
-                  Continue
-                </button>
+                <>
+                  <AddToCartButton
+                    design={design}
+                    options={options}
+                    specialRequirements={special}
+                    variant="ghost"
+                    className="hidden sm:inline-flex text-xs sm:text-sm"
+                  />
+                  <button type="button" className="btn btn-primary" onClick={next} disabled={!quote}>
+                    Continue
+                  </button>
+                </>
               ) : step === 1 ? (
                 <button type="button" className="btn btn-primary" onClick={next} disabled={!quote}>
                   Continue to checkout

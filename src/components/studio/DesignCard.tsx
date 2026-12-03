@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddToCartButton } from "@/components/cart/AddToCartButton";
 import { HandIllustration } from "@/components/hand/HandIllustration";
 import { formatPaise } from "@/lib/money";
 import { getProximityToAreas } from "@/lib/geo";
@@ -76,6 +77,10 @@ export function DesignCard({
             ) : null}
           </div>
         ) : null}
+
+        {!unavailable && !(design.artist_id && design.artist_is_published === false) ? (
+          <AddToCartButton design={design} variant="card" className="absolute top-2 right-2" />
+        ) : null}
       </div>
 
       <div className="flex flex-1 flex-col min-w-0 gap-0.5 p-3 sm:gap-1 sm:p-4">
@@ -92,7 +97,7 @@ export function DesignCard({
         </div>
 
         <h3 className="text-[1.2rem] leading-tight sm:text-[1.45rem] break-words">
-          <Link href={`/designs/${design.slug}`} className="stretched-link focus-visible:outline-none">
+          <Link href={`/designs/${design.slug}`} prefetch={true} className="stretched-link focus-visible:outline-none">
             {design.name}
           </Link>
         </h3>

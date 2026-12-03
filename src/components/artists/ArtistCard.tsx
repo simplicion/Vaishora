@@ -96,6 +96,7 @@ export function ArtistCard({
         <div className="border-t hairline pt-3">
           <Link
             href={`/artists/${artist.slug}`}
+            prefetch={true}
             className="btn btn-secondary btn-sm w-full justify-center"
           >
             View profile

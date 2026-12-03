@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { getDb, Queryable } from "./db";
 import { randomToken, sha256 } from "./crypto";
@@ -42,11 +43,22 @@ export async function endCustomerSession() {
   jar.delete(COOKIE);
 }
 
-export async function currentCustomer(q?: Queryable): Promise<Customer | null> {
+const currentCustomerCached = cache(async (): Promise<Customer | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
-  const db = q ?? (await getDb());
+  const db = await getDb();
   const rows = await db.query<Customer>(
+    `${SELECT} WHERE id = (SELECT customer_id FROM customer_sessions WHERE id = $1 AND expires_at > now())`,
+    [sha256(token)],
+  );
+  return rows[0] ?? null;
+});
+
+export async function currentCustomer(q?: Queryable): Promise<Customer | null> {
+  if (!q) return currentCustomerCached();
+  const token = (await cookies()).get(COOKIE)?.value;
+  if (!token) return null;
+  const rows = await q.query<Customer>(
     `${SELECT} WHERE id = (SELECT customer_id FROM customer_sessions WHERE id = $1 AND expires_at > now())`,
     [sha256(token)],
   );

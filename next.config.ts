@@ -12,7 +12,12 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   // Artist portal uploads up to 10 (browser-compressed) photos per design in one server action.
-  experimental: { serverActions: { bodySizeLimit: "40mb" } },
+  experimental: {
+    serverActions: { bodySizeLimit: "40mb" },
+    // Keep recently visited dynamic/account/dashboard pages warm in the Client Router Cache so
+    // back/forward and tab switching stays instant instead of flashing loading states.
+    staleTimes: { dynamic: 60, static: 300 },
+  },
   partialPrefetching: true,
   // PGlite ships WASM + data files that must be loaded from node_modules at runtime.
   serverExternalPackages: ["@electric-sql/pglite"],

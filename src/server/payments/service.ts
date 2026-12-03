@@ -21,6 +21,9 @@ export async function createPaymentOrder(target: PaymentTarget) {
     if (!group) throw new BookingError("Bulk order not found", "not_found", 404);
     const pending = group.bookings.filter((b) => b.status === "pending_payment");
     if (!pending.length) throw new BookingError("This bulk order does not need a payment.", "invalid", 409);
+    if (pending.length !== group.bookings.length) {
+      throw new BookingError("Some bookings in this bulk order are no longer pending payment. Please start a fresh bulk checkout.", "invalid", 409);
+    }
     if (group.hold_expires_at && new Date(group.hold_expires_at) < new Date()) {
       throw new BookingError("The payment window for this bulk order has closed. Please book the slots again.", "invalid", 409);
     }
@@ -54,6 +57,7 @@ export async function createPaymentOrder(target: PaymentTarget) {
   if (!bookingToken) throw new BookingError("Missing booking token", "invalid", 400);
   const booking = await getBookingByToken(bookingToken, db);
   if (!booking) throw new BookingError("Booking not found", "not_found", 404);
+  if (booking.group_id) throw new BookingError("This booking is part of a bulk order. Complete payment from your bulk order page.", "invalid", 409);
   if (booking.status !== "pending_payment") throw new BookingError("This booking does not need a payment.", "invalid", 409);
   if (booking.hold_expires_at && new Date(booking.hold_expires_at) < new Date())
     throw new BookingError("The payment window for this booking has closed. Please book the slot again.", "invalid", 409);

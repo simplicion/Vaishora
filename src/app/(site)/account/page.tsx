@@ -62,16 +62,16 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
   let search = "";
   if (q) {
     params.push(`%${q}%`);
-    search = ` AND (b.code ILIKE $3 OR d.name ILIKE $3 OR l.name ILIKE $3 OR b.address_line ILIKE $3)`;
+    search = ` AND (b.code ILIKE $3 OR COALESCE(bg.code, '') ILIKE $3 OR d.name ILIKE $3 OR l.name ILIKE $3 OR b.address_line ILIKE $3)`;
   }
   const where =
     tab === "upcoming" ? `b.status = ANY($2::text[]) AND b.starts_at > now() - interval '6 hours'` : `NOT (b.status = ANY($2::text[]) AND b.starts_at > now() - interval '6 hours')`;
   const [rows, counts] = await Promise.all([
-    db.query<{ id: string; code: string; status: BookingStatus; starts_at: string; design: string; total_paise: number; locality: string; artist: string | null; photo: string | null; can_rate: boolean }>(
-      `SELECT b.id, b.code, b.status, b.starts_at, d.name AS design, b.total_paise, l.name AS locality, a.name AS artist,
+    db.query<{ id: string; code: string; group_code: string | null; status: BookingStatus; starts_at: string; design: string; total_paise: number; locality: string; artist: string | null; photo: string | null; can_rate: boolean }>(
+      `SELECT b.id, b.code, bg.code AS group_code, b.status, b.starts_at, d.name AS design, b.total_paise, l.name AS locality, a.name AS artist,
               ((${REVIEW_ALLOWED_SQL}) AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id)) AS can_rate,
               (SELECT p.url FROM design_photos p WHERE p.design_id = d.id ORDER BY p.sort LIMIT 1) AS photo
-       FROM bookings b JOIN designs d ON d.id = b.design_id JOIN localities l ON l.id = b.locality_id LEFT JOIN artists a ON a.id = b.artist_id
+       FROM bookings b JOIN designs d ON d.id = b.design_id JOIN localities l ON l.id = b.locality_id LEFT JOIN artists a ON a.id = b.artist_id LEFT JOIN booking_groups bg ON bg.id = b.group_id
        WHERE b.customer_id = $1 AND b.status <> 'expired' AND ${where}${search}
        ORDER BY b.starts_at ${tab === "upcoming" ? "ASC" : "DESC"} LIMIT 100`,
       params,
@@ -133,6 +133,7 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
                 </span>
                 <span className="block text-xs text-muted">
                   {b.code}
+                  {b.group_code ? ` · Bulk ${b.group_code}` : ""}
                   {b.artist ? ` · ${b.artist}` : ""}
                 </span>
               </span>
