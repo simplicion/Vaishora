@@ -31,9 +31,15 @@ async function Flow({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <BookingFlow
       design={design}
-      rules={rules.map((r) => ({ code: r.code, group_code: r.group_code, label: r.label, description: r.description, is_default: r.is_default }))}
+      rules={rules}
       placementRates={placementRates.filter((r) => r.category_slug === design.category_slug)}
       bundleRules={bundleRules.filter((b) => b.category_slug === design.category_slug)}
+      pricingSettings={{
+        platform_fee_paise: settings.platform_fee_paise,
+        gst_enabled: settings.gst_enabled,
+        gst_rate_bp: settings.gst_rate_bp,
+        advance_percent: settings.advance_percent,
+      }}
       localities={localities.map((l) => ({ id: l.id, name: l.name }))}
       googleEnabled={googleAuthConfigured()}
       policy={{

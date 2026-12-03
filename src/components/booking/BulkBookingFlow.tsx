@@ -1717,15 +1717,17 @@ export function BulkBookingFlow({
               placeholder="Promo code"
               value={couponInput}
               onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+              disabled={quoteLoading}
               className="input h-9 flex-1 text-xs uppercase"
             />
-            <button type="submit" className="btn btn-secondary btn-sm h-9 text-xs">
-              Apply
+            <button type="submit" className="btn btn-secondary btn-sm h-9 text-xs" disabled={quoteLoading || !couponInput.trim()}>
+              {quoteLoading && appliedCoupon ? "Applying…" : "Apply"}
             </button>
             {appliedCoupon && (
               <button
                 type="button"
                 className="btn btn-ghost btn-sm h-9 text-xs"
+                disabled={quoteLoading}
                 onClick={() => {
                   setCouponInput("");
                   setAppliedCoupon("");

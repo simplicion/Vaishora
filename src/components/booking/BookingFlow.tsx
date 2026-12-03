@@ -13,10 +13,11 @@ import type {
   CategoryBundleRule,
   CategoryPlacementRate,
   PlacementCode,
+  PricingRule,
   Quote,
   QuoteSelection,
 } from "@/lib/pricing";
-import { activeRatesForDesign, allowedSides, defaultSelectionsForDesign } from "@/lib/pricing";
+import { activeRatesForDesign, allowedSides, computeQuote, defaultSelectionsForDesign } from "@/lib/pricing";
 import { CustomerLite, QuickProfile, SignInCard } from "./CheckoutAccount";
 import { AddressBook } from "@/components/address/AddressBook";
 import { addressText, type PickedAddress } from "@/components/address/AddressPicker";
@@ -40,11 +41,14 @@ interface Policy {
   bookingWindowDays: number;
 }
 
+type PricingSettings = Pick<Parameters<typeof computeQuote>[2], "platform_fee_paise" | "gst_enabled" | "gst_rate_bp" | "advance_percent">;
+
 interface Props {
   design: StudioDesign;
-  rules: RuleLite[];
+  rules: Array<RuleLite | PricingRule>;
   placementRates?: CategoryPlacementRate[];
   bundleRules?: CategoryBundleRule[];
+  pricingSettings?: PricingSettings;
   localities: { id: number; name: string }[];
   policy: Policy;
   googleEnabled?: boolean;
@@ -89,6 +93,7 @@ export function BookingFlow({
   rules,
   placementRates = [],
   bundleRules = [],
+  pricingSettings,
   localities,
   policy,
   googleEnabled = true,
@@ -144,7 +149,8 @@ export function BookingFlow({
   const [accept, setAccept] = useState(false);
   const [honeypot, setHoneypot] = useState("");
 
-  const [quote, setQuote] = useState<Quote | null>(null);
+  const [serverQuote, setServerQuote] = useState<Quote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -275,10 +281,35 @@ export function BookingFlow({
   const startMinute = chosen?.key === slotKey ? chosen.minute : null;
   const setStartMinute = (m: number | null) => setChosen(m == null ? null : { key: slotKey, minute: m });
 
-  // Server-calculated quote — prices are never computed in the browser.
+  // Instant 0ms client-side price calculation from cached rules/rates; server still recomputes authoritatively on submit.
+  const instantQuote = useMemo(() => {
+    if (!pricingSettings) return null;
+    try {
+      return computeQuote(
+        design,
+        rules as PricingRule[],
+        pricingSettings as Parameters<typeof computeQuote>[2],
+        options,
+        null,
+        undefined,
+        { rates: placementRates, bundles: bundleRules },
+      );
+    } catch {
+      return null;
+    }
+  }, [design, rules, pricingSettings, options, placementRates, bundleRules]);
+
+  const quote = appliedCoupon ? (serverQuote ?? instantQuote) : (instantQuote ?? serverQuote);
+  const isQuoteLoading = (!!appliedCoupon || !instantQuote) && quoteLoading;
+  const activeQuoteError = !appliedCoupon && instantQuote ? "" : quoteError;
+
+  // Fetch authoritative server quote when applying a coupon (or when instant pricingSettings aren't provided).
   useEffect(() => {
+    if (!appliedCoupon && instantQuote) return;
     const ctrl = new AbortController();
+    const delay = appliedCoupon ? 0 : 120;
     const t = setTimeout(async () => {
+      setQuoteLoading(true);
       try {
         const res = await fetch("/api/quote", {
           method: "POST",
@@ -288,17 +319,19 @@ export function BookingFlow({
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? "Could not price this selection");
-        setQuote(json.quote);
+        setServerQuote(json.quote);
         setQuoteError("");
       } catch (e) {
         if ((e as Error).name !== "AbortError") setQuoteError((e as Error).message);
+      } finally {
+        if (!ctrl.signal.aborted) setQuoteLoading(false);
       }
-    }, 150);
+    }, delay);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [design.slug, options, appliedCoupon]);
+  }, [design.slug, options, appliedCoupon, instantQuote]);
 
   async function loadSlots(d: string) {
     if (!localityId) return;
@@ -618,7 +651,9 @@ export function BookingFlow({
             )}
           </ul>
           <div className="mt-3 flex items-baseline justify-between border-t hairline pt-3">
-            <span className="font-semibold">Total</span>
+            <span className="font-semibold">
+              Total{isQuoteLoading ? <span className="ml-2 text-xs font-normal text-muted">Updating…</span> : null}
+            </span>
             <span className="text-xl font-semibold text-plum">{formatPaise(quote.total_paise)}</span>
           </div>
           <div className="mt-2 rounded-[var(--radius-sm)] bg-blush/70 p-3 text-sm">
@@ -633,7 +668,7 @@ export function BookingFlow({
           </div>
         </>
       ) : (
-        <p className="mt-4 text-sm text-muted">{quoteError || "Calculating price…"}</p>
+        <p className="mt-4 text-sm text-muted">{activeQuoteError || "Calculating price…"}</p>
       )}
     </aside>
   );
@@ -1140,14 +1175,15 @@ export function BookingFlow({
               <div className="field max-w-sm">
                 <label htmlFor="coupon">Discount code</label>
                 <div className="flex gap-2">
-                  <input id="coupon" className="input uppercase" value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} maxLength={30} />
-                  <button type="button" className="btn btn-secondary" onClick={() => setAppliedCoupon(coupon.trim())} disabled={!coupon.trim()}>
-                    Apply
+                  <input id="coupon" className="input uppercase" value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} maxLength={30} disabled={isQuoteLoading} />
+                  <button type="button" className="btn btn-secondary" onClick={() => setAppliedCoupon(coupon.trim())} disabled={isQuoteLoading || !coupon.trim()}>
+                    {isQuoteLoading && appliedCoupon ? "Applying…" : "Apply"}
                   </button>
                   {appliedCoupon && (
                     <button
                       type="button"
                       className="btn btn-ghost text-xs"
+                      disabled={isQuoteLoading}
                       onClick={() => {
                         setCoupon("");
                         setAppliedCoupon("");
