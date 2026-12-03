@@ -288,17 +288,58 @@ export const currentArtist = cache(async (): Promise<ArtistAccount | null> => {
 
   const custToken = jar.get("vsh_customer")?.value;
   if (!custToken) return null;
-  const cust = (
-    await db.query<{ email: string | null; google_sub: string | null; email_verified_at: string | null }>(
-      `SELECT c.email, c.google_sub, c.email_verified_at
+  // Session + artist match in ONE round trip (was up to three sequential queries on every portal
+  // request). Same rules as findArtistForCustomer: Google account match first, then the customer's
+  // email when it is verified (or the customer signed in with Google).
+  const row = (
+    await db.query<
+      ArtistAccount & {
+        cust_email: string | null;
+        cust_google_sub: string | null;
+        email_verified_at: string | null;
+        artist_google_sub: string | null;
+        user_active: boolean | null;
+        matched: boolean;
+      }
+    >(
+      `SELECT c.email AS cust_email, NULLIF(TRIM(c.google_sub), '') AS cust_google_sub, c.email_verified_at,
+              m.id IS NOT NULL AS matched, m.id, m.user_id, m.slug, m.name, m.email, m.phone, m.status,
+              m.rejection_reason, m.photo_url, m.is_published, m.artist_google_sub, m.user_active
        FROM customer_sessions cs
        JOIN customers c ON c.id = cs.customer_id
+       LEFT JOIN LATERAL (
+         SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url,
+                a.is_published, a.google_sub AS artist_google_sub, u.active AS user_active,
+                (NULLIF(TRIM(c.google_sub), '') IS NOT NULL AND a.google_sub = TRIM(c.google_sub)) AS by_sub
+         FROM artists a
+         LEFT JOIN users u ON u.id = a.user_id
+         WHERE (NULLIF(TRIM(c.google_sub), '') IS NOT NULL AND a.google_sub = TRIM(c.google_sub))
+            OR (NULLIF(LOWER(TRIM(c.email)), '') IS NOT NULL
+                AND LOWER(TRIM(a.email)) = LOWER(TRIM(c.email))
+                AND (c.email_verified_at IS NOT NULL OR NULLIF(TRIM(c.google_sub), '') IS NOT NULL))
+         ORDER BY by_sub DESC
+         LIMIT 1
+       ) m ON true
        WHERE cs.id = $1 AND cs.expires_at > now()`,
       [sha256(custToken)],
     )
   )[0];
-  if (!cust) return null;
-  return findArtistForCustomer(db, cust);
+  if (!row || !row.matched || row.user_active === false) return null;
+  if (row.artist_google_sub && row.cust_google_sub && row.artist_google_sub !== row.cust_google_sub) return null;
+  // Rare first-login path: the artist has no login user yet; provision it (extra queries, once).
+  if (!row.user_id) return findArtistForCustomer(db, { email: row.cust_email, google_sub: row.cust_google_sub, email_verified_at: row.email_verified_at });
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    slug: row.slug,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    status: row.status,
+    rejection_reason: row.rejection_reason,
+    photo_url: row.photo_url,
+    is_published: row.is_published,
+  };
 });
 
 /** For artist pages and actions. `active` additionally requires an approved, non-suspended artist. */

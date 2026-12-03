@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "./db";
@@ -63,7 +64,8 @@ export async function logout() {
   else jar.delete(COOKIE);
 }
 
-export async function currentUser(): Promise<SessionUser | null> {
+/** The signed-in admin/staff user (memoised per request: the layout and the page share one lookup). */
+export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const db = await getDb();
@@ -74,7 +76,7 @@ export async function currentUser(): Promise<SessionUser | null> {
     [sha256(token)],
   );
   return rows[0] ?? null;
-}
+});
 
 /** Use in server components/actions. Redirects to login when unauthenticated or unauthorised. */
 export async function requireRole(roles: Role[], loginPath = "/admin/login"): Promise<SessionUser> {

@@ -254,9 +254,14 @@ export async function saveSchedule(q: Queryable, artistId: string, days: Schedul
     }
   }
   await q.query(`DELETE FROM artist_availability WHERE artist_id = $1`, [artistId]);
-  for (const d of days)
-    for (const w of d.windows)
-      await q.query(`INSERT INTO artist_availability(artist_id, weekday, start_minute, end_minute) VALUES ($1,$2,$3,$4)`, [artistId, d.weekday, w.start, w.end]);
+  const rows = days.flatMap((d) => d.windows.map((w) => [d.weekday, w.start, w.end] as const));
+  if (!rows.length) return;
+  // One INSERT for the whole week (was one round trip per working window).
+  await q.query(
+    `INSERT INTO artist_availability(artist_id, weekday, start_minute, end_minute)
+     SELECT $1, weekday, start_minute, end_minute FROM unnest($2::smallint[], $3::int[], $4::int[]) AS t(weekday, start_minute, end_minute)`,
+    [artistId, rows.map((r) => r[0]), rows.map((r) => r[1]), rows.map((r) => r[2])],
+  );
 }
 
 // ------------------------------------------------------------------ designs

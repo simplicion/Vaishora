@@ -45,19 +45,40 @@ async function migrate(db: Db) {
   }
 }
 
+/** Connection-level failures where the statement never reached the server. */
+export function isDeadConnectionError(e: unknown): boolean {
+  const err = e as { code?: string; message?: string } | null;
+  if (!err) return false;
+  // 57P01 admin_shutdown, 57P05 idle_session_timeout, 08xxx connection exceptions.
+  if (err.code === "57P01" || err.code === "57P05" || err.code === "ECONNRESET" || err.code === "EPIPE" || err.code?.startsWith("08")) return true;
+  return /Connection terminated|Client has encountered a connection error|terminating connection due to idle-session timeout/i.test(err.message ?? "");
+}
+
 async function createPostgres(rawUrl: string): Promise<Db> {
   const url = rawUrl.trim().replace(/^\uFEFF/, "");
   const { Pool } = await import("pg");
+  // Serverless sizing. Every function instance has its own pool, and frozen instances keep their
+  // sockets open, so a large per-instance pool quickly exhausts the server's connection limit (we
+  // measured 43 idle app connections, some idle for 10+ minutes, against max_connections = 100;
+  // new requests then wait for a slot). Keep few connections per instance and let Postgres reap
+  // sessions that a suspended instance abandoned (idle_session_timeout, longer than our own idle timeout).
   const pool = new Pool({
     connectionString: url,
-    max: Number(process.env.DATABASE_POOL_MAX ?? 10),
+    max: Number(process.env.DATABASE_POOL_MAX ?? 5),
     ssl: process.env.DATABASE_SSL === "false" ? undefined : { rejectUnauthorized: false },
     keepAlive: true,
     keepAliveInitialDelayMillis: 10_000,
-    connectionTimeoutMillis: 10_000,
-    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+    idleTimeoutMillis: 20_000,
+    application_name: `vaishora-${process.env.VERCEL_REGION ?? process.env.NODE_ENV ?? "app"}`,
+    options: `-c idle_session_timeout=${Number(process.env.DATABASE_IDLE_SESSION_TIMEOUT_MS ?? 300_000)}`,
   });
-  const wrap = (c: { query: (s: string, p?: unknown[]) => Promise<{ rows: unknown[] }> }): Queryable => ({
+  // An idle client killed by the server (idle_session_timeout, failover, network) emits 'error' on
+  // the pool; without a listener that would crash the process. The pool drops the dead client itself.
+  pool.on("error", (err) => console.warn("[db] idle client error:", err.message));
+
+  type Raw = { query: (s: string, p?: unknown[]) => Promise<{ rows: unknown[] }> };
+  const wrap = (c: Raw): Queryable => ({
     async query<T>(sql: string, params?: unknown[]) {
       const r = await c.query(sql, params);
       return r.rows as T[];
@@ -65,19 +86,31 @@ async function createPostgres(rawUrl: string): Promise<Db> {
   });
   return {
     kind: "postgres",
-    ...wrap(pool),
+    async query<T>(sql: string, params?: unknown[]) {
+      try {
+        return (await pool.query(sql, params)).rows as T[];
+      } catch (e) {
+        // A thawed instance can hand out a socket the server already closed. That fails before the
+        // statement runs, so retrying once on a fresh connection is safe.
+        if (!isDeadConnectionError(e)) throw e;
+        return (await pool.query(sql, params)).rows as T[];
+      }
+    },
     async tx(fn) {
       const client = await pool.connect();
+      let broken: Error | undefined;
       try {
         await client.query("BEGIN");
         const out = await fn(wrap(client));
         await client.query("COMMIT");
         return out;
       } catch (e) {
+        if (isDeadConnectionError(e)) broken = e as Error;
         await client.query("ROLLBACK").catch(() => {});
         throw e;
       } finally {
-        client.release();
+        // Destroy (not reuse) a client whose connection died.
+        client.release(broken);
       }
     },
   };

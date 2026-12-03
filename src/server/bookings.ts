@@ -733,14 +733,16 @@ export async function createBulkBooking(
   }
 }
 
+/** All line items in one INSERT (was one round trip per line during checkout). */
 async function insertItems(q: Queryable, bookingId: string, quote: Quote) {
-  let sort = 0;
-  for (const l of quote.lines) {
-    await q.query(
-      `INSERT INTO booking_items(booking_id, kind, code, label, quantity, amount_paise, sort) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [bookingId, l.kind, l.code, l.label, l.quantity, l.amount_paise, sort++],
-    );
-  }
+  if (!quote.lines.length) return;
+  const L = quote.lines;
+  await q.query(
+    `INSERT INTO booking_items(booking_id, kind, code, label, quantity, amount_paise, sort)
+     SELECT $1, kind, code, label, quantity, amount_paise, sort
+     FROM unnest($2::text[], $3::text[], $4::text[], $5::int[], $6::int[], $7::int[]) AS t(kind, code, label, quantity, amount_paise, sort)`,
+    [bookingId, L.map((l) => l.kind), L.map((l) => l.code), L.map((l) => l.label), L.map((l) => l.quantity), L.map((l) => l.amount_paise), L.map((_, i) => i)],
+  );
 }
 
 export interface BookingView {

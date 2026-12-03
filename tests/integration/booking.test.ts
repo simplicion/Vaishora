@@ -623,4 +623,44 @@ describe("bulk booking", () => {
     const order = await createPaymentOrder({ groupToken: blk.groupToken });
     expect(order.amount).toBe(appliedBlk.advance_paise);
   });
+
+  it("expires a bulk group's payment only once every booking in the group has expired (single-statement sweep)", async () => {
+    const cid = await customerId({ name: "Expiry Group", phone: "+919876543288" });
+    const blk = await createBulkBooking(
+      {
+        items: [
+          { itemId: "x1", designSlug: "test-design", options: { people: 1 }, specialRequirements: "" },
+          { itemId: "x2", designSlug: "artist-b-design", options: { people: 1 }, specialRequirements: "" },
+        ],
+        address: { line: "Flat 11, Test Street", localityId, city: "Hyderabad", landmark: "", instructions: "" },
+        date: bulkDate,
+        startMinute: 16 * 60,
+        acceptPolicy: true,
+      },
+      "idem-blk-expiry-000001",
+      cid,
+    );
+    await createPaymentOrder({ groupToken: blk.groupToken });
+    const db = await getDb();
+    const groupPayment = async () =>
+      (await db.query<{ status: string }>(`SELECT status FROM payments WHERE booking_group_id = (SELECT group_id FROM bookings WHERE id = $1) ORDER BY created_at DESC LIMIT 1`, [blk.bookings[0].id]))[0]?.status;
+    expect(await groupPayment()).toBe("created");
+
+    // One child expires: the group payment stays open for the other.
+    await db.query(`UPDATE bookings SET hold_expires_at = now() - interval '1 minute' WHERE id = $1`, [blk.bookings[0].id]);
+    expect(await expireStaleHolds(db)).toBe(1);
+    expect(await groupPayment()).toBe("created");
+
+    // Last child expires: the group payment is failed in the same statement.
+    await db.query(`UPDATE bookings SET hold_expires_at = now() - interval '1 minute' WHERE id = $1`, [blk.bookings[1].id]);
+    expect(await expireStaleHolds(db)).toBe(1);
+    expect(await groupPayment()).toBe("failed");
+
+    const history = await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM booking_status_history WHERE booking_id = ANY($1::uuid[]) AND to_status = 'expired'`,
+      [blk.bookings.map((b) => b.id)],
+    );
+    expect(history[0].n).toBe(2);
+    expect(await expireStaleHolds(db)).toBe(0);
+  });
 });

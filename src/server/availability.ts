@@ -44,34 +44,36 @@ export interface BusyInterval {
 
 /** Expire unpaid holds whose payment window has closed, releasing their slots. */
 export async function expireStaleHolds(q: Queryable) {
-  const rows = await q.query<{ id: string; group_id: string | null }>(
-    `UPDATE bookings SET status = 'expired', updated_at = now()
-     WHERE status = 'pending_payment' AND hold_expires_at < now()
-     RETURNING id, group_id`,
+  // One round trip instead of 2–3 per expired hold (this runs on dashboard, slot and booking page
+  // loads). Data-modifying CTEs all see the same snapshot, so the "rest of the group still pending"
+  // check excludes the rows being expired in this statement explicitly.
+  const [r] = await q.query<{ n: number }>(
+    `WITH expired AS (
+       UPDATE bookings SET status = 'expired', updated_at = now()
+       WHERE status = 'pending_payment' AND hold_expires_at < now()
+       RETURNING id, group_id
+     ),
+     history AS (
+       INSERT INTO booking_status_history(booking_id, from_status, to_status, actor_type, note)
+       SELECT id, 'pending_payment', 'expired', 'system', 'Payment window closed' FROM expired
+     ),
+     booking_payments AS (
+       UPDATE payments SET status = 'failed', failure_reason = 'expired', updated_at = now()
+       WHERE booking_id IN (SELECT id FROM expired) AND status IN ('created', 'attempted')
+     ),
+     group_payments AS (
+       UPDATE payments SET status = 'failed', failure_reason = 'expired', updated_at = now()
+       WHERE booking_group_id IN (SELECT DISTINCT group_id FROM expired WHERE group_id IS NOT NULL)
+         AND status IN ('created', 'attempted')
+         AND NOT EXISTS (
+           SELECT 1 FROM bookings b
+           WHERE b.group_id = payments.booking_group_id AND b.status = 'pending_payment'
+             AND b.id NOT IN (SELECT id FROM expired)
+         )
+     )
+     SELECT count(*)::int AS n FROM expired`,
   );
-  const groupIds = new Set<string>();
-  for (const r of rows) {
-    if (r.group_id) groupIds.add(r.group_id);
-    await q.query(
-      `INSERT INTO booking_status_history(booking_id, from_status, to_status, actor_type, note)
-       VALUES ($1, 'pending_payment', 'expired', 'system', 'Payment window closed')`,
-      [r.id],
-    );
-    await q.query(`UPDATE payments SET status = 'failed', failure_reason = 'expired', updated_at = now() WHERE booking_id = $1 AND status IN ('created', 'attempted')`, [r.id]);
-  }
-  for (const gid of groupIds) {
-    const remaining = await q.query<{ c: number }>(
-      `SELECT count(*)::int AS c FROM bookings WHERE group_id = $1 AND status = 'pending_payment'`,
-      [gid],
-    );
-    if ((remaining[0]?.c ?? 0) === 0) {
-      await q.query(
-        `UPDATE payments SET status = 'failed', failure_reason = 'expired', updated_at = now() WHERE booking_group_id = $1 AND status IN ('created', 'attempted')`,
-        [gid],
-      );
-    }
-  }
-  return rows.length;
+  return r?.n ?? 0;
 }
 
 async function candidates(
