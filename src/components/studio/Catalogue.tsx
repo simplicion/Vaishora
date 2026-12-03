@@ -5,34 +5,64 @@ import { useMemo, useState } from "react";
 import { DesignCard } from "./DesignCard";
 import type { StudioCategory, StudioDesign } from "./types";
 import { smartSearch } from "@/lib/search";
-import { getProximityToAreas, HYDERABAD_LOCALITY_COORDS } from "@/lib/geo";
+import { getProximityToAreas } from "@/lib/geo";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { LocationSearchModal, KNOWN_LOCALITY_COORDS } from "@/components/address/LocationSearchModal";
+import {
+  LocationSearchModal,
+  resolveLocalityCoord,
+  type LocationOption,
+} from "@/components/address/LocationSearchModal";
+import {
+  buildRealPriceBrackets,
+  computeDesignPriceSummary,
+  DEFAULT_PRICING_SETTINGS,
+  resolveCategorySlug,
+  type CategoryBundleRule,
+  type CategoryPlacementRate,
+  type DesignPriceSummary,
+  type PricingRule,
+  type PricingSettings,
+} from "@/lib/pricing";
 
 type Sort = "featured" | "nearest" | "price-asc" | "price-desc";
-type PriceBracket = "all" | "under-800" | "800-1500" | "1500-3000" | "3000-plus";
 
-const PRICE_OPTIONS: { val: PriceBracket; label: string }[] = [
-  { val: "all", label: "All prices" },
-  { val: "under-800", label: "< ₹800" },
-  { val: "800-1500", label: "₹800–1.5k" },
-  { val: "1500-3000", label: "₹1.5k–3k" },
-  { val: "3000-plus", label: "₹3k+" },
-];
+function servesLocation(
+  design: StudioDesign,
+  activeLocality: string | null,
+  userCoord: { lat: number; lng: number } | null,
+): boolean {
+  if (!design.artist_name || !design.localities?.length) return true;
+  return getProximityToAreas(
+    activeLocality,
+    userCoord,
+    design.localities || [],
+    design.service_locations || [],
+  ).exactMatch;
+}
 
 export function Catalogue({
   designs,
   categories,
+  placementRates = [],
+  bundleRules = [],
+  pricingRules = [],
+  pricingSettings = DEFAULT_PRICING_SETTINGS,
+  localities = [],
 }: {
   designs: StudioDesign[];
   categories: StudioCategory[];
+  placementRates?: CategoryPlacementRate[];
+  bundleRules?: CategoryBundleRule[];
+  pricingRules?: PricingRule[];
+  pricingSettings?: PricingSettings;
+  localities?: LocationOption[];
 }) {
   const params = useSearchParams();
   const router = useRouter();
 
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("featured");
-  const [priceBracket, setPriceBracket] = useState<PriceBracket>("all");
+  const [priceBracketId, setPriceBracketId] = useState<string>("all");
   const [userLocality, setUserLocality] = useState<string>("All Hyderabad");
   const [userCoord, setUserCoord] = useState<{ lat: number; lng: number } | null>(null);
   const [onlyServed, setOnlyServed] = useState<boolean>(false);
@@ -40,32 +70,85 @@ export function Catalogue({
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [locating, setLocating] = useState(false);
 
-  const category = params.get("category") ?? "all";
+  const rawCategory = params.get("category") ?? "all";
+  const category = rawCategory === "all" ? "all" : resolveCategorySlug(rawCategory);
+  const artistSlug = params.get("artist") ?? "all";
 
-  // 1 or 2 nearby locations alongside current locality
-  const quickLocations = useMemo(() => {
-    const list = ["All Hyderabad", "Near me (GPS)"];
-    if (userLocality && !list.includes(userLocality)) {
-      list.push(userLocality);
-    }
-    const suggestions = ["Gachibowli", "Kondapur", "Madhapur"];
-    for (const s of suggestions) {
-      if (list.length >= 4) break;
-      if (!list.includes(s)) list.push(s);
-    }
-    return list;
-  }, [userLocality]);
-
-  const setCategory = (c: string) => {
+  const updateUrlParam = (key: string, val: string) => {
     const sp = new URLSearchParams(params);
-    if (c === "all") sp.delete("category");
-    else sp.set("category", c);
+    if (val === "all") sp.delete(key);
+    else sp.set(key, val);
     router.replace(`/designs${sp.size ? `?${sp}` : ""}`, { scroll: false });
   };
 
+  const setCategory = (c: string) => updateUrlParam("category", c);
+  const setArtist = (a: string) => updateUrlParam("artist", a);
+
   const activeLocality = userLocality === "All Hyderabad" ? null : userLocality;
 
-  // Use GPS location
+  // Real calculated prices via computeQuote (category placement rates + bundles + rules + settings)
+  const priceSummaryById = useMemo(() => {
+    const map = new Map<string, DesignPriceSummary>();
+    const ctx = { rates: placementRates, bundles: bundleRules };
+    for (const d of designs) {
+      map.set(
+        d.id,
+        computeDesignPriceSummary(
+          {
+            id: d.id,
+            name: d.name,
+            category_slug: d.category_slug,
+            region: d.region,
+            base_price_paise: d.base_price_paise,
+            duration_minutes: d.duration_minutes,
+            supported_placements: d.supported_placements,
+          },
+          pricingRules,
+          pricingSettings,
+          ctx,
+        ),
+      );
+    }
+    return map;
+  }, [designs, placementRates, bundleRules, pricingRules, pricingSettings]);
+
+  const getStartingPrice = (d: StudioDesign) =>
+    priceSummaryById.get(d.id)?.startingPaise ?? d.base_price_paise;
+
+  // Dynamic price brackets built strictly from the real calculated prices of existing designs
+  const priceBrackets = useMemo(
+    () =>
+      buildRealPriceBrackets(
+        designs.map((d) => priceSummaryById.get(d.id)?.startingPaise ?? d.base_price_paise),
+      ),
+    [designs, priceSummaryById],
+  );
+
+  const activeBracket = useMemo(
+    () => priceBrackets.find((b) => b.id === priceBracketId) ?? null,
+    [priceBrackets, priceBracketId],
+  );
+
+  const hasDistinctPrices = priceBrackets.length > 1;
+
+  const sortOptions = useMemo(
+    () => [
+      { val: "featured" as const, label: "Recommended" },
+      ...(activeLocality || userCoord
+        ? [{ val: "nearest" as const, label: "Nearest first" }]
+        : []),
+      ...(hasDistinctPrices
+        ? [
+            { val: "price-asc" as const, label: "Price: Low to High" },
+            { val: "price-desc" as const, label: "Price: High to Low" },
+          ]
+        : []),
+    ],
+    [activeLocality, userCoord, hasDistinctPrices],
+  );
+
+  const effectiveSort: Sort = sortOptions.some((o) => o.val === sort) ? sort : "featured";
+
   function detectLocation() {
     if (!navigator.geolocation) return;
     setLocating(true);
@@ -78,56 +161,46 @@ export function Catalogue({
       () => {
         setLocating(false);
       },
-      { timeout: 8000 }
+      { timeout: 8000 },
     );
   }
 
-  // Filtered and sorted list
-  const list = useMemo(() => {
-    // 1. Smart Fuzzy Search
-    let filtered = smartSearch(designs, q, [
-      { get: (d) => d.name, weight: 3.0 },
-      { get: (d) => d.category_name, weight: 2.0 },
-      { get: (d) => d.artist_name, weight: 2.0 },
-      { get: (d) => d.description, weight: 1.0 },
-      { get: (d) => d.localities, weight: 1.5 },
-      { get: (d) => d.region, weight: 1.0 },
-    ]);
+  // 1. Smart fuzzy search (base for all faceted filter counts)
+  const searchMatched = useMemo(
+    () =>
+      smartSearch(designs, q, [
+        { get: (d) => d.name, weight: 3.0 },
+        { get: (d) => d.category_name, weight: 2.0 },
+        { get: (d) => d.artist_name, weight: 2.0 },
+        { get: (d) => d.description, weight: 1.0 },
+        { get: (d) => d.localities, weight: 1.5 },
+        { get: (d) => d.region, weight: 1.0 },
+      ]),
+    [designs, q],
+  );
 
-    // 2. Category Filter
-    if (category !== "all") {
-      filtered = filtered.filter((d) => d.category_slug === category);
-    }
-
-    // 3. Price Filter
-    if (priceBracket !== "all") {
-      filtered = filtered.filter((d) => {
-        const p = d.base_price_paise / 100;
-        if (priceBracket === "under-800") return p < 800;
-        if (priceBracket === "800-1500") return p >= 800 && p <= 1500;
-        if (priceBracket === "1500-3000") return p > 1500 && p <= 3000;
-        if (priceBracket === "3000-plus") return p > 3000;
-        return true;
-      });
-    }
-
-    // 4. Location Proximity Filtering
-    if (activeLocality || userCoord) {
-      if (onlyServed) {
-        filtered = filtered.filter((d) => {
-          if (!d.artist_name || !d.localities?.length) return true;
-          const prox = getProximityToAreas(
-            activeLocality,
-            userCoord,
-            d.localities || [],
-            d.service_locations || []
-          );
-          return prox.exactMatch;
-        });
+  // Shared facet predicate
+  const matchesFacets = useMemo(() => {
+    return (
+      d: StudioDesign,
+      skip: { category?: boolean; price?: boolean; locality?: boolean; artist?: boolean } = {},
+    ) => {
+      if (!skip.category && category !== "all" && d.category_slug !== category) return false;
+      if (!skip.artist && artistSlug !== "all" && d.artist_slug !== artistSlug) return false;
+      if (!skip.price && activeBracket) {
+        const p = priceSummaryById.get(d.id)?.startingPaise ?? d.base_price_paise;
+        if (p < activeBracket.minPaise || p > activeBracket.maxPaise) return false;
       }
-    }
+      if (!skip.locality && (activeLocality || userCoord) && onlyServed) {
+        if (!servesLocation(d, activeLocality, userCoord)) return false;
+      }
+      return true;
+    };
+  }, [category, artistSlug, activeBracket, priceSummaryById, activeLocality, userCoord, onlyServed]);
 
-    // 5. Sorting
+  // Final sorted list
+  const list = useMemo(() => {
+    const filtered = searchMatched.filter((d) => matchesFacets(d));
     const sorters: Record<Sort, (a: StudioDesign, b: StudioDesign) => number> = {
       featured: () => 0,
       nearest: (a, b) => {
@@ -135,44 +208,139 @@ export function Catalogue({
           activeLocality,
           userCoord,
           a.localities || [],
-          a.service_locations || []
+          a.service_locations || [],
         );
         const proxB = getProximityToAreas(
           activeLocality,
           userCoord,
           b.localities || [],
-          b.service_locations || []
+          b.service_locations || [],
         );
-        const distA = proxA.minKm ?? 999;
-        const distB = proxB.minKm ?? 999;
-        return distA - distB;
+        return (proxA.minKm ?? 999) - (proxB.minKm ?? 999);
       },
-      "price-asc": (a, b) => a.base_price_paise - b.base_price_paise,
-      "price-desc": (a, b) => b.base_price_paise - a.base_price_paise,
+      "price-asc": (a, b) =>
+        (priceSummaryById.get(a.id)?.startingPaise ?? a.base_price_paise) -
+        (priceSummaryById.get(b.id)?.startingPaise ?? b.base_price_paise),
+      "price-desc": (a, b) =>
+        (priceSummaryById.get(b.id)?.startingPaise ?? b.base_price_paise) -
+        (priceSummaryById.get(a.id)?.startingPaise ?? a.base_price_paise),
     };
+    return [...filtered].sort(sorters[effectiveSort]);
+  }, [searchMatched, matchesFacets, effectiveSort, activeLocality, userCoord, priceSummaryById]);
 
-    return [...filtered].sort(sorters[sort]);
-  }, [designs, q, category, priceBracket, activeLocality, userCoord, onlyServed, sort]);
+  // Categories actually present in the catalogue, plus real faceted counts
+  const usedCategories = useMemo(() => {
+    const base = searchMatched.filter((d) => matchesFacets(d, { category: true }));
+    const countMap = new Map<string, number>();
+    for (const d of base) {
+      countMap.set(d.category_slug, (countMap.get(d.category_slug) ?? 0) + 1);
+    }
+    const items = categories.length
+      ? categories.filter((c) => designs.some((d) => d.category_slug === c.slug))
+      : Array.from(
+          new Map(designs.map((d) => [d.category_slug, { slug: d.category_slug, name: d.category_name }])).values(),
+        );
+    return {
+      allCount: base.length,
+      items: items.map((c) => ({ ...c, count: countMap.get(c.slug) ?? 0 })),
+    };
+  }, [categories, designs, searchMatched, matchesFacets]);
 
-  const used = useMemo(() => categories.filter((c) => designs.some((d) => d.category_slug === c.slug)), [categories, designs]);
+  // Real faceted counts per dynamic price bracket
+  const priceFacet = useMemo(() => {
+    const base = searchMatched.filter((d) => matchesFacets(d, { price: true }));
+    const counts = new Map<string, number>();
+    for (const b of priceBrackets) counts.set(b.id, 0);
+    for (const d of base) {
+      const p = priceSummaryById.get(d.id)?.startingPaise ?? d.base_price_paise;
+      for (const b of priceBrackets) {
+        if (p >= b.minPaise && p <= b.maxPaise) {
+          counts.set(b.id, (counts.get(b.id) ?? 0) + 1);
+        }
+      }
+    }
+    return {
+      allCount: base.length,
+      items: priceBrackets.map((b) => ({ ...b, count: counts.get(b.id) ?? 0 })),
+    };
+  }, [searchMatched, matchesFacets, priceBrackets, priceSummaryById]);
 
-  // Count active filters for badge
+  // Real locality counts & real quick locations from existing designs
+  const localityFacet = useMemo(() => {
+    const base = searchMatched.filter((d) => matchesFacets(d, { locality: true }));
+    const allNames = new Set<string>();
+    for (const l of localities) allNames.add(l.name);
+    for (const d of designs) {
+      for (const l of d.localities ?? []) allNames.add(l);
+    }
+
+    const counts: Record<string, number> = {};
+    for (const name of allNames) {
+      let c = 0;
+      for (const d of base) {
+        if (!d.artist_name || !d.localities?.length || d.localities.some((l) => l.toLowerCase() === name.toLowerCase())) {
+          c++;
+        }
+      }
+      counts[name] = c;
+    }
+
+    // Real served localities from designs (not hardcoded!)
+    const servedNames = Array.from(
+      new Set(designs.flatMap((d) => d.localities ?? [])),
+    ).sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0) || a.localeCompare(b));
+
+    const quick = ["All Hyderabad", "Near me (GPS)"];
+    if (userLocality && !quick.includes(userLocality)) quick.push(userLocality);
+    for (const name of servedNames) {
+      if (quick.length >= 5) break;
+      if (!quick.includes(name)) quick.push(name);
+    }
+
+    return { allCount: base.length, counts, quick };
+  }, [searchMatched, matchesFacets, localities, designs, userLocality]);
+
+  // Real artists present in designs
+  const artistFacet = useMemo(() => {
+    const base = searchMatched.filter((d) => matchesFacets(d, { artist: true }));
+    const allArtistsMap = new Map<string, string>();
+    for (const d of designs) {
+      if (d.artist_slug && d.artist_name) allArtistsMap.set(d.artist_slug, d.artist_name);
+    }
+    const counts = new Map<string, number>();
+    for (const d of base) {
+      if (d.artist_slug) counts.set(d.artist_slug, (counts.get(d.artist_slug) ?? 0) + 1);
+    }
+    const items = Array.from(allArtistsMap.entries())
+      .map(([slug, name]) => ({ slug, name, count: counts.get(slug) ?? 0 }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const activeArtistName =
+      artistSlug === "all" ? null : (allArtistsMap.get(artistSlug) ?? artistSlug);
+    return { allCount: base.length, items, activeArtistName };
+  }, [designs, searchMatched, matchesFacets, artistSlug]);
+
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (category !== "all") count++;
-    if (priceBracket !== "all") count++;
+    if (artistSlug !== "all") count++;
+    if (activeBracket) count++;
     if (activeLocality) count++;
     if (onlyServed) count++;
-    if (sort !== "featured") count++;
+    if (effectiveSort !== "featured") count++;
     return count;
-  }, [category, priceBracket, activeLocality, onlyServed, sort]);
+  }, [category, artistSlug, activeBracket, activeLocality, onlyServed, effectiveSort]);
 
   const hasActiveFilters = activeFilterCount > 0 || q.trim() !== "";
 
   function clearAllFilters() {
     setQ("");
-    setCategory("all");
-    setPriceBracket("all");
+    const sp = new URLSearchParams(params);
+    sp.delete("category");
+    sp.delete("artist");
+    if (sp.toString() !== params.toString()) {
+      router.replace(`/designs${sp.size ? `?${sp}` : ""}`, { scroll: false });
+    }
+    setPriceBracketId("all");
     setUserLocality("All Hyderabad");
     setUserCoord(null);
     setOnlyServed(false);
@@ -183,7 +351,6 @@ export function Catalogue({
     <>
       {/* 1. Search Bar + Filter Trigger Button (Single Row) */}
       <div className="mt-4 flex items-center gap-2 sm:gap-3">
-        {/* Search Field */}
         <div className="relative flex-1">
           <svg
             className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted"
@@ -204,7 +371,7 @@ export function Catalogue({
             enterKeyHint="search"
             autoComplete="off"
             className="input min-h-11 w-full pl-10 pr-9 text-sm rounded-[var(--radius-sm)] border hairline bg-white focus:bg-white shadow-2xs"
-            placeholder="Search mandala, floral, bridal, artist, area…"
+            placeholder="Search design, category, artist, area…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -222,7 +389,6 @@ export function Catalogue({
           )}
         </div>
 
-        {/* Filter Button (Opens Bottom Sheet) */}
         <button
           type="button"
           onClick={() => setFilterSheetOpen(true)}
@@ -263,13 +429,12 @@ export function Catalogue({
         </button>
       </div>
 
-      {/* 2. Quick Filter Tags / Chips Row (Directly Below Search) */}
+      {/* 2. Quick Filter Tags / Chips Row (Real data + real counts) */}
       <div
         className="scroller scroller-bleed mt-2.5 pb-1 flex items-center gap-1.5"
         role="radiogroup"
         aria-label="Quick filters"
       >
-        {/* Quick Area Pill */}
         <button
           type="button"
           onClick={() => setFilterSheetOpen(true)}
@@ -281,11 +446,28 @@ export function Catalogue({
             <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
             <circle cx="12" cy="9" r="2.5" />
           </svg>
-          <span>{userLocality}</span>
+          <span>
+            {userLocality}
+            {userLocality === "All Hyderabad"
+              ? ` (${localityFacet.allCount})`
+              : userLocality !== "Near me (GPS)" && localityFacet.counts[userLocality] != null
+                ? ` (${localityFacet.counts[userLocality]})`
+                : ""}
+          </span>
           <span className="text-[10px] opacity-70">▾</span>
         </button>
 
-        {/* Quick Category Chips */}
+        {artistFacet.activeArtistName && (
+          <button
+            type="button"
+            onClick={() => setArtist("all")}
+            className="chip flex items-center gap-1.5 text-xs whitespace-nowrap !bg-plum !text-ivory font-semibold"
+          >
+            <span>By {artistFacet.activeArtistName}</span>
+            <span aria-hidden>×</span>
+          </button>
+        )}
+
         <button
           type="button"
           role="radio"
@@ -293,9 +475,9 @@ export function Catalogue({
           className={`chip text-xs whitespace-nowrap ${category === "all" ? "!bg-plum !text-ivory font-semibold" : ""}`}
           onClick={() => setCategory("all")}
         >
-          All
+          All ({usedCategories.allCount})
         </button>
-        {used.map((c) => (
+        {usedCategories.items.map((c) => (
           <button
             key={c.slug}
             type="button"
@@ -304,23 +486,21 @@ export function Catalogue({
             className={`chip text-xs whitespace-nowrap ${category === c.slug ? "!bg-plum !text-ivory font-semibold" : ""}`}
             onClick={() => setCategory(c.slug)}
           >
-            {c.name}
+            {c.name} ({c.count})
           </button>
         ))}
 
-        {/* Quick Price Chips */}
-        {PRICE_OPTIONS.slice(1).map((p) => (
+        {priceFacet.items.map((p) => (
           <button
-            key={p.val}
+            key={p.id}
             type="button"
-            onClick={() => setPriceBracket(priceBracket === p.val ? "all" : p.val)}
-            className={`chip text-xs whitespace-nowrap ${priceBracket === p.val ? "!bg-plum !text-ivory font-semibold" : ""}`}
+            onClick={() => setPriceBracketId(priceBracketId === p.id ? "all" : p.id)}
+            className={`chip text-xs whitespace-nowrap ${priceBracketId === p.id ? "!bg-plum !text-ivory font-semibold" : ""}`}
           >
-            {p.label}
+            {p.label} ({p.count})
           </button>
         ))}
 
-        {/* Clear All Quick Pill if active */}
         {hasActiveFilters && (
           <button
             type="button"
@@ -340,24 +520,32 @@ export function Catalogue({
       <div className="mt-3 flex items-center justify-between border-t hairline pt-2.5 text-xs text-muted gap-2">
         <p className="truncate min-w-0 pr-2" aria-live="polite">
           <span className="font-semibold text-plum-ink">{list.length}</span> {list.length === 1 ? "design" : "designs"} available
-          {activeLocality && ` in ${userLocality}`}
+          {activeLocality &&
+            (userLocality === "Near me (GPS)"
+              ? " near your location"
+              : onlyServed
+                ? ` in ${userLocality}`
+                : ` near ${userLocality}`)}
         </p>
-        <div className="flex items-center gap-1.5 flex-none whitespace-nowrap">
-          <label htmlFor="sort-select" className="text-muted flex-none whitespace-nowrap">
-            Sort:
-          </label>
-          <select
-            id="sort-select"
-            className="input min-h-8 w-auto py-0.5 pl-2 pr-6 text-xs bg-white rounded border hairline flex-none"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-          >
-            <option value="featured">Recommended</option>
-            {activeLocality && <option value="nearest">Distance: nearest first</option>}
-            <option value="price-asc">Price: low to high</option>
-            <option value="price-desc">Price: high to low</option>
-          </select>
-        </div>
+        {sortOptions.length > 1 && (
+          <div className="flex items-center gap-1.5 flex-none whitespace-nowrap">
+            <label htmlFor="sort-select" className="text-muted flex-none whitespace-nowrap">
+              Sort:
+            </label>
+            <select
+              id="sort-select"
+              className="input min-h-8 w-auto py-0.5 pl-2 pr-6 text-xs bg-white rounded border hairline flex-none"
+              value={effectiveSort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+            >
+              {sortOptions.map((o) => (
+                <option key={o.val} value={o.val}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* 4. Filter Bottom Sheet Modal */}
@@ -365,7 +553,6 @@ export function Catalogue({
         open={filterSheetOpen}
         onClose={() => setFilterSheetOpen(false)}
         title="Filter Designs"
-        subtitle="Customise your search by area, category, price, and sorting"
         activeCount={activeFilterCount}
         onReset={clearAllFilters}
         applyLabel={`Show ${list.length} ${list.length === 1 ? "design" : "designs"}`}
@@ -383,7 +570,6 @@ export function Catalogue({
             </button>
           </div>
 
-          {/* Location search trigger button */}
           <button
             type="button"
             onClick={() => setLocationModalOpen(true)}
@@ -394,15 +580,22 @@ export function Catalogue({
                 <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
                 <circle cx="12" cy="9" r="2.5" />
               </svg>
-              <span className="truncate">{userLocality === "All Hyderabad" ? "Search your area or locality in Hyderabad..." : userLocality}</span>
+              <span className="truncate">
+                {userLocality === "All Hyderabad" ? "Search your area or locality in Hyderabad..." : userLocality}
+              </span>
             </div>
             <span className="text-[11px] font-semibold text-rose-deep flex-none ml-2">Change</span>
           </button>
 
-          {/* Single Row Horizontal Scroller for quick & nearby locations */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {quickLocations.map((loc) => {
+            {localityFacet.quick.map((loc) => {
               const isSelected = userLocality === loc;
+              const count =
+                loc === "All Hyderabad"
+                  ? localityFacet.allCount
+                  : loc === "Near me (GPS)"
+                    ? null
+                    : (localityFacet.counts[loc] ?? null);
               return (
                 <button
                   key={loc}
@@ -412,7 +605,9 @@ export function Catalogue({
                       detectLocation();
                     } else {
                       setUserLocality(loc);
-                      setUserCoord(loc === "All Hyderabad" ? null : (KNOWN_LOCALITY_COORDS[loc] ?? HYDERABAD_LOCALITY_COORDS[loc] ?? null));
+                      setUserCoord(
+                        loc === "All Hyderabad" ? null : resolveLocalityCoord(loc, localities),
+                      );
                     }
                   }}
                   className={`chip chip-sm flex-none whitespace-nowrap ${
@@ -425,7 +620,10 @@ export function Catalogue({
                       <circle cx="12" cy="12" r="3" />
                     </svg>
                   )}
-                  <span>{loc === "Near me (GPS)" && locating ? "Locating..." : loc}</span>
+                  <span>
+                    {loc === "Near me (GPS)" && locating ? "Locating..." : loc}
+                    {count !== null ? ` (${count})` : ""}
+                  </span>
                 </button>
               );
             })}
@@ -446,12 +644,16 @@ export function Catalogue({
                 onChange={(e) => setOnlyServed(e.target.checked)}
                 className="h-4 w-4 rounded accent-plum"
               />
-              <span>Show artists who travel directly to {userLocality} only</span>
+              <span>
+                {userLocality === "Near me (GPS)"
+                  ? "Show artists serving my GPS area only"
+                  : `Show artists who travel directly to ${userLocality} only`}
+              </span>
             </label>
           )}
         </div>
 
-        {/* Section B: Categories & Styles (Single Row) */}
+        {/* Section B: Design Category */}
         <div className="border-t hairline pt-4 space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-plum">2. Design Category</h3>
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
@@ -462,9 +664,9 @@ export function Catalogue({
                 category === "all" ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
               }`}
             >
-              All Categories
+              All Categories ({usedCategories.allCount})
             </button>
-            {used.map((c) => {
+            {usedCategories.items.map((c) => {
               const isSelected = category === c.slug;
               return (
                 <button
@@ -475,58 +677,97 @@ export function Catalogue({
                     isSelected ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
                   }`}
                 >
-                  {c.name}
+                  {c.name} ({c.count})
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Section C: Price Bracket (Single Row) */}
+        {/* Section C: Price Range (Real Calculated Prices) */}
         <div className="border-t hairline pt-4 space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-plum">3. Price Range</h3>
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {PRICE_OPTIONS.map((p) => {
-              const isSelected = priceBracket === p.val;
+            <button
+              type="button"
+              onClick={() => setPriceBracketId("all")}
+              className={`chip chip-sm flex-none whitespace-nowrap ${
+                !activeBracket ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
+              }`}
+            >
+              All prices ({priceFacet.allCount})
+            </button>
+            {priceFacet.items.map((p) => {
+              const isSelected = priceBracketId === p.id;
               return (
                 <button
-                  key={p.val}
+                  key={p.id}
                   type="button"
-                  onClick={() => setPriceBracket(p.val)}
-                  className={`chip chip-sm flex-none whitespace-nowrap ${
+                  disabled={p.count === 0 && !isSelected}
+                  onClick={() => setPriceBracketId(p.id)}
+                  className={`chip chip-sm flex-none whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
                     isSelected ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
                   }`}
                 >
-                  {p.label}
+                  {p.label} ({p.count})
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Section D: Sort Order (Single Row) */}
-        <div className="border-t hairline pt-4 space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">4. Sort By</h3>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {[
-              { val: "featured", label: "Recommended" },
-              ...(activeLocality ? [{ val: "nearest", label: "Nearest first" }] : []),
-              { val: "price-asc", label: "Price: Low to High" },
-              { val: "price-desc", label: "Price: High to Low" },
-            ].map((s) => (
+        {/* Optional Artist Section when multiple artists or artist param active */}
+        {(artistFacet.items.length > 1 || artistSlug !== "all") && (
+          <div className="border-t hairline pt-4 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-plum">Artist</h3>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
               <button
-                key={s.val}
                 type="button"
-                onClick={() => setSort(s.val as Sort)}
+                onClick={() => setArtist("all")}
                 className={`chip chip-sm flex-none whitespace-nowrap ${
-                  sort === s.val ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
+                  artistSlug === "all" ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
                 }`}
               >
-                {s.label}
+                All Artists ({artistFacet.allCount})
               </button>
-            ))}
+              {artistFacet.items.map((a) => (
+                <button
+                  key={a.slug}
+                  type="button"
+                  onClick={() => setArtist(a.slug)}
+                  className={`chip chip-sm flex-none whitespace-nowrap ${
+                    artistSlug === a.slug ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
+                  }`}
+                >
+                  {a.name} ({a.count})
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* Section D: Sort Order (Only shown when multiple sort orders apply) */}
+        {sortOptions.length > 1 && (
+          <div className="border-t hairline pt-4 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-plum">
+              {artistFacet.items.length > 1 || artistSlug !== "all" ? "5. Sort By" : "4. Sort By"}
+            </h3>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              {sortOptions.map((s) => (
+                <button
+                  key={s.val}
+                  type="button"
+                  onClick={() => setSort(s.val)}
+                  className={`chip chip-sm flex-none whitespace-nowrap ${
+                    effectiveSort === s.val ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </BottomSheet>
 
       {/* Location Search Modal */}
@@ -540,10 +781,13 @@ export function Catalogue({
           } else if (coord) {
             setUserCoord(coord);
           } else {
-            setUserCoord(KNOWN_LOCALITY_COORDS[loc] ?? HYDERABAD_LOCALITY_COORDS[loc] ?? null);
+            setUserCoord(resolveLocalityCoord(loc, localities));
           }
         }}
         currentLocality={userLocality}
+        localities={localities}
+        localityCounts={localityFacet.counts}
+        itemNoun="design"
       />
 
       {/* 5. Designs Grid */}
@@ -553,6 +797,7 @@ export function Catalogue({
             <DesignCard
               key={d.slug}
               design={d}
+              startingPricePaise={getStartingPrice(d)}
               userLocality={activeLocality}
               userCoord={userCoord}
             />
@@ -563,8 +808,8 @@ export function Catalogue({
           <p className="font-display text-2xl text-plum">No designs match</p>
           <p className="mt-2 text-sm text-muted">
             {onlyServed
-              ? `No designs directly serve ${userLocality}. Try unchecking 'Serves my area only' to see nearby artists.`
-              : "Try adjusting your search query, price bracket or category."}
+              ? `No designs directly serve ${userLocality}. Try unchecking 'Show artists who travel directly' to see nearby artists.`
+              : "Try adjusting your search query, price range or category."}
           </p>
           <button
             type="button"

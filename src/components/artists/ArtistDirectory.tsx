@@ -6,29 +6,31 @@ import type { PublicArtist } from "@/server/catalog";
 import { initials } from "./ArtistCard";
 import { SocialLinks } from "./SocialLinks";
 import { smartSearch } from "@/lib/search";
-import { getProximityToAreas, HYDERABAD_LOCALITY_COORDS } from "@/lib/geo";
+import { getProximityToAreas } from "@/lib/geo";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { LocationSearchModal, KNOWN_LOCALITY_COORDS } from "@/components/address/LocationSearchModal";
+import {
+  LocationSearchModal,
+  resolveLocalityCoord,
+  type LocationOption,
+} from "@/components/address/LocationSearchModal";
 
 type Sort = "recommended" | "rating" | "experience" | "nearest" | "name";
 
-const SPECIALTY_OPTIONS = [
-  "All",
-  "Bridal",
-  "Arabic",
-  "Indian Traditional",
-  "Mandala",
-  "Floral",
-  "Minimal",
-  "Engagement",
-  "Feet",
-];
+const TIER_LABEL: Record<string, string> = {
+  bridal_specialist: "Bridal Specialist",
+  senior: "Senior Artist",
+  standard: "Standard Artist",
+};
 
-export function ArtistDirectory({ artists, categories = [] }: { artists: PublicArtist[]; categories?: string[] }) {
-  const specialtyOptions = useMemo(
-    () => (categories.length ? ["All", ...categories] : SPECIALTY_OPTIONS),
-    [categories],
-  );
+export function ArtistDirectory({
+  artists,
+  categories = [],
+  localities = [],
+}: {
+  artists: PublicArtist[];
+  categories?: string[];
+  localities?: LocationOption[];
+}) {
   const [q, setQ] = useState("");
   const [userLocality, setUserLocality] = useState("All Hyderabad");
   const [userCoord, setUserCoord] = useState<{ lat: number; lng: number } | null>(null);
@@ -41,23 +43,8 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [locating, setLocating] = useState(false);
 
-  // 1 or 2 nearby locations alongside current locality
-  const quickLocations = useMemo(() => {
-    const list = ["All Hyderabad", "Near me (GPS)"];
-    if (userLocality && !list.includes(userLocality)) {
-      list.push(userLocality);
-    }
-    const suggestions = ["Gachibowli", "Kondapur", "Madhapur"];
-    for (const s of suggestions) {
-      if (list.length >= 4) break;
-      if (!list.includes(s)) list.push(s);
-    }
-    return list;
-  }, [userLocality]);
-
   const activeLocality = userLocality === "All Hyderabad" ? null : userLocality;
 
-  // Use GPS location
   function detectLocation() {
     if (!navigator.geolocation) return;
     setLocating(true);
@@ -72,44 +59,64 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
     );
   }
 
-  const filtered = useMemo(() => {
-    // 1. Smart Search across name, bio, specialties, localities
-    let list = smartSearch(artists, q, [
-      { get: (a) => a.name, weight: 3.0 },
-      { get: (a) => a.specialties, weight: 2.0 },
-      { get: (a) => a.localities, weight: 2.0 },
-      { get: (a) => a.bio, weight: 1.0 },
-      { get: (a) => a.skill_level, weight: 1.0 },
-    ]);
+  const searchMatched = useMemo(
+    () =>
+      smartSearch(artists, q, [
+        { get: (a) => a.name, weight: 3.0 },
+        { get: (a) => a.specialties, weight: 2.0 },
+        { get: (a) => a.localities, weight: 2.0 },
+        { get: (a) => a.bio, weight: 1.0 },
+        { get: (a) => a.skill_level, weight: 1.0 },
+      ]),
+    [artists, q],
+  );
 
-    // 2. Specialty Filter
-    if (specialty !== "All") {
-      list = list.filter((a) =>
-        a.specialties.some((s) => s.toLowerCase() === specialty.toLowerCase())
-      );
-    }
-
-    // 3. Skill Level Filter
-    if (skillLevel !== "all") {
-      list = list.filter((a) => a.skill_level === skillLevel);
-    }
-
-    // 4. Verified Only
-    if (verifiedOnly) {
-      list = list.filter((a) => a.verified);
-    }
-
-    // 5. Location / Serving Filter
-    if (activeLocality || userCoord) {
-      if (onlyServed) {
-        list = list.filter((a) => {
-          const prox = getProximityToAreas(activeLocality, userCoord, a.localities || []);
-          return prox.exactMatch;
-        });
+  const matchesFacets = useMemo(() => {
+    return (
+      a: PublicArtist,
+      skip: { specialty?: boolean; skillLevel?: boolean; verified?: boolean; locality?: boolean } = {},
+    ) => {
+      if (
+        !skip.specialty &&
+        specialty !== "All" &&
+        !a.specialties.some((s) => s.toLowerCase() === specialty.toLowerCase())
+      ) {
+        return false;
       }
-    }
+      if (!skip.skillLevel && skillLevel !== "all" && a.skill_level !== skillLevel) return false;
+      if (!skip.verified && verifiedOnly && !a.verified) return false;
+      if (!skip.locality && (activeLocality || userCoord) && onlyServed) {
+        const prox = getProximityToAreas(activeLocality, userCoord, a.localities || []);
+        if (!prox.exactMatch) return false;
+      }
+      return true;
+    };
+  }, [specialty, skillLevel, verifiedOnly, activeLocality, userCoord, onlyServed]);
 
-    // 6. Sorting
+  const hasRatings = useMemo(
+    () => artists.some((a) => a.rating != null && a.review_count > 0),
+    [artists],
+  );
+  const hasExperience = useMemo(
+    () => artists.some((a) => a.experience_years != null),
+    [artists],
+  );
+
+  const sortOptions = useMemo(
+    () => [
+      { val: "recommended" as const, label: "Recommended" },
+      ...(activeLocality || userCoord ? [{ val: "nearest" as const, label: "Nearest first" }] : []),
+      ...(hasRatings ? [{ val: "rating" as const, label: "Highest rated" }] : []),
+      ...(hasExperience ? [{ val: "experience" as const, label: "Most experienced" }] : []),
+      ...(artists.length > 1 ? [{ val: "name" as const, label: "Name (A–Z)" }] : []),
+    ],
+    [activeLocality, userCoord, hasRatings, hasExperience, artists.length],
+  );
+
+  const effectiveSort: Sort = sortOptions.some((o) => o.val === sort) ? sort : "recommended";
+
+  const filtered = useMemo(() => {
+    const list = searchMatched.filter((a) => matchesFacets(a));
     const sorters: Record<Sort, (a: PublicArtist, b: PublicArtist) => number> = {
       recommended: (a, b) => (b.verified ? 1 : 0) - (a.verified ? 1 : 0) || (b.rating ?? 0) - (a.rating ?? 0),
       rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.review_count ?? 0) - (a.review_count ?? 0),
@@ -121,9 +128,79 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
       },
       name: (a, b) => a.name.localeCompare(b.name),
     };
+    return [...list].sort(sorters[effectiveSort]);
+  }, [searchMatched, matchesFacets, effectiveSort, activeLocality, userCoord]);
 
-    return [...list].sort(sorters[sort]);
-  }, [artists, q, specialty, skillLevel, verifiedOnly, activeLocality, userCoord, onlyServed, sort]);
+  // Real specialties offered by artists + real counts
+  const specialtyFacet = useMemo(() => {
+    const base = searchMatched.filter((a) => matchesFacets(a, { specialty: true }));
+    const existingSet = new Set<string>();
+    for (const a of artists) {
+      for (const s of a.specialties) existingSet.add(s);
+    }
+    const orderedNames = categories.length
+      ? categories.filter((c) => existingSet.has(c))
+      : Array.from(existingSet).sort();
+    // Add any custom specialties not in categories list
+    for (const s of existingSet) {
+      if (!orderedNames.includes(s)) orderedNames.push(s);
+    }
+    const counts = new Map<string, number>();
+    for (const a of base) {
+      for (const s of a.specialties) counts.set(s, (counts.get(s) ?? 0) + 1);
+    }
+    return {
+      allCount: base.length,
+      items: orderedNames.map((name) => ({ name, count: counts.get(name) ?? 0 })),
+    };
+  }, [artists, categories, searchMatched, matchesFacets]);
+
+  // Real localities served by artists + real counts
+  const localityFacet = useMemo(() => {
+    const base = searchMatched.filter((a) => matchesFacets(a, { locality: true }));
+    const allNames = new Set<string>();
+    for (const l of localities) allNames.add(l.name);
+    for (const a of artists) {
+      for (const l of a.localities) allNames.add(l);
+    }
+    const counts: Record<string, number> = {};
+    for (const name of allNames) {
+      let c = 0;
+      for (const a of base) {
+        if (!a.localities?.length || a.localities.some((l) => l.toLowerCase() === name.toLowerCase())) {
+          c++;
+        }
+      }
+      counts[name] = c;
+    }
+    const servedNames = Array.from(new Set(artists.flatMap((a) => a.localities ?? []))).sort(
+      (a, b) => (counts[b] ?? 0) - (counts[a] ?? 0) || a.localeCompare(b),
+    );
+    const quick = ["All Hyderabad", "Near me (GPS)"];
+    if (userLocality && !quick.includes(userLocality)) quick.push(userLocality);
+    for (const name of servedNames) {
+      if (quick.length >= 5) break;
+      if (!quick.includes(name)) quick.push(name);
+    }
+    return { allCount: base.length, counts, quick };
+  }, [artists, localities, searchMatched, matchesFacets, userLocality]);
+
+  // Real skill tiers + verified count
+  const trustFacet = useMemo(() => {
+    const tierBase = searchMatched.filter((a) => matchesFacets(a, { skillLevel: true }));
+    const tierCounts = new Map<string, number>();
+    const existingTiers = new Set<string>();
+    for (const a of artists) existingTiers.add(a.skill_level);
+    for (const a of tierBase) tierCounts.set(a.skill_level, (tierCounts.get(a.skill_level) ?? 0) + 1);
+    const tiers = ["bridal_specialist", "senior", "standard"]
+      .filter((t) => existingTiers.has(t))
+      .map((t) => ({ val: t, label: TIER_LABEL[t] ?? t, count: tierCounts.get(t) ?? 0 }));
+
+    const verifiedBase = searchMatched.filter((a) => matchesFacets(a, { verified: true }));
+    const verifiedCount = verifiedBase.filter((a) => a.verified).length;
+    const anyVerified = artists.some((a) => a.verified);
+    return { allTierCount: tierBase.length, tiers, verifiedCount, anyVerified };
+  }, [artists, searchMatched, matchesFacets]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -132,9 +209,9 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
     if (verifiedOnly) count++;
     if (activeLocality) count++;
     if (onlyServed) count++;
-    if (sort !== "recommended") count++;
+    if (effectiveSort !== "recommended") count++;
     return count;
-  }, [specialty, skillLevel, verifiedOnly, activeLocality, onlyServed, sort]);
+  }, [specialty, skillLevel, verifiedOnly, activeLocality, onlyServed, effectiveSort]);
 
   const hasActiveFilters = activeFilterCount > 0 || q.trim() !== "";
 
@@ -251,35 +328,53 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
             <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
             <circle cx="12" cy="9" r="2.5" />
           </svg>
-          <span>{userLocality}</span>
+          <span>
+            {userLocality}
+            {userLocality === "All Hyderabad"
+              ? ` (${localityFacet.allCount})`
+              : userLocality !== "Near me (GPS)" && localityFacet.counts[userLocality] != null
+                ? ` (${localityFacet.counts[userLocality]})`
+                : ""}
+          </span>
           <span className="text-[10px] opacity-70">▾</span>
         </button>
 
         {/* Quick Specialty Chips */}
-        {specialtyOptions.map((spec) => (
+        <button
+          type="button"
+          role="radio"
+          aria-checked={specialty === "All"}
+          className={`chip text-xs whitespace-nowrap ${specialty === "All" ? "!bg-plum !text-ivory font-semibold" : ""}`}
+          onClick={() => setSpecialty("All")}
+        >
+          All ({specialtyFacet.allCount})
+        </button>
+        {specialtyFacet.items.map((spec) => (
           <button
-            key={spec}
+            key={spec.name}
             type="button"
             role="radio"
-            aria-checked={specialty === spec}
-            className={`chip text-xs whitespace-nowrap ${specialty === spec ? "!bg-plum !text-ivory font-semibold" : ""}`}
-            onClick={() => setSpecialty(spec)}
+            aria-checked={specialty === spec.name}
+            className={`chip text-xs whitespace-nowrap ${specialty === spec.name ? "!bg-plum !text-ivory font-semibold" : ""}`}
+            onClick={() => setSpecialty(spec.name)}
           >
-            {spec}
+            {spec.name} ({spec.count})
           </button>
         ))}
 
         {/* Verified Quick Pill */}
-        <button
-          type="button"
-          onClick={() => setVerifiedOnly((v) => !v)}
-          className={`chip flex items-center gap-1.5 text-xs whitespace-nowrap ${verifiedOnly ? "!bg-plum !text-ivory font-semibold" : ""}`}
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          <span>Verified</span>
-        </button>
+        {trustFacet.anyVerified && (
+          <button
+            type="button"
+            onClick={() => setVerifiedOnly((v) => !v)}
+            className={`chip flex items-center gap-1.5 text-xs whitespace-nowrap ${verifiedOnly ? "!bg-plum !text-ivory font-semibold" : ""}`}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span>Verified ({trustFacet.verifiedCount})</span>
+          </button>
+        )}
 
         {/* Clear All Quick Pill if active */}
         {hasActiveFilters && (
@@ -301,25 +396,32 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
       <div className="mt-3 flex items-center justify-between border-t hairline pt-2.5 text-xs text-muted gap-2">
         <p className="truncate min-w-0 pr-2" aria-live="polite">
           <span className="font-semibold text-plum-ink">{filtered.length}</span> {filtered.length === 1 ? "artist" : "artists"} available
-          {activeLocality && ` for ${userLocality}`}
+          {activeLocality &&
+            (userLocality === "Near me (GPS)"
+              ? " near your location"
+              : onlyServed
+                ? ` in ${userLocality}`
+                : ` near ${userLocality}`)}
         </p>
-        <div className="flex items-center gap-1.5 flex-none whitespace-nowrap">
-          <label htmlFor="artist-sort" className="text-muted flex-none whitespace-nowrap">
-            Sort:
-          </label>
-          <select
-            id="artist-sort"
-            className="input min-h-8 w-auto py-0.5 pl-2 pr-6 text-xs bg-white rounded border hairline flex-none"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-          >
-            <option value="recommended">Recommended</option>
-            {activeLocality && <option value="nearest">Distance: nearest first</option>}
-            <option value="rating">Highest rated</option>
-            <option value="experience">Most experienced</option>
-            <option value="name">Name (A–Z)</option>
-          </select>
-        </div>
+        {sortOptions.length > 1 && (
+          <div className="flex items-center gap-1.5 flex-none whitespace-nowrap">
+            <label htmlFor="artist-sort" className="text-muted flex-none whitespace-nowrap">
+              Sort:
+            </label>
+            <select
+              id="artist-sort"
+              className="input min-h-8 w-auto py-0.5 pl-2 pr-6 text-xs bg-white rounded border hairline flex-none"
+              value={effectiveSort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+            >
+              {sortOptions.map((o) => (
+                <option key={o.val} value={o.val}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* 4. Filter Bottom Sheet Modal */}
@@ -327,7 +429,6 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
         open={filterSheetOpen}
         onClose={() => setFilterSheetOpen(false)}
         title="Filter Artists"
-        subtitle="Find artists matching your event date, locality, style, and verification"
         activeCount={activeFilterCount}
         onReset={clearAllFilters}
         applyLabel={`Show ${filtered.length} ${filtered.length === 1 ? "artist" : "artists"}`}
@@ -363,8 +464,14 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
 
           {/* Single Row Horizontal Scroller for quick & nearby locations */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {quickLocations.map((loc) => {
+            {localityFacet.quick.map((loc) => {
               const isSelected = userLocality === loc;
+              const count =
+                loc === "All Hyderabad"
+                  ? localityFacet.allCount
+                  : loc === "Near me (GPS)"
+                    ? null
+                    : (localityFacet.counts[loc] ?? null);
               return (
                 <button
                   key={loc}
@@ -374,7 +481,9 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
                       detectLocation();
                     } else {
                       setUserLocality(loc);
-                      setUserCoord(loc === "All Hyderabad" ? null : (KNOWN_LOCALITY_COORDS[loc] ?? HYDERABAD_LOCALITY_COORDS[loc] ?? null));
+                      setUserCoord(
+                        loc === "All Hyderabad" ? null : resolveLocalityCoord(loc, localities),
+                      );
                     }
                   }}
                   className={`chip chip-sm flex-none whitespace-nowrap ${
@@ -387,7 +496,10 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
                       <circle cx="12" cy="12" r="3" />
                     </svg>
                   )}
-                  <span>{loc === "Near me (GPS)" && locating ? "Locating..." : loc}</span>
+                  <span>
+                    {loc === "Near me (GPS)" && locating ? "Locating..." : loc}
+                    {count !== null ? ` (${count})` : ""}
+                  </span>
                 </button>
               );
             })}
@@ -417,18 +529,27 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
         <div className="border-t hairline pt-4 space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-plum">2. Specialty & Style</h3>
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {specialtyOptions.map((spec) => {
-              const isSelected = specialty === spec;
+            <button
+              type="button"
+              onClick={() => setSpecialty("All")}
+              className={`chip chip-sm flex-none whitespace-nowrap ${
+                specialty === "All" ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
+              }`}
+            >
+              All ({specialtyFacet.allCount})
+            </button>
+            {specialtyFacet.items.map((spec) => {
+              const isSelected = specialty === spec.name;
               return (
                 <button
-                  key={spec}
+                  key={spec.name}
                   type="button"
-                  onClick={() => setSpecialty(spec)}
+                  onClick={() => setSpecialty(spec.name)}
                   className={`chip chip-sm flex-none whitespace-nowrap ${
                     isSelected ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
                   }`}
                 >
-                  {spec}
+                  {spec.name} ({spec.count})
                 </button>
               );
             })}
@@ -436,62 +557,68 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
         </div>
 
         {/* Section C: Skill Level & Verification */}
-        <div className="border-t hairline pt-4 space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">3. Experience & Trust</h3>
-          <div className="space-y-3">
-            <label className="flex items-center gap-2 text-xs font-medium text-plum-ink cursor-pointer">
-              <input
-                type="checkbox"
-                checked={verifiedOnly}
-                onChange={(e) => setVerifiedOnly(e.target.checked)}
-                className="h-4 w-4 rounded accent-plum"
-              />
-              <span>Verified by VAISHORA only (Identity & skills confirmed)</span>
-            </label>
+        {(trustFacet.anyVerified || trustFacet.tiers.length > 1) && (
+          <div className="border-t hairline pt-4 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-plum">3. Experience & Trust</h3>
+            <div className="space-y-3">
+              {trustFacet.anyVerified && (
+                <label className="flex items-center gap-2 text-xs font-medium text-plum-ink cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={verifiedOnly}
+                    onChange={(e) => setVerifiedOnly(e.target.checked)}
+                    className="h-4 w-4 rounded accent-plum"
+                  />
+                  <span>Verified by VAISHORA only ({trustFacet.verifiedCount})</span>
+                </label>
+              )}
 
-            <div>
-              <label htmlFor="tier-select" className="text-xs text-muted block mb-1">
-                Artist Tier:
-              </label>
-              <select
-                id="tier-select"
-                className="input min-h-9 w-full py-1 pl-2.5 pr-8 text-xs bg-white rounded border hairline"
-                value={skillLevel}
-                onChange={(e) => setSkillLevel(e.target.value)}
-              >
-                <option value="all">All levels</option>
-                <option value="bridal_specialist">Bridal Specialist (8+ years experience)</option>
-                <option value="senior">Senior Artist (5+ years experience)</option>
-                <option value="standard">Standard verified artist</option>
-              </select>
+              {trustFacet.tiers.length > 1 && (
+                <div>
+                  <label htmlFor="tier-select" className="text-xs text-muted block mb-1">
+                    Artist Tier:
+                  </label>
+                  <select
+                    id="tier-select"
+                    className="input min-h-9 w-full py-1 pl-2.5 pr-8 text-xs bg-white rounded border hairline"
+                    value={skillLevel}
+                    onChange={(e) => setSkillLevel(e.target.value)}
+                  >
+                    <option value="all">All levels ({trustFacet.allTierCount})</option>
+                    {trustFacet.tiers.map((t) => (
+                      <option key={t.val} value={t.val}>
+                        {t.label} ({t.count})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
           </div>
-        </div>
+        )}
 
         {/* Section D: Sort Order (Single Row) */}
-        <div className="border-t hairline pt-4 space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-plum">4. Sort By</h3>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {[
-              { val: "recommended", label: "Recommended" },
-              ...(activeLocality ? [{ val: "nearest", label: "Nearest first" }] : []),
-              { val: "rating", label: "Highest rated" },
-              { val: "experience", label: "Most experienced" },
-              { val: "name", label: "Name (A–Z)" },
-            ].map((s) => (
-              <button
-                key={s.val}
-                type="button"
-                onClick={() => setSort(s.val as Sort)}
-                className={`chip chip-sm flex-none whitespace-nowrap ${
-                  sort === s.val ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
+        {sortOptions.length > 1 && (
+          <div className="border-t hairline pt-4 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-plum">
+              {trustFacet.anyVerified || trustFacet.tiers.length > 1 ? "4. Sort By" : "3. Sort By"}
+            </h3>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              {sortOptions.map((s) => (
+                <button
+                  key={s.val}
+                  type="button"
+                  onClick={() => setSort(s.val)}
+                  className={`chip chip-sm flex-none whitespace-nowrap ${
+                    effectiveSort === s.val ? "!bg-plum !text-ivory font-semibold shadow-xs" : ""
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </BottomSheet>
 
       {/* Location Search Modal */}
@@ -505,10 +632,13 @@ export function ArtistDirectory({ artists, categories = [] }: { artists: PublicA
           } else if (coord) {
             setUserCoord(coord);
           } else {
-            setUserCoord(KNOWN_LOCALITY_COORDS[loc] ?? HYDERABAD_LOCALITY_COORDS[loc] ?? null);
+            setUserCoord(resolveLocalityCoord(loc, localities));
           }
         }}
         currentLocality={userLocality}
+        localities={localities}
+        localityCounts={localityFacet.counts}
+        itemNoun="artist"
       />
 
       {/* 5. Artists Grid */}
