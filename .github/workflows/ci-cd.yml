@@ -1,0 +1,135 @@
+name: CI / CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint & Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Generate Next.js route types
+        run: pnpm exec next typegen
+
+      - name: Run ESLint
+        run: pnpm lint
+
+      - name: Run TypeScript check
+        run: pnpm typecheck
+
+  test:
+    name: Test Suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Run Vitest unit and integration tests
+        run: pnpm test
+
+  build:
+    name: Production Build
+    needs: [quality, test]
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      PGLITE_DIR: /tmp/vaishora-ci-pglite
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      APP_SECRET: ${{ secrets.APP_SECRET || 'vaishora-ci-build-placeholder-secret-32chars' }}
+      NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://vaishora.com' }}
+      NEXT_PUBLIC_SUPPORT_PHONE: ${{ vars.NEXT_PUBLIC_SUPPORT_PHONE || '' }}
+      NEXT_PUBLIC_SUPPORT_WHATSAPP: ${{ vars.NEXT_PUBLIC_SUPPORT_WHATSAPP || '' }}
+      NEXT_PUBLIC_SUPPORT_EMAIL: ${{ vars.NEXT_PUBLIC_SUPPORT_EMAIL || '' }}
+      NEXT_PUBLIC_INSTAGRAM_URL: ${{ vars.NEXT_PUBLIC_INSTAGRAM_URL || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Restore Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'next.config.ts') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-${{ hashFiles('pnpm-lock.yaml') }}-
+            ${{ runner.os }}-nextjs-
+
+      - name: Prepare CI PGlite schema (when DATABASE_URL is unset)
+        if: env.DATABASE_URL == ''
+        run: pnpm db:migrate
+
+      - name: Build Next.js application
+        run: pnpm build
+
+  deploy:
+    name: Migrate & Deploy (Production)
+    needs: [build]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID || vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID || vars.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip deployment if Vercel secrets are not configured
+        id: check-secrets
+        shell: bash
+        run: |
+          if [[ -z "${VERCEL_TOKEN:-}" || -z "${VERCEL_ORG_ID:-}" || -z "${VERCEL_PROJECT_ID:-}" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Production Deploy Skipped"
+              echo "Add repository secrets/variables to enable automatic Vercel deployments on push to \`main\`:"
+              echo "- \`VERCEL_TOKEN\` (Secret)"
+              echo "- \`VERCEL_ORG_ID\` (Secret or Variable)"
+              echo "- \`VERCEL_PROJECT_ID\` (Secret or Variable)"
+              echo "- \`DATABASE_URL\` (Optional Secret — runs \`pnpm db:migrate\` before deploy)"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node and pnpm
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: ./.github/actions/setup
+
+      - name: Apply production database migrations
+        if: steps.check-secrets.outputs.ready == 'true' && env.DATABASE_URL != ''
+        run: pnpm db:migrate
+
+      - name: Pull Vercel production configuration
+        if: steps.check-secrets.outputs.ready == 'true'
+        run: pnpm dlx vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Build Vercel production bundle
+        if: steps.check-secrets.outputs.ready == 'true'
+        run: pnpm dlx vercel@latest build --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy to Vercel production
+        id: deploy
+        if: steps.check-secrets.outputs.ready == 'true'
+        shell: bash
+        run: |
+          url=$(pnpm dlx vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Deployed to Production"
+            echo "Live URL: $url"
+          } >> "$GITHUB_STEP_SUMMARY"

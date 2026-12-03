@@ -207,10 +207,7 @@ export function MultiLocationPicker({
 
   // Debounced Google Maps autocomplete for Hyderabad regions
   useEffect(() => {
-    if (!open || query.trim().length < 2) {
-      setSuggestions([]);
-      return;
-    }
+    if (!open || query.trim().length < 2) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       setSearching(true);

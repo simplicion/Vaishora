@@ -29,23 +29,29 @@ export function BottomSheet({
 }: BottomSheetProps) {
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(open);
   const sheetRef = useRef<HTMLDivElement>(null);
   const dragStartY = useRef<number | null>(null);
   const dragCurrentY = useRef<number | null>(null);
 
-  // Handle open / close lifecycle with smooth transition
-  useEffect(() => {
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setRendered(true);
       setClosing(false);
     } else if (rendered) {
       setClosing(true);
-      const timer = setTimeout(() => {
-        setRendered(false);
-        setClosing(false);
-      }, 260);
-      return () => clearTimeout(timer);
     }
+  }
+
+  // Tear down the dialog after its close transition completes.
+  useEffect(() => {
+    if (open || !rendered) return;
+    const timer = setTimeout(() => {
+      setRendered(false);
+      setClosing(false);
+    }, 260);
+    return () => clearTimeout(timer);
   }, [open, rendered]);
 
   const handleClose = useCallback(() => {

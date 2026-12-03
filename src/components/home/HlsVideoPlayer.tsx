@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Hls from "hls.js";
 
 interface HlsVideoPlayerProps {
@@ -38,7 +38,6 @@ export function HlsVideoPlayer({
 }: HlsVideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
-  const [streamType, setStreamType] = useState<"hls-js" | "hls-native" | "mp4">("mp4");
 
   // Initialize stream engine (Hls.js or native Apple HLS or MP4)
   useEffect(() => {
@@ -82,7 +81,7 @@ export function HlsVideoPlayer({
                 // Fatal error: fallback gracefully to direct media URL
                 hls.destroy();
                 hlsRef.current = null;
-                setStreamType("mp4");
+                video.dataset.streamMode = "mp4";
                 video.src = mediaUrl;
                 break;
             }
@@ -90,20 +89,20 @@ export function HlsVideoPlayer({
         });
 
         hlsRef.current = hls;
-        setStreamType("hls-js");
+        video.dataset.streamMode = "hls-js";
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
         // Apple Safari on iOS / macOS: native hardware HLS chunk streaming
         video.src = streamSource;
-        setStreamType("hls-native");
+        video.dataset.streamMode = "hls-native";
       } else {
         // Non-HLS browser fallback
         video.src = mediaUrl;
-        setStreamType("mp4");
+        video.dataset.streamMode = "mp4";
       }
     } else {
       // Direct media file
       video.src = mediaUrl;
-      setStreamType("mp4");
+      video.dataset.streamMode = "mp4";
     }
 
     return () => {
@@ -165,8 +164,6 @@ export function HlsVideoPlayer({
         className={className}
         onEnded={onEnded}
       />
-      {/* Subtle badge indicating HLS streaming in dev or debug if needed */}
-      <span className="sr-only">Stream mode: {streamType}</span>
     </div>
   );
 }
