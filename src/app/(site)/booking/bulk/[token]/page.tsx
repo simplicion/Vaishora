@@ -114,6 +114,7 @@ async function BulkOrderDetails({
             holdExpiresAt={group.hold_expires_at}
             supportWhatsapp={support.whatsapp}
             initialPayHint={sp.pay}
+            appliedCoupon={group.coupon_code ? { code: group.coupon_code, discountPaise: group.discount_paise } : null}
           />
         </div>
       )}

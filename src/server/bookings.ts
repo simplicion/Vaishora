@@ -32,12 +32,13 @@ export function bookingGroupAccessToken(groupId: string) {
 }
 
 export async function findCoupon(q: Queryable, code: string | undefined): Promise<QuoteCoupon | null> {
-  if (!code) return null;
+  const normalized = code?.trim().toUpperCase();
+  if (!normalized) return null;
   const rows = await q.query<QuoteCoupon>(
     `SELECT id, code, kind, value, min_order_paise, max_discount_paise FROM coupons
      WHERE code = $1 AND active AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now())
        AND (usage_limit IS NULL OR used_count < usage_limit)`,
-    [code.toUpperCase()],
+    [normalized],
   );
   return rows[0] ?? null;
 }
@@ -763,6 +764,7 @@ export interface BookingView {
   refunded_paise: number;
   items: { kind: string; label: string; amount_paise: number }[];
   has_review: boolean;
+  coupon_code: string | null;
 }
 
 const VIEW_SELECT = `
@@ -782,13 +784,15 @@ const VIEW_SELECT = `
          )::int AS paid_paise,
          COALESCE((SELECT sum(r.amount_paise) FROM refunds r WHERE r.booking_id = b.id AND r.status <> 'failed'), 0)::int AS refunded_paise,
          COALESCE((SELECT jsonb_agg(jsonb_build_object('kind', i.kind, 'label', i.label, 'amount_paise', i.amount_paise) ORDER BY i.sort) FROM booking_items i WHERE i.booking_id = b.id), '[]'::jsonb) AS items,
-         EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) AS has_review
+         EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) AS has_review,
+         cp.code AS coupon_code
   FROM bookings b
   JOIN customers c ON c.id = b.customer_id
   JOIN designs d ON d.id = b.design_id
   JOIN localities l ON l.id = b.locality_id
   LEFT JOIN booking_groups bg ON bg.id = b.group_id
-  LEFT JOIN artists ar ON ar.id = b.artist_id`;
+  LEFT JOIN artists ar ON ar.id = b.artist_id
+  LEFT JOIN coupons cp ON cp.id = b.coupon_id`;
 
 export async function getBookingByToken(token: string, q?: Queryable): Promise<BookingView | null> {
   const db = q ?? (await getDb());
@@ -818,6 +822,7 @@ export interface BulkGroupView {
   customer_name: string;
   customer_phone: string;
   customer_email: string | null;
+  coupon_code: string | null;
   bookings: Array<BookingView & { token: string }>;
 }
 
@@ -838,12 +843,15 @@ export async function getBookingGroupByToken(token: string, q?: Queryable): Prom
     customer_phone: string;
     customer_email: string | null;
     paid_paise: number;
+    coupon_code: string | null;
   }>(
     `SELECT g.id, g.code, g.subtotal_paise, g.discount_paise, g.fee_paise, g.tax_paise, g.total_paise, g.advance_paise, g.created_at,
             c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
-            COALESCE((SELECT sum(p.amount_paise) FROM payments p WHERE p.booking_group_id = g.id AND p.status IN ('captured', 'refunded', 'partially_refunded')), 0)::int AS paid_paise
+            COALESCE((SELECT sum(p.amount_paise) FROM payments p WHERE p.booking_group_id = g.id AND p.status IN ('captured', 'refunded', 'partially_refunded')), 0)::int AS paid_paise,
+            cp.code AS coupon_code
      FROM booking_groups g
      JOIN customers c ON c.id = g.customer_id
+     LEFT JOIN coupons cp ON cp.id = g.coupon_id
      WHERE g.access_token_hash = $1`,
     [sha256(token)],
   );
@@ -870,4 +878,153 @@ export function refundEntitlement(b: Pick<BookingView, "starts_at" | "paid_paise
     return { amount: Math.floor((refundable * pct) / 100 / 100) * 100, percent: pct, hours };
   }
   return { amount: 0, percent: 0, hours };
+}
+
+function computeOrderTotalsWithCoupon(
+  subtotalPaise: number,
+  feePaise: number,
+  coupon: QuoteCoupon | null,
+  couponCode: string,
+  settings: BusinessSettings,
+) {
+  let discount = 0;
+  if (couponCode) {
+    if (!coupon) throw new BookingError("This code is not valid or has expired.", "invalid", 400);
+    if (subtotalPaise < coupon.min_order_paise) {
+      throw new BookingError(`Valid on orders of ₹${coupon.min_order_paise / 100} or more.`, "invalid", 400);
+    }
+    discount = coupon.kind === "percent" ? Math.round((subtotalPaise * coupon.value) / 100) : coupon.value;
+    if (coupon.max_discount_paise != null) discount = Math.min(discount, coupon.max_discount_paise);
+    discount = Math.min(Math.round(discount / 100) * 100, subtotalPaise);
+  }
+  const taxable = subtotalPaise - discount + feePaise;
+  const tax = settings.gst_enabled ? Math.round((taxable * settings.gst_rate_bp) / 10_000) : 0;
+  const total = taxable + tax;
+  const pct = Math.min(100, Math.max(0, settings.advance_percent));
+  let advance = Math.ceil((total * pct) / 100 / 100) * 100;
+  advance = Math.min(total, Math.max(advance, total > 0 ? 100 : 0));
+  return { discount_paise: discount, tax_paise: tax, total_paise: total, advance_paise: advance };
+}
+
+async function syncDiscountAndTaxItems(
+  q: Queryable,
+  bookingId: string,
+  discountPaise: number,
+  couponCode: string | null,
+  taxPaise: number,
+  gstRateBp: number,
+) {
+  await q.query(`DELETE FROM booking_items WHERE booking_id = $1 AND kind IN ('discount', 'tax')`, [bookingId]);
+  const maxSortRow = await q.query<{ next_sort: number }>(
+    `SELECT COALESCE(MAX(sort), -1)::int + 1 AS next_sort FROM booking_items WHERE booking_id = $1`,
+    [bookingId],
+  );
+  let sort = maxSortRow[0]?.next_sort ?? 0;
+  if (discountPaise > 0 && couponCode) {
+    await q.query(
+      `INSERT INTO booking_items(booking_id, kind, code, label, quantity, amount_paise, sort) VALUES ($1,'discount',$2,$3,1,$4,$5)`,
+      [bookingId, couponCode, `Discount (${couponCode})`, -discountPaise, sort++],
+    );
+  }
+  if (taxPaise > 0) {
+    await q.query(
+      `INSERT INTO booking_items(booking_id, kind, code, label, quantity, amount_paise, sort) VALUES ($1,'tax','gst',$2,1,$3,$4)`,
+      [bookingId, `GST (${(gstRateBp / 100).toFixed(0)}%)`, taxPaise, sort++],
+    );
+  }
+}
+
+/**
+ * Applies or removes (when `couponCode` is empty) a promo coupon on an unpaid (`pending_payment`)
+ * single booking or combined bulk order, recomputing discount, GST, total, and advance.
+ */
+export async function applyCouponToPendingOrder(input: { bookingToken?: string; groupToken?: string; couponCode: string }) {
+  const db = await getDb();
+  const code = input.couponCode.trim().toUpperCase();
+
+  return db.tx(async (q) => {
+    const [settings, coupon] = await Promise.all([getSettings(q), findCoupon(q, code)]);
+
+    if (input.groupToken) {
+      const grpRows = await q.query<{ id: string; subtotal_paise: number; fee_paise: number }>(
+        `SELECT id, subtotal_paise, fee_paise FROM booking_groups WHERE access_token_hash = $1 FOR UPDATE`,
+        [sha256(input.groupToken)],
+      );
+      const grp = grpRows[0];
+      if (!grp) throw new BookingError("Order not found", "not_found", 404);
+
+      const children = await q.query<{ id: string; status: BookingStatus; subtotal_paise: number; fee_paise: number; hold_expires_at: string | null }>(
+        `SELECT id, status, subtotal_paise, fee_paise, hold_expires_at FROM bookings WHERE group_id = $1 ORDER BY created_at FOR UPDATE`,
+        [grp.id],
+      );
+      if (!children.length || children.some((c) => c.status !== "pending_payment")) {
+        throw new BookingError("Coupons can only be changed before payment is completed.", "invalid", 409);
+      }
+      if (children.some((c) => c.hold_expires_at && new Date(c.hold_expires_at) < new Date())) {
+        throw new BookingError("The payment window for this order has closed.", "invalid", 409);
+      }
+      const paid = await q.query(`SELECT 1 FROM payments WHERE booking_group_id = $1 AND status IN ('captured', 'refunded', 'partially_refunded')`, [grp.id]);
+      if (paid.length) throw new BookingError("Payment has already been captured for this order.", "invalid", 409);
+
+      const totals = computeOrderTotalsWithCoupon(grp.subtotal_paise, grp.fee_paise, coupon, code, settings);
+      const couponId = code && coupon ? coupon.id : null;
+      const appliedCode = code && coupon ? coupon.code : null;
+
+      await q.query(
+        `UPDATE booking_groups SET discount_paise = $2, tax_paise = $3, total_paise = $4, advance_paise = $5, coupon_id = $6, updated_at = now() WHERE id = $1`,
+        [grp.id, totals.discount_paise, totals.tax_paise, totals.total_paise, totals.advance_paise, couponId],
+      );
+
+      const subtotals = children.map((c) => c.subtotal_paise);
+      const itemDiscounts = allocateProportionally(totals.discount_paise, subtotals);
+      const itemTaxables = children.map((c, i) => c.subtotal_paise - itemDiscounts[i] + c.fee_paise);
+      const itemTaxes = allocateProportionally(totals.tax_paise, itemTaxables);
+      const itemTotals = children.map((_, i) => itemTaxables[i] + itemTaxes[i]);
+      const itemAdvances = allocateProportionally(totals.advance_paise, itemTotals);
+
+      for (let i = 0; i < children.length; i++) {
+        await q.query(
+          `UPDATE bookings SET discount_paise = $2, tax_paise = $3, total_paise = $4, advance_paise = $5, coupon_id = $6, updated_at = now() WHERE id = $1`,
+          [children[i].id, itemDiscounts[i], itemTaxes[i], itemTotals[i], itemAdvances[i], couponId],
+        );
+        await syncDiscountAndTaxItems(q, children[i].id, itemDiscounts[i], appliedCode, itemTaxes[i], settings.gst_rate_bp);
+      }
+
+      return { couponCode: appliedCode, ...totals };
+    }
+
+    if (!input.bookingToken) throw new BookingError("Missing booking token", "invalid", 400);
+    const rows = await q.query<{
+      id: string;
+      group_id: string | null;
+      status: BookingStatus;
+      subtotal_paise: number;
+      fee_paise: number;
+      hold_expires_at: string | null;
+    }>(
+      `SELECT id, group_id, status, subtotal_paise, fee_paise, hold_expires_at FROM bookings WHERE access_token_hash = $1 FOR UPDATE`,
+      [sha256(input.bookingToken)],
+    );
+    const b = rows[0];
+    if (!b) throw new BookingError("Booking not found", "not_found", 404);
+    if (b.group_id) throw new BookingError("Apply coupons from your combined order page.", "invalid", 409);
+    if (b.status !== "pending_payment") throw new BookingError("Coupons can only be changed before payment is completed.", "invalid", 409);
+    if (b.hold_expires_at && new Date(b.hold_expires_at) < new Date()) {
+      throw new BookingError("The payment window for this booking has closed.", "invalid", 409);
+    }
+    const paid = await q.query(`SELECT 1 FROM payments WHERE booking_id = $1 AND status IN ('captured', 'refunded', 'partially_refunded')`, [b.id]);
+    if (paid.length) throw new BookingError("Payment has already been captured for this booking.", "invalid", 409);
+
+    const totals = computeOrderTotalsWithCoupon(b.subtotal_paise, b.fee_paise, coupon, code, settings);
+    const couponId = code && coupon ? coupon.id : null;
+    const appliedCode = code && coupon ? coupon.code : null;
+
+    await q.query(
+      `UPDATE bookings SET discount_paise = $2, tax_paise = $3, total_paise = $4, advance_paise = $5, coupon_id = $6, updated_at = now() WHERE id = $1`,
+      [b.id, totals.discount_paise, totals.tax_paise, totals.total_paise, totals.advance_paise, couponId],
+    );
+    await syncDiscountAndTaxItems(q, b.id, totals.discount_paise, appliedCode, totals.tax_paise, settings.gst_rate_bp);
+
+    return { couponCode: appliedCode, ...totals };
+  });
 }

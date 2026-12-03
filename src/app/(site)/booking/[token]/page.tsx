@@ -104,7 +104,14 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
               </Link>
             </div>
           ) : (
-            <PaymentPanel token={token} advancePaise={b.advance_paise} holdExpiresAt={b.hold_expires_at} supportWhatsapp={support.whatsapp} initialPayHint={sp.pay} />
+            <PaymentPanel
+              token={token}
+              advancePaise={b.advance_paise}
+              holdExpiresAt={b.hold_expires_at}
+              supportWhatsapp={support.whatsapp}
+              initialPayHint={sp.pay}
+              appliedCoupon={b.coupon_code ? { code: b.coupon_code, discountPaise: b.discount_paise } : null}
+            />
           )}
         </div>
       )}

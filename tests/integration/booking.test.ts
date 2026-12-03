@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/server/db";
 import {
+  applyCouponToPendingOrder,
   BookingError,
   createBooking,
   createBulkBooking,
@@ -565,5 +566,61 @@ describe("bulk booking", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("applies and removes coupons on pending single and bulk bookings and updates payment order amount", async () => {
+    const cid = await customerId({ name: "Coupon User", phone: "+919876543288" });
+
+    // Single booking without coupon -> apply BULK10 -> remove -> reject invalid
+    const single = await createBooking(
+      request({ date: addDays(bulkDate, 3), startMinute: 16 * 60, options: { people: 2 } }),
+      "idem-coupon-single-0001",
+      cid,
+    );
+    const appliedSingle = await applyCouponToPendingOrder({ bookingToken: single.token, couponCode: "bulk10" });
+    expect(appliedSingle.couponCode).toBe("BULK10");
+    expect(appliedSingle.discount_paise).toBeGreaterThan(0);
+    expect(appliedSingle.advance_paise).toBeLessThan(single.advance_paise);
+
+    const singleView = await getBookingByToken(single.token);
+    expect(singleView!.coupon_code).toBe("BULK10");
+    expect(singleView!.discount_paise).toBe(appliedSingle.discount_paise);
+
+    const removedSingle = await applyCouponToPendingOrder({ bookingToken: single.token, couponCode: "" });
+    expect(removedSingle.couponCode).toBeNull();
+    expect(removedSingle.discount_paise).toBe(0);
+    expect(removedSingle.advance_paise).toBe(single.advance_paise);
+
+    await expect(
+      applyCouponToPendingOrder({ bookingToken: single.token, couponCode: "NOPE999" }),
+    ).rejects.toMatchObject({ code: "invalid" });
+
+    // Bulk booking without coupon -> apply BULK10 -> createPaymentOrder uses discounted advance
+    const blk = await createBulkBooking(
+      {
+        items: [
+          { itemId: "cp1", designSlug: "test-design", options: { people: 1 }, specialRequirements: "" },
+          { itemId: "cp2", designSlug: "artist-b-design", options: { people: 1 }, specialRequirements: "" },
+        ],
+        address: { line: "Flat 11, Test Street", localityId, city: "Hyderabad", landmark: "", instructions: "" },
+        date: addDays(bulkDate, 5),
+        startMinute: 10 * 60,
+        acceptPolicy: true,
+      },
+      "idem-coupon-blk-000001",
+      cid,
+    );
+
+    const appliedBlk = await applyCouponToPendingOrder({ groupToken: blk.groupToken, couponCode: "BULK10" });
+    expect(appliedBlk.couponCode).toBe("BULK10");
+    expect(appliedBlk.discount_paise).toBeGreaterThan(0);
+    expect(appliedBlk.advance_paise).toBeLessThan(blk.advance_paise);
+
+    const blkView = await getBookingGroupByToken(blk.groupToken);
+    expect(blkView!.coupon_code).toBe("BULK10");
+    expect(blkView!.advance_paise).toBe(appliedBlk.advance_paise);
+
+    const order = await createPaymentOrder({ groupToken: blk.groupToken });
+    expect(order.amount).toBe(appliedBlk.advance_paise);
   });
 });

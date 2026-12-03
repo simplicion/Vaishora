@@ -392,7 +392,7 @@ export function BookingFlow({
         body: JSON.stringify({
           designSlug: design.slug,
           options,
-          couponCode: appliedCoupon || undefined,
+          couponCode: quote.coupon?.applied ? appliedCoupon : undefined,
           specialRequirements: special,
           address: addr?.id
             ? { id: addr.id, line: addressText(addr), localityId, city: "Hyderabad", landmark: addr.landmark, instructions }
@@ -1144,6 +1144,18 @@ export function BookingFlow({
                   <button type="button" className="btn btn-secondary" onClick={() => setAppliedCoupon(coupon.trim())} disabled={!coupon.trim()}>
                     Apply
                   </button>
+                  {appliedCoupon && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost text-xs"
+                      onClick={() => {
+                        setCoupon("");
+                        setAppliedCoupon("");
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
                 {quote.coupon && <p className={quote.coupon.applied ? "text-sm text-success" : "field-error"}>{quote.coupon.message}</p>}
               </div>

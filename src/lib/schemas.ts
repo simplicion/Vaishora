@@ -108,3 +108,9 @@ export const verifyPaymentSchema = z.object({
   razorpay_payment_id: z.string().min(1).max(64),
   razorpay_signature: z.string().min(1).max(256),
 }).refine((v) => !!(v.bookingToken || v.groupToken), "Missing booking or order token");
+
+export const applyCouponSchema = z.object({
+  bookingToken: z.string().min(20).max(100).optional(),
+  groupToken: z.string().min(20).max(100).optional(),
+  couponCode: z.string().trim().toUpperCase().max(30).optional().default(""),
+}).refine((v) => !!(v.bookingToken || v.groupToken), "Missing booking or order token");

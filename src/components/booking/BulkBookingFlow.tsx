@@ -657,7 +657,7 @@ export function BulkBookingFlow({
                 }),
           };
         }),
-        ...(appliedCoupon ? { couponCode: appliedCoupon } : {}),
+        ...(serverQuote?.coupon?.applied && appliedCoupon ? { couponCode: appliedCoupon } : {}),
         address: {
           ...(address.id ? { id: address.id } : {}),
           line: addressText(address),
@@ -1722,6 +1722,18 @@ export function BulkBookingFlow({
             <button type="submit" className="btn btn-secondary btn-sm h-9 text-xs">
               Apply
             </button>
+            {appliedCoupon && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm h-9 text-xs"
+                onClick={() => {
+                  setCouponInput("");
+                  setAppliedCoupon("");
+                }}
+              >
+                Remove
+              </button>
+            )}
           </form>
           {serverQuote?.coupon && (
             <p className={`text-xs ${serverQuote.coupon.applied ? "text-green-700" : "text-danger"}`}>

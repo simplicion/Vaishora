@@ -20,6 +20,7 @@ export function PaymentPanel({
   holdExpiresAt,
   supportWhatsapp,
   initialPayHint,
+  appliedCoupon,
 }: {
   token?: string;
   groupToken?: string;
@@ -27,6 +28,7 @@ export function PaymentPanel({
   holdExpiresAt: string | null;
   supportWhatsapp: string;
   initialPayHint?: string;
+  appliedCoupon?: { code: string; discountPaise: number } | null;
 }) {
   const target = groupToken ? { groupToken } : { bookingToken: token };
   const router = useRouter();
@@ -40,17 +42,71 @@ export function PaymentPanel({
   );
   const [mockOrder, setMockOrder] = useState<PaymentOrder | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
+  const [couponOverride, setCouponOverride] = useState<{
+    advancePaise: number;
+    coupon: { code: string; discountPaise: number } | null;
+  } | null>(null);
+  const [couponInput, setCouponInput] = useState(appliedCoupon?.code ?? "");
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponMsg, setCouponMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const prefetchedOrderRef = useRef<Promise<CreateOrderResult> | null>(null);
 
-  useEffect(() => {
-    preloadRazorpay();
+  const currentAdvancePaise = couponOverride?.advancePaise ?? advancePaise;
+  const activeCoupon = couponOverride ? couponOverride.coupon : (appliedCoupon ?? null);
+
+  function prefetchOrder() {
     if (!groupToken && !token) return;
     const p = createPaymentOrder(groupToken ? { groupToken } : { bookingToken: token });
     prefetchedOrderRef.current = p;
     p.catch(() => {
       if (prefetchedOrderRef.current === p) prefetchedOrderRef.current = null;
     });
+  }
+
+  useEffect(() => {
+    preloadRazorpay();
+    prefetchOrder();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupToken, token]);
+
+  async function submitCoupon(nextCode: string) {
+    setCouponBusy(true);
+    setCouponMsg(null);
+    try {
+      const res = await fetch("/api/payments/coupon", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(groupToken ? { groupToken } : { bookingToken: token }),
+          couponCode: nextCode,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setCouponMsg({ text: json.error ?? "Could not apply coupon.", ok: false });
+        return;
+      }
+      if (json.couponCode) {
+        setCouponOverride({
+          advancePaise: json.advance_paise,
+          coupon: { code: json.couponCode, discountPaise: json.discount_paise },
+        });
+        setCouponInput(json.couponCode);
+        setCouponMsg({ text: `Code ${json.couponCode} applied (−${formatPaise(json.discount_paise)}).`, ok: true });
+      } else {
+        setCouponOverride({ advancePaise: json.advance_paise, coupon: null });
+        setCouponInput("");
+        setCouponMsg({ text: "Coupon removed.", ok: true });
+      }
+      prefetchedOrderRef.current = null;
+      prefetchOrder();
+      router.refresh();
+    } catch {
+      setCouponMsg({ text: "Could not apply coupon. Please try again.", ok: false });
+    } finally {
+      setCouponBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!holdExpiresAt) return;
@@ -146,8 +202,56 @@ export function PaymentPanel({
       <p className="mt-1 text-sm text-muted">
         Your slot is reserved{mm ? <> for <span className="font-semibold text-plum tabular-nums">{mm}</span></> : null}. Payments are processed securely by Razorpay; we never see or store card details.
       </p>
-      <button type="button" className="btn btn-primary mt-4 w-full sm:w-auto" onClick={pay} disabled={state === "opening" || state === "verifying" || remaining === 0}>
-        {state === "verifying" ? "Confirming…" : state === "opening" ? "Opening payment…" : state === "failed" ? `Try again — pay ${formatPaise(advancePaise)}` : `Pay ${formatPaise(advancePaise)}`}
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const code = couponInput.trim().toUpperCase();
+          if (code) void submitCoupon(code);
+        }}
+        className="mt-4 flex flex-wrap items-center gap-2 max-w-md"
+      >
+        <input
+          type="text"
+          aria-label="Coupon code"
+          placeholder="Have a coupon code?"
+          value={couponInput}
+          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+          maxLength={30}
+          disabled={couponBusy || state === "opening" || state === "verifying"}
+          className="input h-10 flex-1 min-w-[160px] text-sm uppercase"
+        />
+        <button
+          type="submit"
+          className="btn btn-secondary btn-sm h-10"
+          disabled={couponBusy || !couponInput.trim() || state === "opening" || state === "verifying"}
+        >
+          {couponBusy ? "Applying…" : "Apply"}
+        </button>
+        {activeCoupon && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm h-10 text-xs"
+            onClick={() => void submitCoupon("")}
+            disabled={couponBusy || state === "opening" || state === "verifying"}
+          >
+            Remove
+          </button>
+        )}
+      </form>
+      {couponMsg && (
+        <p className={`mt-2 text-xs font-medium ${couponMsg.ok ? "text-success" : "text-danger"}`} role="status">
+          {couponMsg.text}
+        </p>
+      )}
+      {!couponMsg && activeCoupon && (
+        <p className="mt-2 text-xs font-medium text-success">
+          Coupon {activeCoupon.code} applied (−{formatPaise(activeCoupon.discountPaise)}).
+        </p>
+      )}
+
+      <button type="button" className="btn btn-primary mt-4 w-full sm:w-auto" onClick={pay} disabled={couponBusy || state === "opening" || state === "verifying" || remaining === 0}>
+        {state === "verifying" ? "Confirming…" : state === "opening" ? "Opening payment…" : state === "failed" ? `Try again — pay ${formatPaise(currentAdvancePaise)}` : `Pay ${formatPaise(currentAdvancePaise)}`}
       </button>
       {message && (
         <p className={`mt-3 text-sm ${state === "failed" || state === "unavailable" ? "text-danger" : "text-muted"}`} role="status">
