@@ -1,9 +1,7 @@
 "use client";
 
-// Browser wrappers for the 180 Core SDK (180 Identity + 180 Pay). The SDK renders its own
-// bottom sheets / popups — we never build login or checkout screens. Everything returned here is
-// untrusted until the server verifies it (see src/server/one-eighty.ts).
-// Spec: docs/integrations/180CORE.md
+// Browser wrapper for 180 Pay checkout. The SDK renders its own payment bottom sheet; the
+// result is always verified server-side before a booking changes state.
 
 const SDK_URL = "https://profile.180core.cloud/sdk/v1/180-core-sdk.js";
 
@@ -14,8 +12,6 @@ declare global {
   interface Window {
     __180_CLIENT_ID?: string;
     OneEighty?: AnyObj;
-    OneEightyIdentity?: AnyObj;
-    OneEightyAuth?: AnyObj;
     OneEightyPay?: AnyObj;
   }
 }
@@ -27,7 +23,7 @@ let loading: Promise<void> | null = null;
 export function load180Sdk(timeoutMs = 8000): Promise<void> {
   if (typeof window === "undefined") return Promise.reject(new Error("180 SDK needs a browser"));
   window.__180_CLIENT_ID = CLIENT_ID;
-  if (window.OneEightyIdentity || window.OneEightyPay || window.OneEighty) return Promise.resolve();
+  if (window.OneEightyPay || window.OneEighty) return Promise.resolve();
   if (loading) return loading;
   loading = new Promise<void>((resolve, reject) => {
     const s = document.createElement("script");
@@ -35,15 +31,15 @@ export function load180Sdk(timeoutMs = 8000): Promise<void> {
     s.async = true;
     s.onerror = () => {
       loading = null;
-      reject(new Error("Could not load secure sign-in. Check your connection and try again."));
+      reject(new Error("Could not load secure payment window. Check your connection and try again."));
     };
     document.head.appendChild(s);
     const until = Date.now() + timeoutMs;
     const poll = () => {
-      if (window.OneEightyIdentity || window.OneEightyAuth || window.OneEightyPay || window.OneEighty) return resolve();
+      if (window.OneEightyPay || window.OneEighty) return resolve();
       if (Date.now() > until) {
         loading = null;
-        return reject(new Error("Secure sign-in took too long to load. Please try again."));
+        return reject(new Error("Secure payment took too long to load. Please try again."));
       }
       setTimeout(poll, 60);
     };
@@ -52,61 +48,12 @@ export function load180Sdk(timeoutMs = 8000): Promise<void> {
   return loading;
 }
 
-function identityApi(): AnyObj {
-  const api = window.OneEightyIdentity ?? window.OneEightyAuth ?? window.OneEighty?.auth ?? window.OneEighty?.identity;
-  if (!api || (!api.openAuth && !api.signIn && !api.openBottomSheet)) {
-    throw new Error("Secure sign-in is unavailable right now.");
-  }
-  return api;
-}
-
 function payApi(): AnyObj {
   const api = window.OneEightyPay ?? window.OneEighty?.pay;
   if (!api || (!api.checkout && !api.openBottomSheet)) {
     throw new Error("Secure payment is unavailable right now.");
   }
   return api;
-}
-
-/** Raw result of the 180 Identity sheet, forwarded to /api/auth/180 for verification. */
-export type IdentityResult = AnyObj;
-
-/** Opens the 180 Identity bottom sheet. Resolves null if the user closes it. */
-export async function signInWith180(): Promise<IdentityResult | null> {
-  await load180Sdk();
-  const api = identityApi();
-  const fn = api.openBottomSheet ?? api.signIn ?? api.openAuth;
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const done = (v: IdentityResult | null, err?: unknown) => {
-      if (settled) return;
-      settled = true;
-      if (err) reject(err instanceof Error ? err : new Error(String((err as AnyObj)?.message ?? err)));
-      else resolve(v);
-    };
-    Promise.resolve(
-      fn.call(api, {
-        clientId: CLIENT_ID,
-        redirectUri: `${window.location.origin}/oauth/callback`,
-        scope: "openid identity:read identity:email identity:phone",
-        state: crypto.getRandomValues(new Uint32Array(2)).join("-"),
-        environment: "production",
-        uxMode: "bottom_sheet",
-        onSuccess: (r: IdentityResult) => done(mapAuth(r)),
-        onError: (e: unknown) => done(null, e),
-        onCancel: () => done(null),
-      }),
-    )
-      .then((r: IdentityResult | null) => done(mapAuth(r)))
-      .catch((e: unknown) => done(null, e));
-  });
-}
-
-// Only the authorization code / ID token go to our server; the sheet's `user` object and
-// general session token are never trusted.
-function mapAuth(r: IdentityResult | null): IdentityResult | null {
-  if (!r || !(r.code || r.id_token || r.idToken)) return null;
-  return { code: r.code, idToken: r.idToken ?? r.id_token, redirectUri: `${window.location.origin}/oauth/callback` };
 }
 
 export interface PayRequest {

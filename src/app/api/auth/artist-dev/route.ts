@@ -4,7 +4,7 @@ import { devLoginEnabled, startArtistSession } from "@/server/artist-auth";
 import { fail, handleError, limit, ok, readJson } from "@/server/http";
 
 // Local development only (NODE_ENV !== production and ALLOW_DEV_LOGIN=1): sign in as an artist by
-// application email when 180 Identity cannot be used on localhost. Returns 404 everywhere else.
+// application email without OAuth / SMTP. Returns 404 everywhere else.
 export async function POST(req: Request) {
   if (!devLoginEnabled()) return fail("Not found", 404);
   const limited = limit(req, "artist-dev", 20, 10 * 60_000);

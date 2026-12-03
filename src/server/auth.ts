@@ -32,7 +32,7 @@ export async function login(email: string, password: string): Promise<SessionUse
   return { id: u.id, email: u.email, name: u.name, role: u.role, artist_id: u.artist_id };
 }
 
-/** Starts a staff/admin session for a user whose identity was already verified (password or 180 Identity). */
+/** Starts a staff/admin session for a user whose identity was already verified. */
 export async function startSession(userId: string) {
   const db = await getDb();
   const token = randomToken();

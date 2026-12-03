@@ -7,6 +7,7 @@ import { currentCustomer } from "@/server/customer-auth";
 import { getDb } from "@/server/db";
 import { bookingAccessToken } from "@/server/bookings";
 import { currentArtist, devLoginEnabled } from "@/server/artist-auth";
+import { googleAuthConfigured } from "@/server/google-auth";
 import { STATUS_LABEL, BookingStatus } from "@/lib/booking-status";
 import { formatPaise } from "@/lib/money";
 import { formatIstDate, formatIstTime } from "@/lib/time";
@@ -17,7 +18,16 @@ import { REVIEW_ALLOWED_SQL } from "@/server/reviews";
 
 export const metadata: Metadata = { title: "My account", robots: { index: false } };
 
-type SP = { artist?: string; applied?: string; tab?: string; q?: string };
+type SP = {
+  artist?: string;
+  applied?: string;
+  tab?: string;
+  q?: string;
+  auth_error?: string;
+  auth_message?: string;
+  artist_error?: string;
+  email?: string;
+};
 
 const UPCOMING = ["pending_payment", "paid", "awaiting_artist_assignment", "awaiting_artist_confirmation", "confirmed", "in_progress"];
 const tone = (s: BookingStatus) =>
@@ -33,7 +43,14 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
     return (
       <div className="container-v max-w-2xl py-8 md:py-12">
         <h1 className="text-[2.5rem] md:text-5xl">Sign in</h1>
-        <AccountAuthCard artistMode={!!sp.artist} applied={!!sp.applied} devLogin={devLoginEnabled()} />
+        <AccountAuthCard
+          artistMode={!!sp.artist}
+          applied={!!sp.applied}
+          devLogin={devLoginEnabled()}
+          googleEnabled={googleAuthConfigured()}
+          initialAuthError={sp.auth_message || sp.auth_error}
+          initialArtistError={sp.artist_error ? { reason: sp.artist_error, email: sp.email ?? null } : undefined}
+        />
       </div>
     );
   const tab = sp.tab === "past" ? "past" : "upcoming";

@@ -1,6 +1,6 @@
 // Artist platform against a real (in-memory) PostgreSQL via PGlite with the actual migrations:
 // artist-owned designs book only their owner within the owner's hours, daily caps, moderation,
-// the earnings ledger and payouts, and 180 Identity → artist matching.
+// the earnings ledger and payouts, and identity -> artist matching.
 import { beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "@/server/db";
 import { createBooking, getBookingById, transitionBooking, BookingError } from "@/server/bookings";

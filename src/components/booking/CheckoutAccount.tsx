@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { signInWith180 } from "@/lib/one-eighty/client";
+import { AuthPanel } from "@/components/auth/AuthPanel";
 import { refreshSiteAccount } from "@/components/site/site-account";
 
 export interface CustomerLite {
@@ -23,43 +23,55 @@ const GENDERS = [
   { v: "prefer_not_to_say", l: "Prefer not to say" },
 ];
 
-/** Step 1 of checkout: sign in through the 180 Identity bottom sheet. */
-export const IDENTITY_ENABLED = process.env.NEXT_PUBLIC_180_IDENTITY !== "off";
-
-export function SignInCard({ onSignedIn, onGuest }: { onSignedIn: (c: CustomerLite) => void; onGuest: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function go() {
-    setBusy(true);
-    setError("");
-    try {
-      const result = await signInWith180();
-      if (!result) {
-        setBusy(false);
-        return; // closed the sheet
-      }
-      const res = await fetch("/api/auth/180", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...result, as: "customer" }) });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error ?? "Sign-in could not be completed");
-      onSignedIn(json.customer);
-      void refreshSiteAccount();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+/** Step 1 of checkout: sign in or create an account via Google / Email, or continue with guest details. */
+export function SignInCard({
+  designSlug,
+  googleEnabled = true,
+  initialError = "",
+  onBeforeGoogleRedirect,
+  onSignedIn,
+  onGuest,
+}: {
+  designSlug: string;
+  googleEnabled?: boolean;
+  initialError?: string;
+  onBeforeGoogleRedirect?: () => void;
+  onSignedIn: (c: CustomerLite) => void;
+  onGuest: () => void;
+}) {
   return (
-    <div className="card p-5">
-      <h3 className="font-sans text-lg font-semibold text-plum-ink">Sign in to confirm your booking</h3>
-      <p className="mt-1 text-sm text-muted">One tap with WhatsApp, phone or email — no password to create. We only use it for this booking and its updates.</p>
-      <button type="button" className="btn btn-primary mt-4 w-full sm:w-auto" onClick={go} disabled={busy}>
-        {busy ? "Opening secure sign-in…" : "Continue"}
-      </button>
-      {error && <p className="field-error mt-2" role="alert">{error}</p>}
-      <button type="button" className="btn btn-ghost mt-2 w-full px-0 text-sm sm:w-auto" onClick={onGuest}>
-        Continue with just your details
-      </button>
+    <div className="card p-5 sm:p-6 space-y-4">
+      <div>
+        <h3 className="font-sans text-lg font-semibold text-plum-ink">Sign in to confirm your booking</h3>
+        <p className="mt-1 text-sm text-muted">
+          Use Google or email so you can view your booking status and saved addresses anytime.
+        </p>
+      </div>
+
+      <AuthPanel
+        redirectTo={`/book/${designSlug}`}
+        as="customer"
+        googleEnabled={googleEnabled}
+        compact
+        initialError={initialError}
+        onBeforeGoogleRedirect={onBeforeGoogleRedirect}
+        onAuthenticated={(payload) => {
+          if (payload.customer) {
+            onSignedIn(payload.customer);
+          }
+          void refreshSiteAccount();
+        }}
+      />
+
+      <div className="border-t hairline pt-3 text-center">
+        <button
+          type="button"
+          className="btn btn-secondary min-h-11 w-full text-sm"
+          onClick={onGuest}
+        >
+          Continue without an account (just your details)
+        </button>
+      </div>
     </div>
   );
 }

@@ -22,7 +22,7 @@ interface ArtistRow {
   id: string; slug: string; name: string; phone: string; bio: string; instagram: string | null; facebook: string | null; youtube: string | null; experience_years: number | null; experience_verified: boolean;
   skill_level: string; status: string; verified_at: string | null; verification_notes: string | null; is_demo: boolean; is_published: boolean; user_id: string | null; photo_url: string | null;
   email: string | null; areas_text: string; experience_text: string; portfolio_url: string | null; application_note: string; applied_at: string | null; languages: string;
-  rejection_reason: string | null; margin_bp: number | null; identity_sub: string | null;
+  rejection_reason: string | null; margin_bp: number | null; identity_sub: string | null; google_sub: string | null; email_verified_at: string | null;
 }
 
 async function Editor({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
@@ -76,7 +76,7 @@ async function Editor({ params, searchParams }: { params: Promise<{ id: string }
           <label className="field"><span className="label">Name</span><input name="name" required defaultValue={a?.name} className="input" /></label>
           <label className="field"><span className="label">Profile URL slug</span><input name="slug" required autoCapitalize="none" spellCheck={false} defaultValue={a?.slug} className="input" /></label>
           <label className="field"><span className="label">Phone (+91…)</span><input name="phone" type="tel" inputMode="tel" autoComplete="off" required defaultValue={a?.phone ?? "+91"} className="input" /></label>
-          <label className="field"><span className="label">Sign-in email (180 Identity)</span><input name="email" type="email" autoCapitalize="none" spellCheck={false} autoComplete="off" defaultValue={a?.email ?? ""} className="input" placeholder="artist@example.com" /></label>
+          <label className="field"><span className="label">Sign-in email (Google / Email)</span><input name="email" type="email" autoCapitalize="none" spellCheck={false} autoComplete="off" defaultValue={a?.email ?? ""} className="input" placeholder="artist@example.com" /></label>
           <label className="field"><span className="label">Instagram</span><input name="instagram" inputMode="url" autoCapitalize="none" spellCheck={false} defaultValue={a?.instagram ?? ""} className="input" placeholder="@handle or link" /></label>
           <label className="field"><span className="label">Facebook</span><input name="facebook" inputMode="url" autoCapitalize="none" spellCheck={false} defaultValue={a?.facebook ?? ""} className="input" placeholder="Facebook profile / page link" /></label>
           <label className="field"><span className="label">YouTube</span><input name="youtube" inputMode="url" autoCapitalize="none" spellCheck={false} defaultValue={a?.youtube ?? ""} className="input" placeholder="YouTube channel link or handle" /></label>
@@ -181,7 +181,7 @@ async function Editor({ params, searchParams }: { params: Promise<{ id: string }
               ) : (
                 <span className="text-danger"> · no sign-in email set</span>
               )}
-              {a!.identity_sub ? " · 180 account linked" : ""}
+              {a!.google_sub ? " · Google account linked" : a!.email_verified_at ? " · email verified" : a!.identity_sub ? " · legacy account linked" : ""}
             </p>
             {a!.rejection_reason && <p className="mt-1 text-sm text-muted">Reason given: {a!.rejection_reason}</p>}
             <div className="mt-3 flex flex-wrap gap-x-3">

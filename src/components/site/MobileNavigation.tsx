@@ -83,7 +83,7 @@ export function MobileNavigation({ items }: { items: { href: string; label: stri
                 </li>
               ))}
               <li>
-                <HeaderAccount mobile />
+                <HeaderAccount mobile onNavigate={close} />
                 <Link href="/become-an-artist" onClick={close} className="flex min-h-14 items-center border-b hairline font-display text-[1.65rem] text-plum">
                   Become an artist
                 </Link>

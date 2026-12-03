@@ -50,18 +50,24 @@ async function transport(): Promise<Transport> {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Branded, minimal HTML layout. `paragraphs` are plain text (escaped here). */
-function layout(heading: string, paragraphs: string[], cta?: { label: string; href: string }) {
+function layout(heading: string, paragraphs: string[], cta?: { label: string; href: string }, opts?: { otpCode?: string; footer?: string }) {
   const body = paragraphs.map((p) => `<p style="margin:0 0 14px;line-height:1.55">${esc(p)}</p>`).join("");
+  const codeBlock = opts?.otpCode
+    ? `<div style="margin:18px 0 20px;padding:16px 20px;background:#fbf5f3;border:1px solid #efdfe0;border-radius:10px;text-align:center"><span style="font-family:monospace;font-size:30px;font-weight:700;letter-spacing:8px;color:#5b1f3d">${esc(opts.otpCode)}</span></div>`
+    : "";
   const button = cta
     ? `<p style="margin:22px 0 6px"><a href="${esc(cta.href)}" style="display:inline-block;background:#5b1f3d;color:#fff8f1;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600">${esc(cta.label)}</a></p>`
     : "";
+  const footerText =
+    opts?.footer ??
+    "You received this because you have a VAISHORA account. Need help? Visit Contact or Support on VAISHORA.";
   return `<!doctype html><html><body style="margin:0;background:#fbf5f3;font-family:Arial,Helvetica,sans-serif;color:#2d1622">
 <div style="max-width:560px;margin:0 auto;padding:28px 20px">
 <p style="font-family:Georgia,serif;font-size:22px;letter-spacing:2px;color:#5b1f3d;margin:0 0 18px">VAISHORA</p>
 <div style="background:#ffffff;border:1px solid #efdfe0;border-radius:12px;padding:24px">
-<h1 style="font-family:Georgia,serif;font-weight:normal;font-size:24px;margin:0 0 14px;color:#5b1f3d">${esc(heading)}</h1>${body}${button}
+<h1 style="font-family:Georgia,serif;font-weight:normal;font-size:24px;margin:0 0 14px;color:#5b1f3d">${esc(heading)}</h1>${body}${codeBlock}${button}
 </div>
-<p style="font-size:12px;color:#8a7380;margin:16px 4px 0">You received this because you have a VAISHORA artist account. Need help? Reply in the Support section of your artist portal.</p>
+<p style="font-size:12px;color:#8a7380;margin:16px 4px 0">${esc(footerText)}</p>
 </div></body></html>`;
 }
 
@@ -71,6 +77,8 @@ export interface EmailMessage {
   heading: string;
   paragraphs: string[];
   cta?: { label: string; path: string };
+  otpCode?: string;
+  footer?: string;
   template: string;
   artistId?: string | null;
   bookingId?: string | null;
@@ -111,8 +119,8 @@ export async function sendEmail(m: EmailMessage, q?: Queryable): Promise<"sent" 
   }
   try {
     const cta = m.cta ? { label: m.cta.label, href: `${siteUrl()}${m.cta.path}` } : undefined;
-    const text = [m.heading, "", ...m.paragraphs, ...(cta ? ["", `${cta.label}: ${cta.href}`] : [])].join("\n");
-    await (await transport()).sendMail({ from: emailFrom(), to: m.to, subject: m.subject, text, html: layout(m.heading, m.paragraphs, cta) });
+    const text = [m.heading, "", ...m.paragraphs, ...(m.otpCode ? ["", `Code: ${m.otpCode}`] : []), ...(cta ? ["", `${cta.label}: ${cta.href}`] : [])].join("\n");
+    await (await transport()).sendMail({ from: emailFrom(), to: m.to, subject: m.subject, text, html: layout(m.heading, m.paragraphs, cta, { otpCode: m.otpCode, footer: m.footer }) });
     await mark("sent");
     return "sent";
   } catch (e) {

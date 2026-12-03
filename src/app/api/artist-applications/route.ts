@@ -6,8 +6,8 @@ import { notifyTeam, queueEmail } from "@/server/email";
 import { uniqueArtistSlug } from "@/server/artist-portal";
 
 // "Become an artist" form. Creates the artist account in 'pending' status (awaiting verification by
-// the VAISHORA team). The applicant then signs in with 180 Identity using the same email and lands in
-// the artist portal, which shows the verification status.
+// the VAISHORA team). The applicant then signs in with Google or email verification using the same
+// email and lands in the artist portal, which shows the verification status.
 const optText = (max: number) => z.string().trim().max(max).optional().default("");
 const schema = z.object({
   name: z.string().trim().min(2, "Enter your full name").max(80),

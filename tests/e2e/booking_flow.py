@@ -39,7 +39,10 @@ with sync_playwright() as p:
     pg.locator('[aria-label="Start time"] button:not([disabled])').first.click()
     pg.get_by_role('button', name='Continue').click()
 
-    # Step 4: checkout — guest details (180 sign-in disabled) then review
+    # Step 4: checkout — choose guest checkout, enter details, then review
+    guest_btn = pg.get_by_role('button', name=re.compile('Continue without an account'))
+    if guest_btn.is_visible():
+        guest_btn.click()
     expect(pg.get_by_role('heading', name='A few details for your artist')).to_be_visible()
     pg.get_by_label('Full name').fill('Test Customer')
     pg.get_by_label('Mobile number').fill('9876543210')

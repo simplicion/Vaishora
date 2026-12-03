@@ -1,0 +1,211 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { getDb } from "@/server/db";
+import { resolveCustomerIdForIdentity } from "@/server/auth-common";
+import { matchArtistForIdentity } from "@/server/artist-auth";
+import {
+  EmailAuthError,
+  startEmailCodeChallenge,
+  startEmailSignupChallenge,
+  verifyEmailOtpChallenge,
+  verifyEmailPasswordLogin,
+} from "@/server/email-auth";
+
+const sentOtps: Array<{ to: string; template: string; otpCode?: string }> = [];
+
+vi.mock("@/server/email", async () => {
+  const actual = await vi.importActual<typeof import("@/server/email")>("@/server/email");
+  return {
+    ...actual,
+    smtpConfigured: () => true,
+    sendEmail: async (m: { to: string; template: string; otpCode?: string }) => {
+      sentOtps.push({ to: m.to, template: m.template, otpCode: m.otpCode });
+      return "sent" as const;
+    },
+  };
+});
+
+beforeEach(() => {
+  sentOtps.length = 0;
+});
+
+beforeAll(async () => {
+  await getDb();
+});
+
+describe("Direct Email & Google Authentication integration", () => {
+  it("runs full email signup -> OTP attempts limit -> OTP verify -> password login", async () => {
+    const db = await getDb();
+    const email = "signup.asha@example.com";
+
+    await startEmailSignupChallenge(db, {
+      name: "Asha Reddy",
+      email,
+      password: "Password123!",
+    });
+
+    const otp = sentOtps.find((m) => m.to === email && m.template === "auth_signup_otp")?.otpCode;
+    expect(otp).toMatch(/^\d{6}$/);
+
+    // Customer does not exist before OTP verification
+    const beforeCust = await db.query(`SELECT id FROM customers WHERE lower(email) = $1`, [email]);
+    expect(beforeCust.length).toBe(0);
+
+    // Wrong code increments attempts
+    await expect(
+      verifyEmailOtpChallenge(db, { email, purpose: "signup", code: "000000" }),
+    ).rejects.toThrow(/Incorrect verification code/i);
+
+    // Verify with real code
+    const verified = await verifyEmailOtpChallenge(db, {
+      email,
+      purpose: "signup",
+      code: otp!,
+    });
+    expect(verified.name).toBe("Asha Reddy");
+    expect(verified.passwordHash).toBeTruthy();
+
+    const custId = await db.tx((q) =>
+      resolveCustomerIdForIdentity(
+        q,
+        {
+          provider: "email",
+          sub: "",
+          email: verified.email,
+          emailVerified: true,
+          name: verified.name,
+          phone: null,
+          phoneVerified: false,
+        },
+        { passwordHash: verified.passwordHash, replacePassword: true },
+      ),
+    );
+    expect(custId).toBeTruthy();
+
+    // Duplicate signup blocked after verification
+    await expect(
+      startEmailSignupChallenge(db, { name: "Dup", email, password: "AnotherPassword1" }),
+    ).rejects.toThrow(/already exists/i);
+
+    // Wrong password rejected
+    await expect(
+      verifyEmailPasswordLogin(db, { email, password: "WrongPassword" }),
+    ).rejects.toBeInstanceOf(EmailAuthError);
+
+    // Valid password succeeds
+    const logged = await verifyEmailPasswordLogin(db, { email, password: "Password123!" });
+    expect(logged).toMatchObject({ kind: "customer", customerId: custId, email });
+  });
+
+  it("locks an OTP challenge after 5 incorrect attempts", async () => {
+    const db = await getDb();
+    const email = "lockout.user@example.com";
+    await startEmailCodeChallenge(db, { email, purpose: "signin" });
+    const otp = sentOtps[0]?.otpCode;
+    if (!otp) throw new Error("OTP not captured");
+    const badCode = otp === "111111" ? "222222" : "111111";
+
+    for (let i = 0; i < 5; i++) {
+      await expect(
+        verifyEmailOtpChallenge(db, { email, purpose: "signin", code: badCode }),
+      ).rejects.toBeInstanceOf(EmailAuthError);
+    }
+
+    // Even the real code cannot be used after 5 bad guesses
+    await expect(
+      verifyEmailOtpChallenge(db, { email, purpose: "signin", code: otp }),
+    ).rejects.toThrow(/Too many incorrect attempts/i);
+  });
+
+  it("links Google identity to unverified guest email while blocking hijacking", async () => {
+    const db = await getDb();
+    // Guest booked earlier with email but no verified identity
+    const guestId = (
+      await db.query<{ id: string }>(
+        `INSERT INTO customers(name, phone, email, gender, profile_completed_at)
+         VALUES ('Meera Guest', '+919822211111', 'meera.guest@example.com', 'female', now())
+         RETURNING id`,
+      )
+    )[0].id;
+
+    // Verified Google login links to that existing customer row
+    const linkedId = await db.tx((q) =>
+      resolveCustomerIdForIdentity(q, {
+        provider: "google",
+        sub: "google-sub-meera-1",
+        email: "meera.guest@example.com",
+        emailVerified: true,
+        name: "Meera Nair",
+        phone: null,
+        phoneVerified: false,
+        avatarUrl: "https://example.com/a.jpg",
+      }),
+    );
+    expect(linkedId).toBe(guestId);
+
+    // Attempting to take over with a different Google sub for the same email fails
+    await expect(
+      db.tx((q) =>
+        resolveCustomerIdForIdentity(q, {
+          provider: "google",
+          sub: "google-sub-attacker",
+          email: "meera.guest@example.com",
+          emailVerified: true,
+          name: "Attacker",
+          phone: null,
+          phoneVerified: false,
+        }),
+      ),
+    ).rejects.toThrow(/different Google account/i);
+  });
+
+  it("matches artist applications via Google sub / verified email and prevents Google account takeover", async () => {
+    const db = await getDb();
+    const artistId = (
+      await db.query<{ id: string }>(
+        `INSERT INTO artists(slug, name, phone, email, status)
+         VALUES ('google-artist', 'Google Artist', '+919000077777', 'studio.artist@example.com', 'active')
+         RETURNING id`,
+      )
+    )[0].id;
+
+    // First Google login matches by email
+    expect(
+      await matchArtistForIdentity(db, {
+        provider: "google",
+        sub: "g-sub-owner",
+        email: "studio.artist@example.com",
+        emailVerified: true,
+        name: "Artist",
+        phone: null,
+        phoneVerified: false,
+      }),
+    ).toEqual({ artistId, reason: "email" });
+
+    // Once bound to google_sub, different google_sub cannot take over
+    await db.query(`UPDATE artists SET google_sub = 'g-sub-owner' WHERE id = $1`, [artistId]);
+    expect(
+      await matchArtistForIdentity(db, {
+        provider: "google",
+        sub: "g-sub-other",
+        email: "studio.artist@example.com",
+        emailVerified: true,
+        name: "Other",
+        phone: null,
+        phoneVerified: false,
+      }),
+    ).toEqual({ artistId: null, reason: "bound_elsewhere" });
+
+    // Verified email OTP login still matches the artist inbox cleanly
+    expect(
+      await matchArtistForIdentity(db, {
+        provider: "email",
+        sub: "",
+        email: "studio.artist@example.com",
+        emailVerified: true,
+        name: null,
+        phone: null,
+        phoneVerified: false,
+      }),
+    ).toEqual({ artistId, reason: "email" });
+  });
+});

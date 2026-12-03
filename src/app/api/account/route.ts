@@ -31,13 +31,24 @@ export async function PUT(req: Request) {
     const me = await currentCustomer();
     if (!me) return fail("Please sign in again.", 401);
     const p = profileSchema.parse(await readJson(req));
+    const emailLower = p.email.trim().toLowerCase();
     const db = await getDb();
     const clash = await db.query(`SELECT 1 FROM customers WHERE phone = $1 AND id <> $2`, [p.phone, me.id]);
-    if (clash.length) return fail("This mobile number is linked to another account. Sign in with that number or contact support.", 409);
+    if (clash.length) return fail("This mobile number is linked to another account. Sign in with that number or contact support.", 409, { field: "phone" });
+    const emailClash = await db.query(
+      `SELECT 1 FROM customers
+       WHERE lower(email) = $1 AND id <> $2
+         AND (google_sub IS NOT NULL OR email_verified_at IS NOT NULL OR password_hash IS NOT NULL OR identity_sub IS NOT NULL)`,
+      [emailLower, me.id],
+    );
+    if (emailClash.length) return fail("This email is already registered to another VAISHORA account.", 409, { field: "email" });
     await db.query(
-      `UPDATE customers SET name=$2, phone=$3, email=$4, gender=$5,
-         profile_completed_at = COALESCE(profile_completed_at, now()), updated_at = now() WHERE id = $1`,
-      [me.id, p.name, p.phone, p.email, p.gender],
+      `UPDATE customers
+       SET name=$2, phone=$3, email=$4, gender=$5,
+           email_verified_at = CASE WHEN lower(coalesce(email, '')) IS DISTINCT FROM $4 THEN NULL ELSE email_verified_at END,
+           profile_completed_at = COALESCE(profile_completed_at, now()), updated_at = now()
+       WHERE id = $1`,
+      [me.id, p.name, p.phone, emailLower, p.gender],
     );
     const c = await getCustomer(me.id, db);
     return ok({ customer: c, complete: c ? isProfileComplete(c) : false });

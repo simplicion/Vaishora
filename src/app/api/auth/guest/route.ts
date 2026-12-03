@@ -4,9 +4,9 @@ import { getCustomer, startCustomerSession } from "@/server/customer-auth";
 import { fail, handleError, limit, ok, readJson } from "@/server/http";
 import { phoneSchema } from "@/lib/schemas";
 
-// Guest checkout, used while 180 Identity sign-in is unavailable (NEXT_PUBLIC_180_IDENTITY=off) or
-// fails. The guest's submitted details always overwrite the stored ones, so a guest session can
-// never read someone else's saved address. Phone numbers linked to a 180 account must sign in.
+// Guest checkout fallback: lets a customer enter their details without signing in first.
+// Submitted details always overwrite unverified guest rows so a guest session can never read
+// someone else's saved address. Accounts verified with Google, Email, or passwords must sign in.
 const schema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(80),
   phone: phoneSchema,
@@ -22,8 +22,18 @@ export async function POST(req: Request) {
     const p = schema.parse(await readJson(req));
     const db = await getDb();
     const id = await db.tx(async (q) => {
-      const existing = (await q.query<{ id: string; identity_sub: string | null }>(`SELECT id, identity_sub FROM customers WHERE phone = $1`, [p.phone]))[0];
-      if (existing?.identity_sub) return null;
+      const existing = (
+        await q.query<{
+          id: string;
+          identity_sub: string | null;
+          google_sub: string | null;
+          password_hash: string | null;
+          email_verified_at: string | null;
+        }>(`SELECT id, identity_sub, google_sub, password_hash, email_verified_at FROM customers WHERE phone = $1`, [p.phone])
+      )[0];
+      if (existing && (existing.identity_sub || existing.google_sub || existing.password_hash || existing.email_verified_at)) {
+        return null;
+      }
       // A guest session never sees earlier saved addresses of this phone number: they are cleared.
       const vals = [p.name, p.phone, p.email, p.gender];
       if (existing) {

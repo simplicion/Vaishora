@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
-import { siteSignIn, useSiteAccount } from "./site-account";
+import { usePathname } from "next/navigation";
+import { useSiteAccount } from "./site-account";
 
 const ICON: Record<string, React.ReactNode> = {
   home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
@@ -35,9 +34,7 @@ const ICON: Record<string, React.ReactNode> = {
  */
 export function SiteTabBar() {
   const pathname = usePathname() ?? "/";
-  const router = useRouter();
   const account = useSiteAccount();
-  const [busy, setBusy] = useState(false);
   if (pathname.startsWith("/book/")) return null;
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
@@ -65,18 +62,6 @@ export function SiteTabBar() {
     </svg>
   );
 
-  async function login() {
-    setBusy(true);
-    try {
-      const done = await siteSignIn();
-      if (!done) router.push("/account");
-    } catch {
-      router.push("/account");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <>
       {/* keeps the page's last content clear of the bar */}
@@ -87,26 +72,16 @@ export function SiteTabBar() {
           <li>{item("/designs", "Designs", svg("designs", isActive("/designs")), isActive("/designs"))}</li>
           <li>{item("/artists", "Artists", svg("artists", isActive("/artists")), isActive("/artists"))}</li>
           <li>
-            {accountTab ? (
-              item(
-                accountTab.href,
-                accountTab.label,
-                <span className={`grid h-6 w-6 place-items-center rounded-full text-[0.7rem] font-bold ${isActive(accountTab.href) ? "bg-plum text-ivory" : "bg-blush text-plum"}`} aria-hidden>
-                  {accountTab.initial}
-                </span>,
-                isActive(accountTab.href),
-              )
-            ) : (
-              <button
-                type="button"
-                onClick={login}
-                disabled={busy || account === null}
-                className={`relative flex min-h-16 w-full flex-col items-center justify-center gap-1 text-[0.72rem] font-semibold ${isActive("/account") ? "text-plum" : "text-muted"}`}
-              >
-                {svg("account", isActive("/account"))}
-                {busy ? "Opening…" : "Log in"}
-              </button>
-            )}
+            {accountTab
+              ? item(
+                  accountTab.href,
+                  accountTab.label,
+                  <span className={`grid h-6 w-6 place-items-center rounded-full text-[0.7rem] font-bold ${isActive(accountTab.href) ? "bg-plum text-ivory" : "bg-blush text-plum"}`} aria-hidden>
+                    {accountTab.initial}
+                  </span>,
+                  isActive(accountTab.href),
+                )
+              : item("/account", "Log in", svg("account", isActive("/account")), isActive("/account"))}
           </li>
         </ul>
       </nav>

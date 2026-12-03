@@ -10,7 +10,7 @@ import { formatPaise } from "@/lib/money";
 import { addDays, formatDuration, formatIstDateString, formatMinutes, istDateString, istWeekday } from "@/lib/time";
 import type { Quote } from "@/lib/pricing";
 import { allowedSides } from "@/lib/pricing";
-import { CustomerLite, IDENTITY_ENABLED, QuickProfile, SignInCard } from "./CheckoutAccount";
+import { CustomerLite, QuickProfile, SignInCard } from "./CheckoutAccount";
 import { AddressBook } from "@/components/address/AddressBook";
 import { addressText, type PickedAddress } from "@/components/address/AddressPicker";
 import { payForBooking } from "@/lib/one-eighty/pay-booking";
@@ -37,6 +37,7 @@ interface Props {
   rules: RuleLite[];
   localities: { id: number; name: string }[];
   policy: Policy;
+  googleEnabled?: boolean;
 }
 
 interface Slot {
@@ -56,7 +57,7 @@ function newIdempotencyKey() {
   return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function BookingFlow({ design, rules, localities, policy }: Props) {
+export function BookingFlow({ design, rules, localities, policy, googleEnabled = true }: Props) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const isFeet = design.region === "feet";
@@ -74,9 +75,10 @@ export function BookingFlow({ design, rules, localities, policy }: Props) {
   const [people, setPeople] = useState(1);
   const [special, setSpecial] = useState("");
 
-  // Customer account is only needed at checkout (180 Identity sign-in + quick profile).
+  // Customer account is only needed at checkout (Google/Email sign-in or guest details).
   const [customer, setCustomer] = useState<CustomerLite | null>(null);
-  const [guest, setGuest] = useState(!IDENTITY_ENABLED);
+  const [guest, setGuest] = useState(false);
+  const [authError, setAuthError] = useState("");
   // Where the artist comes: a saved address or a new one picked on Google Maps.
   const [addr, setAddr] = useState<PickedAddress | null>(null);
   const localityId: number | "" = addr?.locality_id ?? "";
@@ -101,15 +103,106 @@ export function BookingFlow({ design, rules, localities, policy }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const idemKey = useRef<string>("");
+  const draftKey = `vsh_booking_draft:${design.slug}`;
+
+  function saveBookingDraft() {
+    try {
+      sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          step: 3,
+          hands,
+          side,
+          coverage,
+          addons,
+          people,
+          special,
+          addr,
+          date,
+          chosen,
+          instructions,
+          coupon,
+          appliedCoupon,
+          accept,
+          savedAt: Date.now(),
+        }),
+      );
+    } catch {
+      /* ignore storage quota failures */
+    }
+  }
 
   useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const err = sp.get("auth_message") || sp.get("auth_error");
+        if (err) {
+          setAuthError(
+            err === "cancelled"
+              ? "Google sign-in was cancelled. Try again, sign in with email, or continue with just your details."
+              : err === "session_expired"
+                ? "Sign-in expired. Please try again."
+                : err,
+          );
+          sp.delete("auth_error");
+          sp.delete("auth_message");
+          const clean = `${window.location.pathname}${sp.size ? `?${sp}` : ""}`;
+          window.history.replaceState(null, "", clean);
+        }
+        const raw = sessionStorage.getItem(draftKey);
+        if (raw) {
+          sessionStorage.removeItem(draftKey);
+          const d = JSON.parse(raw) as {
+            step?: number;
+            hands?: string;
+            side?: string;
+            coverage?: string;
+            addons?: string[];
+            people?: number;
+            special?: string;
+            addr?: PickedAddress | null;
+            date?: string;
+            chosen?: { key: string; minute: number } | null;
+            instructions?: string;
+            coupon?: string;
+            appliedCoupon?: string;
+            accept?: boolean;
+            savedAt?: number;
+          };
+          if (d.savedAt && Date.now() - d.savedAt < 30 * 60_000) {
+            if (typeof d.hands === "string") setHands(d.hands);
+            if (typeof d.side === "string") setSide(d.side);
+            if (typeof d.coverage === "string") setCoverage(d.coverage);
+            if (Array.isArray(d.addons)) setAddons(d.addons);
+            if (typeof d.people === "number") setPeople(d.people);
+            if (typeof d.special === "string") setSpecial(d.special);
+            if (d.addr) setAddr(d.addr);
+            if (typeof d.date === "string") setDate(d.date);
+            if (d.chosen) setChosen(d.chosen);
+            if (typeof d.instructions === "string") setInstructions(d.instructions);
+            if (typeof d.coupon === "string") setCoupon(d.coupon);
+            if (typeof d.appliedCoupon === "string") setAppliedCoupon(d.appliedCoupon);
+            if (typeof d.accept === "boolean") setAccept(d.accept);
+            if (typeof d.step === "number") setStep(d.step);
+          }
+        }
+      } catch {
+        /* ignore draft restore failures */
+      }
+    });
     fetch("/api/account")
       .then((r) => r.json())
       .then((j) => {
-        if (j.customer) setCustomer(j.customer);
+        if (active && j.customer) setCustomer(j.customer);
       })
       .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [draftKey]);
   const top = useRef<HTMLDivElement>(null);
 
   const options = useMemo(() => ({ hands, side: side || undefined, coverage: coverage || undefined, addons, people }), [hands, side, coverage, addons, people]);
@@ -535,7 +628,14 @@ export function BookingFlow({ design, rules, localities, policy }: Props) {
                   onSaved={(c) => setCustomer(c)}
                 />
               ) : (
-                <SignInCard onSignedIn={(c) => setCustomer(c)} onGuest={() => setGuest(true)} />
+                <SignInCard
+                  designSlug={design.slug}
+                  googleEnabled={googleEnabled}
+                  initialError={authError}
+                  onBeforeGoogleRedirect={saveBookingDraft}
+                  onSignedIn={(c) => setCustomer(c)}
+                  onGuest={() => setGuest(true)}
+                />
               )}
             </section>
           )}

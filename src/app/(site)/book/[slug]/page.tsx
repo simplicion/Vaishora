@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { BookingFlow } from "@/components/booking/BookingFlow";
 import { cachedDesigns, cachedLocalities, cachedPricingRules, cachedSettings } from "@/server/cached";
+import { googleAuthConfigured } from "@/server/google-auth";
 import type { StudioDesign } from "@/components/studio/types";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
 
@@ -18,6 +19,7 @@ async function Flow({ params }: { params: Promise<{ slug: string }> }) {
       design={design}
       rules={rules.map((r) => ({ code: r.code, group_code: r.group_code, label: r.label, description: r.description, is_default: r.is_default }))}
       localities={localities.map((l) => ({ id: l.id, name: l.name }))}
+      googleEnabled={googleAuthConfigured()}
       policy={{
         advancePercent: settings.advance_percent,
         holdMinutes: settings.hold_minutes,

@@ -3,9 +3,9 @@ import { cookies } from "next/headers";
 import { getDb, Queryable } from "./db";
 import { randomToken, sha256 } from "./crypto";
 
-// Customer accounts. Customers sign in only when they check out, through the 180 Identity
-// bottom sheet; we then keep our own short session cookie. Admin/staff/artist sessions are
-// separate (see auth.ts).
+// Customer accounts. Customers can sign in/sign up via Google OAuth or Email, or check out as a
+// guest; we keep our own signed/hashed session cookie (vsh_customer). Admin/staff/artist sessions
+// are separate (see auth.ts and artist-auth.ts).
 
 const COOKIE = "vsh_customer";
 const SESSION_DAYS = 30;

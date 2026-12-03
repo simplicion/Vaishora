@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Admin sign in", robots: { index: fal
 
 /**
  * Local development only: makes sure the bootstrap admin from ADMIN_EMAIL / ADMIN_PASSWORD exists and can
- * sign in. Never runs in production. (Artists have no passwords: they sign in on the website with 180 Identity.)
+ * sign in. Never runs in production. (Artists sign in on the website with Google or Email auth.)
  */
 async function DevAdminBootstrap() {
   await connection();

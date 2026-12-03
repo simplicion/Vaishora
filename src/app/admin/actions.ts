@@ -306,11 +306,14 @@ export async function saveArtistAction(_: ActionState, form: FormData): Promise<
         if (emailTaken) throw new BookingError("That email is already used by another artist.");
       }
       if (id) {
-        // Changing the sign-in email unbinds the old 180 account so only the new email can sign in.
+        // Changing the sign-in email unbinds old Google/identity links so only the new email can sign in.
         await q.query(
           `UPDATE artists SET slug=$2, name=$3, phone=$4, bio=$5, instagram=$6, facebook=$7, youtube=$8, experience_years=$9, experience_verified=$10, skill_level=$11, status=$12,
              verification_notes=$13, verified_at = CASE WHEN $14 THEN COALESCE(verified_at, now()) ELSE NULL END,
-             identity_sub = CASE WHEN email IS DISTINCT FROM $15 THEN NULL ELSE identity_sub END, email = $15,
+             identity_sub = CASE WHEN email IS DISTINCT FROM $15 THEN NULL ELSE identity_sub END,
+             google_sub = CASE WHEN email IS DISTINCT FROM $15 THEN NULL ELSE google_sub END,
+             email_verified_at = CASE WHEN email IS DISTINCT FROM $15 THEN NULL ELSE email_verified_at END,
+             email = $15,
              is_published = $16, updated_at=now() WHERE id=$1`,
           [id, ...vals, data.verified, email, data.is_published],
         );
@@ -744,7 +747,7 @@ export async function reviewArtistAction(_: ActionState, form: FormData): Promis
           "Your artist account has been verified — you are now an official VAISHORA artist with full access to your artist portal.",
           "You can now list your mehndi designs and services with your own prices and timings, set your working days and hours, and start receiving bookings from customers.",
           "Every design you list is reviewed by our team before it goes live in the store, and you’ll get an email as soon as it’s published.",
-          "Sign in on the VAISHORA website with this email address (secure 180 sign-in) and you’ll be taken straight to your portal.",
+          "Sign in on the VAISHORA website with Google or email verification using this email address and you’ll be taken straight to your portal.",
         ],
         cta: { label: "Open my artist portal", path: "/account?artist=1" },
       },
