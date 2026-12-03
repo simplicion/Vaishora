@@ -26,7 +26,6 @@ users ─┬─ sessions                         design_categories ─< designs 
        └─ artists ─┬─< artist_services >── design_categories
                    ├─< artist_service_areas >── localities
                    ├─< artist_availability (weekday, IST minutes)
-                   ├─< artist_time_off (tstzrange)
                    └─< artist_portfolios
 customers ─< bookings >── designs, artists?, localities, coupons?
 bookings ─< booking_items, booking_status_history, payments ─< refunds, notifications; reviews (1:1, completed only)
@@ -56,7 +55,7 @@ any paid, not-started state ──► refund_pending ──► refunded        (
 
 1. `computeDaySlots` (`src/server/availability.ts`) builds candidate starts every N minutes within service hours. A slot is
    offered only if at least one artist is: active (demo artists only when enabled), serving the locality, offering the
-   category, at or above the design’s skill level, working that weekday for the whole service window, not on time off, and
+   category, at or above the design’s skill level, working that weekday for the whole service window, and
    free for the **block** = service time ± travel/prep buffer. Lead time and booking window are enforced. Only availability is
    returned to the browser, never artist identities.
 2. `createBooking` takes a transaction-scoped advisory lock, expires stale holds, re-computes availability for the requested

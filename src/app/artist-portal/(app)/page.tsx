@@ -3,60 +3,15 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { requireArtist } from "@/server/artist-auth";
 import { getDb } from "@/server/db";
-import { getDashboardStats, getOnboarding, listArtistOrders, Onboarding } from "@/server/artist-portal";
+import { getDashboardStats, getOnboarding, listArtistOrders } from "@/server/artist-portal";
 import { artistBalance } from "@/server/ledger";
 import { cachedSettings } from "@/server/cached";
 import { formatPaise } from "@/lib/money";
 import { formatIstDate, formatIstTime } from "@/lib/time";
 import { STATUS_LABEL } from "@/lib/booking-status";
 import { Badge, StatTile, SupportContact } from "@/components/artist/ui";
+import { SetupChecklist } from "@/components/artist/SetupChecklist";
 import { AdaptiveSkeleton } from "@/components/artist/AdaptiveSkeleton";
-
-function Checklist({ o, title }: { o: Onboarding; title: string }) {
-  const pct = Math.round((o.done / o.total) * 100);
-  return (
-    <section className="card p-5" aria-labelledby="setup-title">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="setup-title" className="text-2xl">
-          {title}
-        </h2>
-        <span className="text-sm font-semibold text-plum tabular-nums">
-          {o.done}/{o.total}
-        </span>
-      </div>
-      <div className="mt-3 h-2 overflow-hidden rounded-full bg-blush" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Setup progress">
-        <div className="h-full rounded-full bg-plum transition-all" style={{ width: `${pct}%` }} />
-      </div>
-      <ol className="mt-4 divide-y hairline">
-        {o.steps.map((s, i) => (
-          <li key={s.key}>
-            <Link href={s.href} className="flex min-h-12 items-center gap-3 py-2">
-              <span
-                className={`grid h-7 w-7 flex-none place-items-center rounded-full text-xs font-bold ${s.done ? "bg-success text-ivory" : "border border-plum/30 text-plum"}`}
-                aria-hidden
-              >
-                {s.done ? (
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                ) : (
-                  i + 1
-                )}
-              </span>
-              <span className={`flex-1 text-sm ${s.done ? "text-muted line-through" : "font-semibold text-plum-ink"}`}>{s.label}</span>
-              {!s.done && (
-                <span className="text-plum" aria-hidden>
-                  →
-                </span>
-              )}
-              <span className="sr-only">{s.done ? "done" : "to do"}</span>
-            </Link>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
 
 async function Dashboard() {
   await connection();
@@ -136,10 +91,12 @@ async function Dashboard() {
           </div>
         </section>
         {a.status === "pending" && (
-          <div className="mt-5">
-            <Checklist o={{ ...onboarding, steps: onboarding.steps.filter((s) => s.key !== "design"), total: 4, done: onboarding.steps.filter((s) => s.key !== "design" && s.done).length }} title="Get ready while you wait" />
-            <p className="mt-2 text-xs text-muted">You can add designs once your account is approved.</p>
-          </div>
+          <SetupChecklist
+            className="mt-5"
+            o={{ ...onboarding, steps: onboarding.steps.filter((s) => s.key !== "design"), total: 4, done: onboarding.steps.filter((s) => s.key !== "design" && s.done).length }}
+            title="Get ready while you wait"
+            note="You can add designs once your account is approved."
+          />
         )}
       </>
     );
@@ -185,15 +142,11 @@ async function Dashboard() {
         </Link>
       )}
 
-      {!setupDone && (
-        <div className="mt-5">
-          <Checklist o={onboarding} title="Finish setting up" />
-        </div>
-      )}
+      {!setupDone && <SetupChecklist className="mt-5" o={onboarding} title="Finish setting up" />}
 
       <section className="mt-5" aria-label="This month">
         <h2 className="sr-only">Your numbers</h2>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <StatTile tone="plum" label="Available to withdraw" value={formatPaise(Math.max(0, bal.available_paise))} hint={bal.pending_payout_paise ? `${formatPaise(bal.pending_payout_paise)} payout in progress` : "Tap to request a payout"} href="/artist-portal/payouts" />
           <StatTile label="Earned this month" value={formatPaise(stats.month_net_paise)} hint={`${formatPaise(stats.month_gross_paise)} in bookings`} />
           <StatTile label="Orders this month" value={String(stats.month_orders)} hint={`${stats.month_completed} completed`} href="/artist-portal/orders" />

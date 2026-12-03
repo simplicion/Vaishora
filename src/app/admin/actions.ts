@@ -370,26 +370,6 @@ export async function saveArtistAction(_: ActionState, form: FormData): Promise<
   redirect(`/admin/artists/${id}?saved=1`);
 }
 
-export async function addTimeOffAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireRole(["admin", "staff"]);
-  try {
-    const id = z.string().uuid().parse(s(form.get("artistId")));
-    const from = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(s(form.get("from")));
-    const to = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(s(form.get("to")));
-    if (to < from) return { error: "End date must be on or after the start date." };
-    const db = await getDb();
-    await db.query(
-      `INSERT INTO artist_time_off(artist_id, period, reason) VALUES ($1, tstzrange(($2::date)::timestamp AT TIME ZONE 'Asia/Kolkata', ($3::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'), $4)`,
-      [id, from, to, s(form.get("reason")).slice(0, 200)],
-    );
-    await audit(user.id, "artist_time_off", "artist", id, { from, to });
-    revalidatePath(`/admin/artists/${id}`);
-    return { ok: "Time off added." };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
 // ------------------------------------------------------------------ pricing & settings
 export async function saveRuleAction(_: ActionState, form: FormData): Promise<ActionState> {
   const user = await requireRole(["admin"]);

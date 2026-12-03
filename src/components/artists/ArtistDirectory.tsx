@@ -462,8 +462,8 @@ export function ArtistDirectory({
             <span className="text-[11px] font-semibold text-rose-deep flex-none ml-2">Change</span>
           </button>
 
-          {/* Single Row Horizontal Scroller for quick & nearby locations */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          {/* Chip rows inside the modal wrap so labels never clip */}
+          <div className="flex flex-wrap items-center gap-1.5 py-0.5">
             {localityFacet.quick.map((loc) => {
               const isSelected = userLocality === loc;
               const count =
@@ -525,10 +525,10 @@ export function ArtistDirectory({
           )}
         </div>
 
-        {/* Section B: Specialties & Styles (Single Row) */}
+        {/* Section B: Specialties & Styles */}
         <div className="border-t hairline pt-4 space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-plum">2. Specialty & Style</h3>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 py-0.5">
             <button
               type="button"
               onClick={() => setSpecialty("All")}
@@ -603,7 +603,7 @@ export function ArtistDirectory({
             <h3 className="text-xs font-bold uppercase tracking-wider text-plum">
               {trustFacet.anyVerified || trustFacet.tiers.length > 1 ? "4. Sort By" : "3. Sort By"}
             </h3>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 py-0.5">
               {sortOptions.map((s) => (
                 <button
                   key={s.val}

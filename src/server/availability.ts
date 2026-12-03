@@ -5,7 +5,7 @@ import { addDays, istDateString, istToUtc, istWeekday } from "@/lib/time";
 import { ACTIVE_HOLD_STATUSES } from "@/lib/booking-status";
 
 // Availability is computed from real data only: active artists, their weekly hours,
-// time off, service areas, specialties and existing bookings (with buffers).
+// service areas, specialties and existing bookings (with buffers).
 // A slot is offered only if at least one eligible artist is genuinely free.
 
 const SKILL_RANK = { standard: 0, senior: 1, bridal_specialist: 2 } as const;
@@ -93,10 +93,7 @@ async function busyIntervals(q: Queryable, artistIds: string[], from: Date, to: 
   if (!artistIds.length) return [];
   const rows = await q.query<{ artist_id: string; lo: string; hi: string }>(
     `SELECT artist_id, lower(block) AS lo, upper(block) AS hi FROM bookings
-     WHERE artist_id = ANY($1::uuid[]) AND status = ANY($2::text[]) AND block && tstzrange($3, $4)
-     UNION ALL
-     SELECT artist_id, lower(period), upper(period) FROM artist_time_off
-     WHERE artist_id = ANY($1::uuid[]) AND period && tstzrange($3, $4)`,
+     WHERE artist_id = ANY($1::uuid[]) AND status = ANY($2::text[]) AND block && tstzrange($3, $4)`,
     [artistIds, ACTIVE_HOLD_STATUSES, from.toISOString(), to.toISOString()],
   );
   return rows.map((r) => ({ artist_id: r.artist_id, lo: new Date(r.lo), hi: new Date(r.hi) }));

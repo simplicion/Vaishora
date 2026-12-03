@@ -126,6 +126,21 @@ describe("artist-owned designs", () => {
     await expect(createBooking(request({ startMinute: 16 * 60 }), "idem-artist-susp-00001", customer)).rejects.toBeInstanceOf(BookingError);
     await db.query(`UPDATE artists SET status = 'active' WHERE id = $1`, [owner]);
   });
+
+  it("drops artist_time_off and blocks slots/bookings when artist profile is unlive", async () => {
+    const db = await getDb();
+    const tbl = await db.query<{ reg: string | null }>(`SELECT to_regclass('public.artist_time_off') AS reg`);
+    expect(tbl[0].reg).toBeNull();
+
+    await db.query(`UPDATE artists SET is_published = false WHERE id = $1`, [owner]);
+    const unliveSlots = await computeDaySlots(db, { date, durationMinutes: 120, localityId, categorySlug: "bridal-ap", eligibility: "standard", artistId: owner }, await getSettings());
+    expect(unliveSlots.slots.some((s) => s.available)).toBe(false);
+    await expect(createBooking(request({ startMinute: 16 * 60 }), "idem-artist-unlive-prof-01", customer)).rejects.toBeInstanceOf(BookingError);
+
+    await db.query(`UPDATE artists SET is_published = true WHERE id = $1`, [owner]);
+    const liveSlots = await computeDaySlots(db, { date, durationMinutes: 120, localityId, categorySlug: "bridal-ap", eligibility: "standard", artistId: owner }, await getSettings());
+    expect(liveSlots.slots.some((s) => s.available)).toBe(true);
+  });
 });
 
 describe("earnings and payouts", () => {

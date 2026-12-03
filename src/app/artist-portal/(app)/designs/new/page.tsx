@@ -21,7 +21,7 @@ async function NewDesign() {
   ]);
   return (
     <>
-      <PageHeader title="Add a design" subtitle="Upload photos, pick the style and applying locations. Standardized prices are applied automatically." back={{ href: "/artist-portal/designs", label: "Designs" }} />
+      <PageHeader title="Add a design" subtitle="Upload photos, pick the style and applying locations." back={{ href: "/artist-portal/designs", label: "Designs" }} />
       {a.status === "active" ? (
         <DesignForm
           action={saveArtistDesignAction}

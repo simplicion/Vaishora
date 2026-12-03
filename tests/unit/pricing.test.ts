@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildRealPriceBrackets,
+  computeDesignPriceSummary,
   computeDesignStartingPrice,
   computeQuote,
+  DEFAULT_PRICING_SETTINGS,
   deriveLegacyRegion,
   PlacementPricingContext,
   PricingRule,
   PricingSettings,
   QuoteError,
+  resolveCategorySlug,
 } from "@/lib/pricing";
 import { earningFor } from "@/server/ledger";
 
@@ -268,5 +272,66 @@ describe("placement-based pricing & 30/15/15/70 split", () => {
     expect(deriveLegacyRegion(["back_palm"])).toBe("back");
     expect(deriveLegacyRegion(["front_palm", "back_palm"])).toBe("palm_back");
     expect(deriveLegacyRegion(["feet", "half_leg"])).toBe("feet");
+  });
+});
+
+describe("real filter pricing summary & brackets", () => {
+  it("computes real starting and per-placement prices via computeQuote including fees and GST", () => {
+    const bridal = {
+      id: "d-bridal",
+      name: "Bridal Royal",
+      category_slug: "bridal",
+      region: "palm_back" as const,
+      base_price_paise: 120000,
+      duration_minutes: 90,
+      supported_placements: ["bridal_full_arm", "bridal_full_feet"] as ("bridal_full_arm" | "bridal_full_feet")[],
+    };
+    const baseSummary = computeDesignPriceSummary(bridal, rules, DEFAULT_PRICING_SETTINGS, placementCtx);
+    expect(baseSummary.startingPaise).toBe(120000);
+    expect(baseSummary.maxSinglePaise).toBe(400000);
+    expect(baseSummary.placementQuotes).toHaveLength(2);
+
+    const withFeeAndGst = computeDesignPriceSummary(
+      bridal,
+      rules,
+      { ...DEFAULT_PRICING_SETTINGS, platform_fee_paise: 5000, gst_enabled: true, gst_rate_bp: 1800 },
+      placementCtx,
+    );
+    expect(withFeeAndGst.startingPaise).toBe(120000 + 5000 + Math.round((120000 + 5000) * 0.18));
+
+    const legacySummary = computeDesignPriceSummary(mandala, rules, DEFAULT_PRICING_SETTINGS);
+    expect(legacySummary.startingPaise).toBe(99900);
+    expect(legacySummary.placementQuotes).toEqual([]);
+  });
+
+  it("builds non-empty dynamic price brackets strictly from real design prices", () => {
+    expect(buildRealPriceBrackets([])).toEqual([]);
+
+    expect(buildRealPriceBrackets([20000, 20000])).toEqual([
+      { id: "p-20000", minPaise: 20000, maxPaise: 20000, label: "₹200" },
+    ]);
+
+    expect(buildRealPriceBrackets([10000, 20000, 120000])).toEqual([
+      { id: "p-10000", minPaise: 10000, maxPaise: 10000, label: "₹100" },
+      { id: "p-20000", minPaise: 20000, maxPaise: 20000, label: "₹200" },
+      { id: "p-120000", minPaise: 120000, maxPaise: 120000, label: "₹1,200" },
+    ]);
+
+    const many = [10000, 15000, 20000, 25000, 35000, 45000, 120000, 400000];
+    const brackets = buildRealPriceBrackets(many);
+    expect(brackets).toHaveLength(4);
+    for (let i = 1; i < brackets.length; i++) {
+      expect(brackets[i].minPaise).toBeGreaterThan(brackets[i - 1].maxPaise);
+    }
+    for (const price of many) {
+      expect(brackets.filter((b) => price >= b.minPaise && price <= b.maxPaise)).toHaveLength(1);
+    }
+  });
+
+  it("resolves retired category slugs to active categories", () => {
+    expect(resolveCategorySlug("engagement")).toBe("indian-traditional");
+    expect(resolveCategorySlug("floral")).toBe("jewelry-floral");
+    expect(resolveCategorySlug("minimal")).toBe("minimal-modern");
+    expect(resolveCategorySlug("arabic")).toBe("arabic");
   });
 });

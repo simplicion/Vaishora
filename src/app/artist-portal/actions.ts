@@ -123,7 +123,7 @@ export async function saveAreasAction(_: ActionState, form: FormData): Promise<A
   }
 }
 
-export async function togglePublishAction(): Promise<{ ok?: string; error?: string; is_published?: boolean }> {
+export async function togglePublishAction(desired?: boolean): Promise<{ ok?: string; error?: string; is_published?: boolean }> {
   try {
     const a = await artistForAction();
     const db = await getDb();
@@ -132,13 +132,13 @@ export async function togglePublishAction(): Promise<{ ok?: string; error?: stri
     if (artist.status !== "active") {
       return { error: "Your profile cannot be published until your account is verified by the VAISHORA team." };
     }
-    const nextState = !artist.is_published;
+    const nextState = typeof desired === "boolean" ? desired : !artist.is_published;
     await db.query(`UPDATE artists SET is_published = $2, updated_at = now() WHERE id = $1`, [a.id, nextState]);
     await audit(a.user_id, "artist_publish_toggle", "artist", a.id, { is_published: nextState });
     refreshPublic();
     revalidatePath("/artist-portal", "layout");
     revalidatePath("/artist-portal/profile");
-    return { ok: nextState ? "Your profile is now accepting bookings live on the website!" : "Bookings are paused. Your public profile and portfolio remain visible with 'Not currently taking bookings'.", is_published: nextState };
+    return { ok: nextState ? "Your profile is now live on the website." : "Your profile is now unlive.", is_published: nextState };
   } catch (e) {
     return { error: (e as Error).message || "Could not update publishing status." };
   }
@@ -221,39 +221,6 @@ export async function saveScheduleAction(_: ActionState, form: FormData): Promis
     return { ok: "Working hours saved. Customers now see slots only within these hours." };
   } catch (e) {
     if (e instanceof SyntaxError) return { error: "Could not read the schedule. Please try again." };
-    return fail(e);
-  }
-}
-
-export async function addTimeOffAction(_: ActionState, form: FormData): Promise<ActionState> {
-  try {
-    const a = await artistForAction();
-    const from = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a start date").parse(s(form.get("from")));
-    const to = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose an end date").parse(s(form.get("to")) || from);
-    if (to < from) return { error: "The end date must be on or after the start date." };
-    const reason = s(form.get("reason")).slice(0, 120);
-    const db = await getDb();
-    // Whole IST days: from 00:00 on the first day to 24:00 on the last.
-    await db.query(
-      `INSERT INTO artist_time_off(artist_id, period, reason) VALUES ($1, tstzrange(($2 || 'T00:00:00+05:30')::timestamptz, (($3::date + 1)::text || 'T00:00:00+05:30')::timestamptz), $4)`,
-      [a.id, from, to, reason],
-    );
-    await audit(a.user_id, "artist_time_off_add", "artist", a.id, { from, to });
-    revalidatePath("/artist-portal/schedule");
-    return { ok: "Days blocked. No new bookings will be offered on these dates." };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-export async function removeTimeOffAction(_: ActionState, form: FormData): Promise<ActionState> {
-  try {
-    const a = await artistForAction();
-    const id = z.string().uuid().parse(s(form.get("id")));
-    await (await getDb()).query(`DELETE FROM artist_time_off WHERE id = $1 AND artist_id = $2`, [id, a.id]);
-    revalidatePath("/artist-portal/schedule");
-    return { ok: "Removed." };
-  } catch (e) {
     return fail(e);
   }
 }

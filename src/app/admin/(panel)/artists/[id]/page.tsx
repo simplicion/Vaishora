@@ -7,7 +7,7 @@ import { requireRole } from "@/server/auth";
 import { listCategories, listLocalities } from "@/server/catalog";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { MultiLocationPicker } from "@/components/address/MultiLocationPicker";
-import { addTimeOffAction, ledgerAdjustmentAction, reviewArtistAction, saveArtistAction, setArtistMarginAction, verifyBankAction } from "../../../actions";
+import { ledgerAdjustmentAction, reviewArtistAction, saveArtistAction, setArtistMarginAction, verifyBankAction } from "../../../actions";
 import { artistBalance } from "@/server/ledger";
 import { getSettings } from "@/server/settings";
 import { formatPaise } from "@/lib/money";
@@ -39,13 +39,12 @@ async function Editor({ params, searchParams }: { params: Promise<{ id: string }
   ]);
   const a = rows[0];
   if (!isNew && !a) notFound();
-  const [areas, services, avail, timeOff, portfolio] = isNew
-    ? [[], [], [], [], []]
+  const [areas, services, avail, portfolio] = isNew
+    ? [[], [], [], []]
     : await Promise.all([
         db.query<{ locality_id: number }>(`SELECT locality_id FROM artist_service_areas WHERE artist_id = $1`, [id]),
         db.query<{ category_slug: string }>(`SELECT category_slug FROM artist_services WHERE artist_id = $1`, [id]),
         db.query<{ weekday: number; start_minute: number; end_minute: number }>(`SELECT weekday, start_minute, end_minute FROM artist_availability WHERE artist_id = $1`, [id]),
-        db.query<{ lo: string; hi: string; reason: string }>(`SELECT lower(period) AS lo, upper(period) AS hi, reason FROM artist_time_off WHERE artist_id = $1 AND upper(period) > now() ORDER BY lower(period)`, [id]),
         db.query<{ image_url: string }>(`SELECT image_url FROM artist_portfolios WHERE artist_id = $1 ORDER BY sort`, [id]),
       ]);
   const [bal, bankRows, settings] = isNew
@@ -156,19 +155,6 @@ async function Editor({ params, searchParams }: { params: Promise<{ id: string }
 
       {!isNew && (
         <div className="mt-6 grid gap-6 md:grid-cols-2 [&>section]:min-w-0">
-          <section className="card p-4 sm:p-5">
-            <h2 className="font-sans text-base font-semibold">Time off</h2>
-            <ul className="mt-2 text-sm text-muted">
-              {timeOff.map((t, i) => <li key={i}>{formatIstDate(t.lo)} – {formatIstDate(new Date(new Date(t.hi).getTime() - 1))}{t.reason && ` — ${t.reason}`}</li>)}
-              {!timeOff.length && <li>None scheduled.</li>}
-            </ul>
-            <ActionForm action={addTimeOffAction} submitLabel="Add time off" className="mt-3 grid gap-2 sm:grid-cols-2">
-              <input type="hidden" name="artistId" value={a!.id} />
-              <label className="field"><span className="label">From</span><input type="date" name="from" required className="input" /></label>
-              <label className="field"><span className="label">To</span><input type="date" name="to" required className="input" /></label>
-              <input name="reason" placeholder="Reason (optional)" className="input sm:col-span-2" />
-            </ActionForm>
-          </section>
           <section className="card p-4 sm:p-5">
             <h2 className="font-sans text-base font-semibold">Account & verification</h2>
             <p className="mt-2 text-sm">

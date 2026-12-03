@@ -7,7 +7,6 @@ import { getDb } from "@/server/db";
 import { listArtistDesigns } from "@/server/artist-portal";
 import { cachedSettings } from "@/server/cached";
 import { EmptyState, NotActiveNotice, PageHeader, reviewBadge } from "@/components/artist/ui";
-import { formatPaise } from "@/lib/money";
 import { placementShortLabel } from "@/lib/pricing";
 import { AdaptiveSkeleton } from "@/components/artist/AdaptiveSkeleton";
 
@@ -39,7 +38,7 @@ async function Designs({ searchParams }: { searchParams: Promise<{ deleted?: str
         </p>
       )}
       {!designs.length ? (
-        <EmptyState title="Add your first design" text="Upload photos of your work, pick its category and applying locations. Standardized prices are set automatically and customers book into your free slots." action={add} />
+        <EmptyState title="Add your first design" text="Upload photos of your work, pick its style and applying locations so customers can book into your free slots." action={add} />
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {designs.map((d) => (
@@ -55,11 +54,8 @@ async function Designs({ searchParams }: { searchParams: Promise<{ deleted?: str
                   <div className="flex items-start justify-between gap-2">
                     <p className="line-clamp-2 font-semibold text-plum-ink">{d.name}</p>
                   </div>
-                  <p className="mt-0.5 text-sm text-muted">
-                    From {formatPaise(d.base_price_paise)}
-                  </p>
                   {d.supported_placements?.length > 0 && (
-                    <p className="mt-0.5 truncate text-xs text-muted">
+                    <p className="mt-1 truncate text-xs text-muted">
                       {d.supported_placements.map(placementShortLabel).join(" · ")}
                     </p>
                   )}

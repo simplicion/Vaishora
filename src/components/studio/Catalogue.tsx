@@ -587,7 +587,7 @@ export function Catalogue({
             <span className="text-[11px] font-semibold text-rose-deep flex-none ml-2">Change</span>
           </button>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 py-0.5">
             {localityFacet.quick.map((loc) => {
               const isSelected = userLocality === loc;
               const count =
@@ -656,7 +656,7 @@ export function Catalogue({
         {/* Section B: Design Category */}
         <div className="border-t hairline pt-4 space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-plum">2. Design Category</h3>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 py-0.5">
             <button
               type="button"
               onClick={() => setCategory("all")}
@@ -687,7 +687,7 @@ export function Catalogue({
         {/* Section C: Price Range (Real Calculated Prices) */}
         <div className="border-t hairline pt-4 space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-plum">3. Price Range</h3>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 py-0.5">
             <button
               type="button"
               onClick={() => setPriceBracketId("all")}
@@ -720,7 +720,7 @@ export function Catalogue({
         {(artistFacet.items.length > 1 || artistSlug !== "all") && (
           <div className="border-t hairline pt-4 space-y-2.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-plum">Artist</h3>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 py-0.5">
               <button
                 type="button"
                 onClick={() => setArtist("all")}
@@ -752,7 +752,7 @@ export function Catalogue({
             <h3 className="text-xs font-bold uppercase tracking-wider text-plum">
               {artistFacet.items.length > 1 || artistSlug !== "all" ? "5. Sort By" : "4. Sort By"}
             </h3>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 py-0.5">
               {sortOptions.map((s) => (
                 <button
                   key={s.val}

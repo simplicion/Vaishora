@@ -1,13 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Drawer } from "@/components/ui/Drawer";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { PhotoInput } from "@/components/artist/PhotoInput";
 import { Badge } from "@/components/artist/ui";
+import { initials } from "@/components/artists/ArtistCard";
 import type { ArtistProfile } from "@/server/artist-portal";
 import type { ActionState } from "@/app/admin/actions";
+
+const STATUS = {
+  pending: ["Pending verification", "warning"],
+  active: ["Verified artist", "success"],
+  suspended: ["Paused", "danger"],
+  rejected: ["Not approved", "danger"],
+} as const;
 
 const MultiLocationPicker = dynamic(
   () => import("@/components/address/MultiLocationPicker").then((m) => m.MultiLocationPicker),
@@ -23,6 +32,7 @@ export function ProfileSectionsManager({
   profile: p,
   categories,
   localities,
+  quickNav,
   saveProfileAction,
   saveAreasAction,
   addPortfolioAction,
@@ -31,6 +41,7 @@ export function ProfileSectionsManager({
   profile: ArtistProfile;
   categories: { slug: string; name: string }[];
   localities: { id: number; name: string; zone: string }[];
+  quickNav?: React.ReactNode;
   saveProfileAction: (s: ActionState, f: FormData) => Promise<ActionState>;
   saveAreasAction: (s: ActionState, f: FormData) => Promise<ActionState>;
   addPortfolioAction: (s: ActionState, f: FormData) => Promise<ActionState>;
@@ -43,79 +54,86 @@ export function ProfileSectionsManager({
   // Map locality IDs to locality names
   const selectedLocalities = localities.filter((l) => p.localities.includes(l.id));
   const selectedCategories = categories.filter((c) => p.services.includes(c.slug));
+  const [statusLabel, statusTone] = STATUS[p.status];
+  const details: { label: string; value: string; muted?: boolean; mono?: boolean; verified?: boolean }[] = [
+    { label: "Experience", value: p.experience_years ? `${p.experience_years} years` : "Not set", muted: !p.experience_years, verified: p.experience_verified },
+    { label: "Languages", value: p.languages || "Not set", muted: !p.languages },
+    { label: "Mobile", value: p.phone, mono: true },
+    { label: "Instagram", value: p.instagram || "Not linked", muted: !p.instagram },
+    { label: "Facebook", value: p.facebook || "Not linked", muted: !p.facebook },
+    { label: "YouTube", value: p.youtube || "Not linked", muted: !p.youtube },
+  ];
 
   return (
     <>
-      {/* 1. About You Section */}
-      <section id="about" className="mt-6 scroll-mt-20">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-2xl text-plum">About you</h2>
-            <p className="text-xs text-muted sm:text-sm">Your story and public bio shown on your profile.</p>
+      {/* 1. Merged Top Identity + About You Card */}
+      <section id="about" className="card scroll-mt-20 p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {p.photo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={p.photo_url} alt="" className="h-12 w-12 flex-none rounded-full object-cover sm:h-14 sm:w-14" />
+            ) : (
+              <span className="grid h-12 w-12 flex-none place-items-center rounded-full bg-plum font-display text-lg text-ivory sm:h-14 sm:w-14 sm:text-xl" aria-hidden>
+                {initials(p.name)}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-display text-xl leading-tight text-plum sm:text-2xl">{p.name}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <Badge tone={statusTone}>{statusLabel}</Badge>
+                {p.status === "active" && p.is_published && (
+                  <Link href={`/artists/${p.slug}`} target="_blank" className="link text-xs font-medium">
+                    View public profile
+                  </Link>
+                )}
+              </div>
+            </div>
           </div>
+
           <button
             type="button"
             onClick={() => setAboutDrawerOpen(true)}
-            className="btn btn-secondary btn-sm flex items-center gap-1.5"
+            className="btn btn-secondary btn-sm flex-none"
           >
-            <span>Edit details</span>
+            Edit details
           </button>
         </div>
 
-        <div className="card mt-3 space-y-4 p-4 sm:p-5">
+        <div className="mt-3 border-t hairline pt-2.5">
           {p.bio ? (
-            <p className="text-sm leading-relaxed text-plum-ink whitespace-pre-wrap">
+            <p className="text-xs leading-relaxed text-plum-ink whitespace-pre-wrap sm:text-sm">
               {p.bio}
             </p>
           ) : (
-            <p className="text-sm italic text-muted">No bio added yet. Tell customers about your journey and specialties.</p>
+            <p className="text-xs italic text-muted">
+              No bio added yet. Tell customers about your journey and specialties.
+            </p>
           )}
+        </div>
 
-          <div className="grid grid-cols-2 gap-3 border-t hairline pt-3 sm:grid-cols-4">
-            <div>
-              <p className="text-xs text-muted">Experience</p>
-              <p className="mt-0.5 text-sm font-semibold text-plum-ink flex items-center">
-                {p.experience_years ? `${p.experience_years} years` : "Not set"}
-                {p.experience_verified && (
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="ml-1 text-success" aria-hidden>
+        <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 border-t hairline pt-2.5 sm:grid-cols-3">
+          {details.map((d) => (
+            <div key={d.label} className="min-w-0">
+              <dt className="text-[11px] leading-tight text-muted">{d.label}</dt>
+              <dd
+                className={`mt-0.5 flex items-center text-xs sm:text-[13px] ${
+                  d.muted ? "font-normal text-muted" : "font-semibold text-plum-ink"
+                } ${d.mono ? "font-mono" : ""}`}
+              >
+                <span className="truncate">{d.value}</span>
+                {d.verified && (
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="ml-1 flex-none text-success" aria-hidden>
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 )}
-              </p>
+              </dd>
             </div>
-            <div>
-              <p className="text-xs text-muted">Languages</p>
-              <p className="mt-0.5 text-sm font-semibold text-plum-ink truncate">
-                {p.languages || "Not set"}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-muted">Mobile</p>
-              <p className="mt-0.5 text-sm font-semibold text-plum-ink font-mono">
-                {p.phone}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-muted">Instagram</p>
-              <p className="mt-0.5 text-sm font-semibold text-plum-ink truncate">
-                {p.instagram || "Not linked"}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-muted">Facebook</p>
-              <p className="mt-0.5 text-sm font-semibold text-plum-ink truncate">
-                {p.facebook || "Not linked"}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-muted">YouTube</p>
-              <p className="mt-0.5 text-sm font-semibold text-plum-ink truncate">
-                {p.youtube || "Not linked"}
-              </p>
-            </div>
-          </div>
-        </div>
+          ))}
+        </dl>
       </section>
+
+      {quickNav}
 
       {/* 2. Service Areas and Specialties Section */}
       <section id="areas" className="mt-8 scroll-mt-20">

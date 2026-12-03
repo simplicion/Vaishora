@@ -93,12 +93,16 @@ export function LocationSearchModal({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) {
-      setQuery("");
-      setLocError("");
-      setTimeout(() => inputRef.current?.focus(), 100);
-    }
+    if (!open) return;
+    const t = setTimeout(() => inputRef.current?.focus(), 100);
+    return () => clearTimeout(t);
   }, [open]);
+
+  const closeModal = () => {
+    setQuery("");
+    setLocError("");
+    onClose();
+  };
 
   const allLocalities = useMemo(() => {
     const map = new Map<string, { name: string; coord: { lat: number; lng: number } | null }>();
@@ -146,7 +150,7 @@ export function LocationSearchModal({
         setLocating(false);
         const { latitude, longitude } = pos.coords;
         onSelect("Near me (GPS)", { lat: latitude, lng: longitude });
-        onClose();
+        closeModal();
       },
       (err) => {
         setLocating(false);
@@ -172,7 +176,7 @@ export function LocationSearchModal({
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-plum-deep/50 backdrop-blur-xs transition-opacity duration-200 animate-in fade-in"
-        onClick={onClose}
+        onClick={closeModal}
         aria-hidden="true"
       />
 
@@ -194,7 +198,7 @@ export function LocationSearchModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={closeModal}
             className="grid h-8 w-8 place-items-center rounded-full bg-blush/60 text-plum hover:bg-blush active:scale-95 transition-all"
             aria-label="Close location search"
           >
@@ -264,7 +268,7 @@ export function LocationSearchModal({
               type="button"
               onClick={() => {
                 onSelect("All Hyderabad", null);
-                onClose();
+                closeModal();
               }}
               className="text-xs font-medium text-rose-deep hover:underline"
             >
@@ -283,7 +287,7 @@ export function LocationSearchModal({
                 type="button"
                 onClick={() => {
                   onSelect(query.trim(), null);
-                  onClose();
+                  closeModal();
                 }}
                 className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-plum hover:underline"
               >
@@ -300,7 +304,7 @@ export function LocationSearchModal({
                   type="button"
                   onClick={() => {
                     onSelect(loc.name, loc.coord);
-                    onClose();
+                    closeModal();
                   }}
                   className={`flex w-full items-center justify-between rounded-[var(--radius-sm)] px-3 py-2.5 text-left text-xs transition-colors ${
                     isSelected

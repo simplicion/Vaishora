@@ -37,6 +37,7 @@ export interface ArtistAccount {
   status: ArtistStatus;
   rejection_reason: string | null;
   photo_url: string | null;
+  is_published: boolean;
 }
 
 /** Why an identity did (not) match an artist application (shown to the person signing in). */
@@ -217,7 +218,7 @@ export async function findArtistForCustomer(
   if (sub) {
     row = (
       await q.query<Row>(
-        `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url, a.google_sub, u.active
+        `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url, a.is_published, a.google_sub, u.active
          FROM artists a
          LEFT JOIN users u ON u.id = a.user_id
          WHERE a.google_sub = $1
@@ -229,7 +230,7 @@ export async function findArtistForCustomer(
   if (!row && emailLower) {
     row = (
       await q.query<Row>(
-        `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url, a.google_sub, u.active
+        `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url, a.is_published, a.google_sub, u.active
          FROM artists a
          LEFT JOIN users u ON u.id = a.user_id
          WHERE LOWER(TRIM(a.email)) = $1
@@ -258,6 +259,7 @@ export async function findArtistForCustomer(
     status: row.status,
     rejection_reason: row.rejection_reason,
     photo_url: row.photo_url,
+    is_published: row.is_published,
   };
 }
 
@@ -268,7 +270,7 @@ export const currentArtist = cache(async (): Promise<ArtistAccount | null> => {
   const token = jar.get(ARTIST_COOKIE)?.value ?? jar.get(ADMIN_SESSION_COOKIE)?.value;
   if (token) {
     const rows = await db.query<ArtistAccount>(
-      `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url
+      `SELECT a.id, a.user_id, a.slug, a.name, a.email, a.phone, a.status, a.rejection_reason, a.photo_url, a.is_published
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        JOIN artists a ON a.user_id = u.id

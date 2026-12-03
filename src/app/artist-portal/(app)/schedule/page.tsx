@@ -5,10 +5,8 @@ import { requireArtist } from "@/server/artist-auth";
 import { getDb } from "@/server/db";
 import { getSchedule } from "@/server/artist-portal";
 import { ScheduleEditor } from "@/components/artist/ScheduleEditor";
-import { TimeOffManager } from "@/components/artist/TimeOffManager";
 import { PageHeader } from "@/components/artist/ui";
-import { addTimeOffAction, removeTimeOffAction, saveScheduleAction } from "../../actions";
-import { addDays, istDateString } from "@/lib/time";
+import { saveScheduleAction } from "../../actions";
 import { AdaptiveSkeleton } from "@/components/artist/AdaptiveSkeleton";
 
 export const metadata: Metadata = { title: "Working hours" };
@@ -16,9 +14,7 @@ export const metadata: Metadata = { title: "Working hours" };
 async function Schedule() {
   await connection();
   const a = await requireArtist();
-  const { days, timeOff } = await getSchedule(await getDb(), a.id);
-  const today = istDateString();
-  const maxDate = addDays(today, 365);
+  const { days } = await getSchedule(await getDb(), a.id);
   return (
     <>
       <PageHeader
@@ -27,14 +23,6 @@ async function Schedule() {
         subtitle="Customers are offered slots only inside these hours, sized to each design’s duration, with travel time kept free between bookings."
       />
       <ScheduleEditor initial={days} action={saveScheduleAction} />
-
-      <TimeOffManager
-        timeOff={timeOff}
-        today={today}
-        maxDate={maxDate}
-        addAction={addTimeOffAction}
-        removeAction={removeTimeOffAction}
-      />
     </>
   );
 }

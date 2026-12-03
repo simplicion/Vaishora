@@ -221,11 +221,7 @@ export async function getSchedule(q: Queryable, artistId: string) {
   );
   const days: ScheduleDay[] = Array.from({ length: 7 }, (_, weekday) => ({ weekday, windows: [] }));
   for (const r of rows) days[r.weekday].windows.push({ start: r.start_minute, end: r.end_minute });
-  const off = await q.query<{ id: string; lo: string; hi: string; reason: string }>(
-    `SELECT id, lower(period) AS lo, upper(period) AS hi, reason FROM artist_time_off WHERE artist_id = $1 AND upper(period) > now() ORDER BY lower(period)`,
-    [artistId],
-  );
-  return { days, timeOff: off };
+  return { days };
 }
 
 /** Validates and replaces the weekly schedule (windows per weekday, no overlaps). */
