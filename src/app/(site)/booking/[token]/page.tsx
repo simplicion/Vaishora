@@ -3,14 +3,16 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { getBookingByToken, refundEntitlement } from "@/server/bookings";
+import { bookingGroupAccessToken, getBookingByToken, refundEntitlement } from "@/server/bookings";
+import { getDesignById, listCategoryBundleRules, listCategoryPlacementRates, listPricingRules } from "@/server/catalog";
 import { getSettings } from "@/server/settings";
 import { expireStaleHolds } from "@/server/availability";
 import { getDb } from "@/server/db";
 import { STATUS_LABEL, STATUS_NEXT_STEP } from "@/lib/booking-status";
 import { formatPaise } from "@/lib/money";
+import { computeDesignPriceSummary } from "@/lib/pricing";
 import { formatIstDate, formatIstTime } from "@/lib/time";
-import { HandIllustration } from "@/components/hand/HandIllustration";
+import { DesignCard } from "@/components/studio/DesignCard";
 import { PaymentPanel } from "@/components/booking/PaymentPanel";
 import { CancelBooking } from "@/components/booking/CancelBooking";
 import { ReviewForm } from "@/components/booking/ReviewForm";
@@ -21,20 +23,46 @@ export const metadata: Metadata = { title: "Your booking", robots: { index: fals
 
 const CUSTOMER_CANCELLABLE = ["pending_payment", "awaiting_artist_assignment", "awaiting_artist_confirmation", "confirmed"];
 
-async function BookingDetails({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string }> }) {
+async function BookingDetails({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; pay?: string }> }) {
   await connection();
   const [{ token }, sp] = await Promise.all([params, searchParams]);
-  await expireStaleHolds(await getDb());
-  const b = await getBookingByToken(token);
+  const db = await getDb();
+  await expireStaleHolds(db);
+  const b = await getBookingByToken(token, db);
   if (!b) notFound();
-  const settings = await getSettings();
+  const [settings, review, design, pricingRules, placementRates, bundleRules] = await Promise.all([
+    getSettings(db),
+    reviewState(db, b.id),
+    getDesignById(b.design_id, db),
+    listPricingRules({}, db),
+    listCategoryPlacementRates({}, db),
+    listCategoryBundleRules({}, db),
+  ]);
   const paid = b.paid_paise > 0;
   const confirmedish = ["awaiting_artist_assignment", "awaiting_artist_confirmation", "confirmed", "in_progress", "completed"].includes(b.status);
   const ent = refundEntitlement(b, settings);
-  const art = b.design_region === "feet" ? b.design_assets.feet : b.design_assets.palm ?? b.design_assets.back;
-  const side = b.design_region === "feet" ? "feet" : b.design_assets.palm ? "palm" : "back";
   const support = settings.support;
-  const review = await reviewState(await getDb(), b.id);
+  const startingPricePaise = design
+    ? computeDesignPriceSummary(
+        {
+          id: design.id,
+          name: design.name,
+          category_slug: design.category_slug,
+          region: design.region,
+          base_price_paise: design.base_price_paise,
+          duration_minutes: design.duration_minutes,
+          supported_placements: design.supported_placements,
+        },
+        pricingRules,
+        {
+          gst_enabled: settings.gst_enabled,
+          gst_rate_bp: settings.gst_rate_bp,
+          advance_percent: settings.advance_percent,
+          platform_fee_paise: settings.platform_fee_paise,
+        },
+        { rates: placementRates, bundles: bundleRules },
+      ).startingPaise
+    : undefined;
 
   return (
     <div className="container-v max-w-3xl py-8 md:py-12">
@@ -43,21 +71,38 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
           Payment received. Your booking is recorded.
         </p>
       )}
+      {b.status === "pending_payment" && sp.pay === "retry" && (
+        <p className="mb-4 rounded-[var(--radius-sm)] border border-rose/40 bg-blush/60 px-4 py-3 text-sm font-medium text-plum-ink" role="status">
+          Payment was not completed. Pay the advance below before your hold expires to confirm your booking.
+        </p>
+      )}
       <p className="text-sm text-muted">Booking ID</p>
       <h1 className="text-4xl md:text-5xl tracking-wide">{b.code}</h1>
-      <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-blush px-3 py-1 text-sm font-semibold text-plum">{STATUS_LABEL[b.status]}</div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-2 rounded-full bg-blush px-3 py-1 text-sm font-semibold text-plum">{STATUS_LABEL[b.status]}</span>
+        {b.group_id && b.group_code && (
+          <Link
+            href={`/booking/bulk/${bookingGroupAccessToken(b.group_id)}`}
+            className="inline-flex items-center rounded-full border hairline bg-white px-3 py-1 text-xs font-semibold text-plum-ink hover:border-plum"
+          >
+            Part of bulk order {b.group_code} →
+          </Link>
+        )}
+      </div>
       <p className="mt-3 max-w-xl text-muted">{STATUS_NEXT_STEP[b.status]}</p>
 
       {b.status === "pending_payment" && (
         <div className="mt-6">
-          <PaymentPanel token={token} advancePaise={b.advance_paise} holdExpiresAt={b.hold_expires_at} supportWhatsapp={support.whatsapp} />
+          <PaymentPanel token={token} advancePaise={b.advance_paise} holdExpiresAt={b.hold_expires_at} supportWhatsapp={support.whatsapp} initialPayHint={sp.pay} />
         </div>
       )}
 
-      <div className="mt-8 grid gap-6 sm:grid-cols-[160px_1fr]">
-        <div className="rounded-[var(--radius-md)] bg-blush/70">
-          <HandIllustration side={side} art={art ?? null} label={`${b.design_name} design`} />
-        </div>
+      <div className="mt-8 grid gap-6 sm:grid-cols-[minmax(0,260px)_1fr] sm:items-start">
+        {design && (
+          <div className="min-w-0">
+            <DesignCard design={design} startingPricePaise={startingPricePaise} priority />
+          </div>
+        )}
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted">Design</dt>
@@ -151,7 +196,7 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
   );
 }
 
-export default function BookingPage(props: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string }> }) {
+export default function BookingPage(props: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; pay?: string }> }) {
   return (
     <Suspense fallback={<AdaptiveSkeleton />}>
       <BookingDetails {...props} />

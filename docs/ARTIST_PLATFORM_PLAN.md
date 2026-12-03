@@ -8,7 +8,7 @@ artists, customers, support).
 
 | # | Finding | Decision |
 |---|---------|----------|
-| A1 | 180 Identity today offers Google / LinkedIn / GitHub / email sign-in (phone is disabled, see `docs/integrations/180CORE.md`). | Artists are matched to their application by the **verified email** from 180 Identity. The application form makes email mandatory and says “sign in later with this email”. |
+| A1 | 180 Identity (later replaced by direct Google OAuth & email auth) offered Google / LinkedIn / GitHub / email sign-in. | Artists are matched to their application by the **verified email**. The application form makes email mandatory and says “sign in later with this email”. |
 | A2 | Two account systems exist: staff/admin (`users` + password) and customers (`customers` + 180). | Artists reuse the staff session (`users.role = 'artist'`, `sessions`), but the session is started by 180 Identity, not a password. Admin password login is unchanged. One “Sign in” button routes by role: artist email → artist portal, everyone else → customer account. |
 | A3 | Customers pay only the **advance** online; the balance is paid to the artist in cash after the session. | Payouts are computed from an **earnings ledger**: on completion the artist is credited `advance collected − platform margin on the total`. If the margin is larger than the advance, the entry is negative (the artist owes the platform), and the balance shows it. |
 | A4 | Designs today are platform-owned and artists are auto-assigned by availability. | Designs get an optional owner (`designs.artist_id`). Booking an artist’s design books **that artist** (their schedule, service areas and duration). Platform designs keep auto-assignment. |

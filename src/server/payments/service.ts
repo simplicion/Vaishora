@@ -1,22 +1,63 @@
 import "server-only";
 import { getDb, Queryable } from "../db";
-import { BookingError, getBookingByToken, recordStatus, transitionBooking } from "../bookings";
-import { getPaymentProvider, PaymentProviderError, ProviderPayment } from "./provider";
-import { paymentProviderName } from "../env";
-import { fetchPaySession } from "../one-eighty";
-import crypto from "node:crypto";
+import { BookingError, getBookingByToken, getBookingGroupByToken, recordStatus, transitionBooking } from "../bookings";
+import { getPaymentProvider, PaymentProvider, PaymentProviderError, ProviderPayment } from "./provider";
 import type { BookingStatus } from "@/lib/booking-status";
 
-export async function createPaymentOrder(token: string) {
-  if (paymentProviderName() === "180pay") return create180PayOrder(token);
+export type PaymentTarget = string | { bookingToken?: string; groupToken?: string };
+
+function normalizeTarget(target: PaymentTarget): { bookingToken?: string; groupToken?: string } {
+  return typeof target === "string" ? { bookingToken: target } : target;
+}
+
+export async function createPaymentOrder(target: PaymentTarget) {
   const provider = getPaymentProvider();
   if (!provider) throw new PaymentProviderError("Online payment is not configured yet. Please contact us on WhatsApp to complete your booking.", 503);
   const db = await getDb();
-  const booking = await getBookingByToken(token, db);
+  const { bookingToken, groupToken } = normalizeTarget(target);
+
+  if (groupToken) {
+    const group = await getBookingGroupByToken(groupToken, db);
+    if (!group) throw new BookingError("Bulk order not found", "not_found", 404);
+    const pending = group.bookings.filter((b) => b.status === "pending_payment");
+    if (!pending.length) throw new BookingError("This bulk order does not need a payment.", "invalid", 409);
+    if (group.hold_expires_at && new Date(group.hold_expires_at) < new Date()) {
+      throw new BookingError("The payment window for this bulk order has closed. Please book the slots again.", "invalid", 409);
+    }
+    if (group.advance_paise <= 0) throw new BookingError("No advance payment is due for this bulk order.", "invalid", 409);
+
+    const open = await db.query<{ provider_order_id: string }>(
+      `SELECT provider_order_id FROM payments WHERE booking_group_id = $1 AND provider = $2 AND status IN ('created', 'attempted', 'failed') AND amount_paise = $3
+       ORDER BY created_at DESC LIMIT 1`,
+      [group.id, provider.name, group.advance_paise],
+    );
+    let orderId = open[0]?.provider_order_id;
+    if (!orderId) {
+      const order = await provider.createOrder(group.advance_paise, group.code, { booking_group_code: group.code, booking_group_id: group.id });
+      orderId = order.id;
+      await db.query(
+        `INSERT INTO payments(booking_group_id, provider, provider_order_id, amount_paise, status, raw) VALUES ($1, $2, $3, $4, 'created', $5::jsonb)`,
+        [group.id, provider.name, orderId, group.advance_paise, JSON.stringify(order.raw)],
+      );
+    }
+    return {
+      provider: provider.name,
+      keyId: provider.keyId,
+      orderId,
+      amount: group.advance_paise,
+      currency: "INR",
+      bookingCode: group.code,
+      prefill: { name: group.customer_name, contact: group.customer_phone, email: group.customer_email ?? undefined },
+    };
+  }
+
+  if (!bookingToken) throw new BookingError("Missing booking token", "invalid", 400);
+  const booking = await getBookingByToken(bookingToken, db);
   if (!booking) throw new BookingError("Booking not found", "not_found", 404);
   if (booking.status !== "pending_payment") throw new BookingError("This booking does not need a payment.", "invalid", 409);
   if (booking.hold_expires_at && new Date(booking.hold_expires_at) < new Date())
     throw new BookingError("The payment window for this booking has closed. Please book the slot again.", "invalid", 409);
+  if (booking.advance_paise <= 0) throw new BookingError("No advance payment is due for this booking.", "invalid", 409);
 
   // Reuse an open order for the same amount so retries don't create duplicate orders.
   const open = await db.query<{ provider_order_id: string }>(
@@ -44,46 +85,13 @@ export async function createPaymentOrder(token: string) {
   };
 }
 
-/**
- * Apply a provider-confirmed payment to its booking. Idempotent: safe to call from the
- * checkout callback and from webhooks, in any order, any number of times.
- */
-export async function applyPayment(q: Queryable, p: ProviderPayment, actor: "system" | "webhook") {
-  const rows = await q.query<{ id: string; booking_id: string; amount_paise: number; status: string }>(
-    `SELECT id, booking_id, amount_paise, status FROM payments WHERE provider_order_id = $1 FOR UPDATE`,
-    [p.order_id],
-  );
-  const pay = rows[0];
-  if (!pay) throw new BookingError("Unknown payment order", "not_found", 404);
-
-  if (p.status === "failed") {
-    if (pay.status !== "captured") {
-      await q.query(`UPDATE payments SET status = 'failed', provider_payment_id = COALESCE(provider_payment_id, $2), failure_reason = $3, updated_at = now() WHERE id = $1`, [
-        pay.id,
-        p.id,
-        p.error_description ?? "Payment failed",
-      ]);
-    }
-    return { outcome: "failed" as const, bookingId: pay.booking_id };
-  }
-  if (p.status !== "captured") return { outcome: "pending" as const, bookingId: pay.booking_id };
-  if (p.amount !== pay.amount_paise || p.currency !== "INR") {
-    await q.query(`UPDATE payments SET failure_reason = 'amount_mismatch', raw = $2::jsonb, updated_at = now() WHERE id = $1`, [pay.id, JSON.stringify(p)]);
-    throw new BookingError("Payment amount does not match the booking. Our team has been alerted.", "invalid", 409);
-  }
-  if (pay.status === "captured") return { outcome: "captured" as const, bookingId: pay.booking_id };
-
-  await q.query(`UPDATE payments SET status = 'captured', provider_payment_id = $2, raw = $3::jsonb, failure_reason = NULL, updated_at = now() WHERE id = $1`, [
-    pay.id,
-    p.id,
-    JSON.stringify(p),
-  ]);
-
-  const b = (await q.query<{ id: string; status: BookingStatus; artist_id: string | null; coupon_id: string | null }>(
-    `SELECT id, status, artist_id, coupon_id FROM bookings WHERE id = $1 FOR UPDATE`,
-    [pay.booking_id],
-  ))[0];
-
+async function finalizePaidBooking(
+  q: Queryable,
+  b: { id: string; status: BookingStatus; artist_id: string | null; coupon_id: string | null },
+  actor: "system" | "webhook",
+  paymentId: string,
+  countCoupon: boolean,
+) {
   if (b.status === "pending_payment" || b.status === "expired") {
     const revived = b.status === "expired";
     let artistId = b.artist_id;
@@ -103,7 +111,7 @@ export async function applyPayment(q: Queryable, p: ProviderPayment, actor: "sys
     } else {
       await transitionBooking(q, b.id, "paid", { type: actor }, revived ? "Payment confirmed after the hold expired" : "Advance payment verified");
     }
-    if (b.coupon_id) await q.query(`UPDATE coupons SET used_count = used_count + 1 WHERE id = $1`, [b.coupon_id]);
+    if (countCoupon && b.coupon_id) await q.query(`UPDATE coupons SET used_count = used_count + 1 WHERE id = $1`, [b.coupon_id]);
     await transitionBooking(
       q,
       b.id,
@@ -114,9 +122,66 @@ export async function applyPayment(q: Queryable, p: ProviderPayment, actor: "sys
     await queueNotifications(q, b.id);
   } else {
     // Captured payment for a booking that is already cancelled/refunded etc. — flag for the team.
-    await recordStatus(q, b.id, b.status, b.status, { type: actor }, `Payment ${p.id} captured while booking was ${b.status}; review required`);
+    await recordStatus(q, b.id, b.status, b.status, { type: actor }, `Payment ${paymentId} captured while booking was ${b.status}; review required`);
   }
-  return { outcome: "captured" as const, bookingId: b.id };
+}
+
+/**
+ * Apply a provider-confirmed payment to its booking (or bulk booking group). Idempotent: safe to
+ * call from the checkout callback and from webhooks, in any order, any number of times.
+ */
+export async function applyPayment(q: Queryable, p: ProviderPayment, actor: "system" | "webhook") {
+  const rows = await q.query<{ id: string; booking_id: string | null; booking_group_id: string | null; amount_paise: number; status: string }>(
+    `SELECT id, booking_id, booking_group_id, amount_paise, status FROM payments WHERE provider_order_id = $1 FOR UPDATE`,
+    [p.order_id],
+  );
+  const pay = rows[0];
+  if (!pay) throw new BookingError("Unknown payment order", "not_found", 404);
+
+  if (p.status === "failed") {
+    if (pay.status !== "captured") {
+      await q.query(`UPDATE payments SET status = 'failed', provider_payment_id = COALESCE(provider_payment_id, $2), failure_reason = $3, updated_at = now() WHERE id = $1`, [
+        pay.id,
+        p.id,
+        p.error_description ?? "Payment failed",
+      ]);
+    }
+    return { outcome: "failed" as const, bookingId: pay.booking_id, bookingGroupId: pay.booking_group_id };
+  }
+  if (p.status !== "captured") return { outcome: "pending" as const, bookingId: pay.booking_id, bookingGroupId: pay.booking_group_id };
+  if (p.amount !== pay.amount_paise || p.currency !== "INR") {
+    await q.query(`UPDATE payments SET failure_reason = 'amount_mismatch', raw = $2::jsonb, updated_at = now() WHERE id = $1`, [pay.id, JSON.stringify(p)]);
+    throw new BookingError("Payment amount does not match the booking. Our team has been alerted.", "invalid", 409);
+  }
+  if (pay.status === "captured") return { outcome: "captured" as const, bookingId: pay.booking_id, bookingGroupId: pay.booking_group_id };
+
+  await q.query(`UPDATE payments SET status = 'captured', provider_payment_id = $2, raw = $3::jsonb, failure_reason = NULL, updated_at = now() WHERE id = $1`, [
+    pay.id,
+    p.id,
+    JSON.stringify(p),
+  ]);
+
+  if (pay.booking_group_id) {
+    const grp = (await q.query<{ coupon_id: string | null }>(`SELECT coupon_id FROM booking_groups WHERE id = $1`, [pay.booking_group_id]))[0];
+    const children = await q.query<{ id: string; status: BookingStatus; artist_id: string | null; coupon_id: string | null }>(
+      `SELECT id, status, artist_id, coupon_id FROM bookings WHERE group_id = $1 ORDER BY created_at FOR UPDATE`,
+      [pay.booking_group_id],
+    );
+    let couponCounted = false;
+    for (const b of children) {
+      const shouldCountCoupon = !couponCounted && !!(b.coupon_id || grp?.coupon_id);
+      await finalizePaidBooking(q, b, actor, p.id, shouldCountCoupon);
+      if (shouldCountCoupon) couponCounted = true;
+    }
+    return { outcome: "captured" as const, bookingId: children[0]?.id ?? null, bookingGroupId: pay.booking_group_id };
+  }
+
+  const b = (await q.query<{ id: string; status: BookingStatus; artist_id: string | null; coupon_id: string | null }>(
+    `SELECT id, status, artist_id, coupon_id FROM bookings WHERE id = $1 FOR UPDATE`,
+    [pay.booking_id],
+  ))[0];
+  await finalizePaidBooking(q, b, actor, p.id, true);
+  return { outcome: "captured" as const, bookingId: b.id, bookingGroupId: null };
 }
 
 async function queueNotifications(q: Queryable, bookingId: string) {
@@ -132,21 +197,56 @@ async function queueNotifications(q: Queryable, bookingId: string) {
   );
 }
 
+async function captureAuthorizedPayment(provider: PaymentProvider, payment: ProviderPayment, expectedAmountPaise: number): Promise<ProviderPayment> {
+  if (payment.status !== "authorized") return payment;
+  if (payment.amount !== expectedAmountPaise || payment.currency !== "INR") {
+    throw new BookingError("Payment amount does not match the booking. Our team has been alerted.", "invalid", 409);
+  }
+  try {
+    return await provider.capture(payment.id, payment.amount);
+  } catch (e) {
+    // Another request (e.g. webhook vs checkout verify) may have captured it concurrently.
+    const refreshed = await provider.fetchPayment(payment.id).catch(() => null);
+    if (refreshed?.status === "captured") return refreshed;
+    throw e;
+  }
+}
+
 /** Checkout callback: verify signature, then confirm with the provider before trusting anything. */
-export async function verifyCheckout(input: { bookingToken: string; razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) {
+export async function verifyCheckout(input: {
+  bookingToken?: string;
+  groupToken?: string;
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}) {
   const provider = getPaymentProvider();
   if (!provider) throw new PaymentProviderError("Payment gateway not configured", 503);
   const db = await getDb();
-  const booking = await getBookingByToken(input.bookingToken, db);
-  if (!booking) throw new BookingError("Booking not found", "not_found", 404);
-  const own = await db.query(`SELECT 1 FROM payments WHERE booking_id = $1 AND provider_order_id = $2`, [booking.id, input.razorpay_order_id]);
+
+  let own: Array<{ amount_paise: number }> = [];
+  if (input.groupToken) {
+    const group = await getBookingGroupByToken(input.groupToken, db);
+    if (!group) throw new BookingError("Bulk order not found", "not_found", 404);
+    own = await db.query<{ amount_paise: number }>(
+      `SELECT amount_paise FROM payments WHERE booking_group_id = $1 AND provider_order_id = $2`,
+      [group.id, input.razorpay_order_id],
+    );
+  } else if (input.bookingToken) {
+    const booking = await getBookingByToken(input.bookingToken, db);
+    if (!booking) throw new BookingError("Booking not found", "not_found", 404);
+    own = await db.query<{ amount_paise: number }>(
+      `SELECT amount_paise FROM payments WHERE booking_id = $1 AND provider_order_id = $2`,
+      [booking.id, input.razorpay_order_id],
+    );
+  }
   if (!own.length) throw new BookingError("Payment does not belong to this booking", "invalid", 400);
   if (!provider.verifyCheckoutSignature(input.razorpay_order_id, input.razorpay_payment_id, input.razorpay_signature)) {
     throw new BookingError("Payment signature could not be verified.", "invalid", 400);
   }
   let payment = await provider.fetchPayment(input.razorpay_payment_id);
   if (payment.order_id !== input.razorpay_order_id) throw new BookingError("Payment does not match the order.", "invalid", 400);
-  if (payment.status === "authorized") payment = await provider.capture(payment.id, payment.amount);
+  payment = await captureAuthorizedPayment(provider, payment, own[0].amount_paise);
   const result = await db.tx((q) => applyPayment(q, payment, "system"));
   return result;
 }
@@ -155,12 +255,24 @@ export async function handleRazorpayWebhook(rawBody: string, signature: string, 
   const provider = getPaymentProvider();
   if (!provider || provider.name !== "razorpay") throw new PaymentProviderError("Razorpay is not configured", 503);
   if (!provider.verifyWebhook(rawBody, signature)) throw new PaymentProviderError("Invalid webhook signature", 401);
-  const event = JSON.parse(rawBody) as {
+  let event: {
     event: string;
     payload: { payment?: { entity: ProviderPayment }; refund?: { entity: { id: string; status: string; payment_id: string } } };
   };
+  try {
+    event = JSON.parse(rawBody);
+  } catch {
+    throw new BookingError("Invalid JSON", "invalid", 400);
+  }
   const db = await getDb();
-  const id = eventId ?? `${event.event}:${event.payload.payment?.entity.id ?? event.payload.refund?.entity.id ?? Date.now()}`;
+  let paymentEntity = event.payload?.payment?.entity;
+  if (event.event === "payment.authorized" && paymentEntity?.order_id) {
+    const row = await db.query<{ amount_paise: number }>(`SELECT amount_paise FROM payments WHERE provider = 'razorpay' AND provider_order_id = $1`, [paymentEntity.order_id]);
+    if (row[0]) {
+      paymentEntity = await captureAuthorizedPayment(provider, paymentEntity, row[0].amount_paise);
+    }
+  }
+  const id = eventId ?? `${event.event}:${paymentEntity?.id ?? event.payload?.refund?.entity.id ?? Date.now()}`;
   return db.tx(async (q) => {
     const inserted = await q.query(
       `INSERT INTO payment_events(id, provider, event_type, payload) VALUES ($1, 'razorpay', $2, $3::jsonb) ON CONFLICT (id) DO NOTHING RETURNING id`,
@@ -170,18 +282,25 @@ export async function handleRazorpayWebhook(rawBody: string, signature: string, 
       const prev = await q.query<{ processed_at: string | null }>(`SELECT processed_at FROM payment_events WHERE id = $1`, [id]);
       if (prev[0]?.processed_at) return { duplicate: true };
     }
-    switch (event.event) {
-      case "payment.captured":
-      case "payment.failed":
-      case "order.paid":
-        if (event.payload.payment) await applyPayment(q, event.payload.payment.entity, "webhook");
-        break;
-      case "refund.processed":
-      case "refund.failed":
-        if (event.payload.refund) await applyRefundUpdate(q, event.payload.refund.entity.id, event.event === "refund.processed" ? "processed" : "failed");
-        break;
-      default:
-        break;
+    try {
+      switch (event.event) {
+        case "payment.authorized":
+        case "payment.captured":
+        case "payment.failed":
+        case "order.paid":
+          if (paymentEntity) await applyPayment(q, paymentEntity, "webhook");
+          break;
+        case "refund.processed":
+        case "refund.failed":
+          if (event.payload?.refund) await applyRefundUpdate(q, event.payload.refund.entity.id, event.event === "refund.processed" ? "processed" : "failed");
+          break;
+        default:
+          break;
+      }
+    } catch (e) {
+      // Ignore events for Razorpay orders not created by Vaishora (e.g. dashboard payment links on the same account).
+      if (!(e instanceof BookingError && e.code === "not_found")) throw e;
+      console.warn(`[razorpay webhook] ignored unknown order for event ${event.event}`);
     }
     await q.query(`UPDATE payment_events SET processed_at = now() WHERE id = $1`, [id]);
     return { duplicate: false };
@@ -214,9 +333,7 @@ async function settleRefundedBooking(q: Queryable, bookingId: string, paymentId:
 
 /**
  * Cancel a paid booking and refund `amount` (may be 0 when the policy gives no refund).
- * The refund is recorded (status pending) and committed BEFORE the gateway is called, so a
- * gateway refund can never exist without a matching row; the result is applied afterwards
- * (and again by the refund.processed / refund.failed webhooks).
+ * Supports both single-booking payments and bulk-group payments.
  */
 export async function cancelWithRefund(
   bookingId: string,
@@ -227,11 +344,18 @@ export async function cancelWithRefund(
   const db = await getDb();
   const provider = getPaymentProvider();
   const prepared = await db.tx(async (q) => {
-    const b = (await q.query<{ status: BookingStatus }>(`SELECT status FROM bookings WHERE id = $1 FOR UPDATE`, [bookingId]))[0];
+    const b = (await q.query<{ status: BookingStatus; group_id: string | null; advance_paise: number }>(
+      `SELECT status, group_id, advance_paise FROM bookings WHERE id = $1 FOR UPDATE`,
+      [bookingId],
+    ))[0];
     if (!b) throw new BookingError("Booking not found", "not_found", 404);
     const pay = (await q.query<{ id: string; provider: string; provider_payment_id: string; amount_paise: number }>(
-      `SELECT id, provider, provider_payment_id, amount_paise FROM payments WHERE booking_id = $1 AND status IN ('captured', 'partially_refunded') ORDER BY created_at DESC LIMIT 1`,
-      [bookingId],
+      `SELECT id, provider, provider_payment_id, amount_paise
+       FROM payments
+       WHERE (booking_id = $1 OR ($2::uuid IS NOT NULL AND booking_group_id = $2::uuid))
+         AND status IN ('captured', 'partially_refunded')
+       ORDER BY created_at DESC LIMIT 1`,
+      [bookingId, b.group_id],
     ))[0];
 
     if (b.status === "pending_payment") {
@@ -243,8 +367,13 @@ export async function cancelWithRefund(
       return null;
     }
     if (!provider || provider.name !== pay.provider) throw new PaymentProviderError("Payment gateway is not configured for refunds", 503);
-    const already = await q.query<{ s: number }>(`SELECT COALESCE(sum(amount_paise), 0)::int AS s FROM refunds WHERE payment_id = $1 AND status <> 'failed'`, [pay.id]);
-    const amount = Math.min(amountPaise, pay.amount_paise - already[0].s);
+    const [alreadyOnPay, alreadyOnBooking] = await Promise.all([
+      q.query<{ s: number }>(`SELECT COALESCE(sum(amount_paise), 0)::int AS s FROM refunds WHERE payment_id = $1 AND status <> 'failed'`, [pay.id]),
+      q.query<{ s: number }>(`SELECT COALESCE(sum(amount_paise), 0)::int AS s FROM refunds WHERE booking_id = $1 AND status <> 'failed'`, [bookingId]),
+    ]);
+    const bookingCap = b.advance_paise - alreadyOnBooking[0].s;
+    const payCap = pay.amount_paise - alreadyOnPay[0].s;
+    const amount = Math.min(amountPaise, bookingCap, payCap);
     if (amount <= 0) throw new BookingError("Nothing left to refund on this payment.");
     if (b.status !== "refund_pending") await transitionBooking(q, bookingId, "refund_pending", actor, reason);
     const r = await q.query<{ id: string }>(
@@ -268,69 +397,4 @@ export async function cancelWithRefund(
     await db.query(`UPDATE refunds SET status = 'failed', reason = reason || ' — gateway error: ' || $2, updated_at = now() WHERE id = $1`, [refundId, String((e as Error).message).slice(0, 200)]);
     throw e;
   }
-}
-
-
-// ------------------------------------------------------------------ 180 Pay
-// 180 Pay opens its own checkout sheet in the browser (amount in whole rupees). We create our
-// own order reference, then verify the resulting 180 session server-side before confirming.
-
-async function create180PayOrder(token: string) {
-  const db = await getDb();
-  const booking = await getBookingByToken(token, db);
-  if (!booking) throw new BookingError("Booking not found", "not_found", 404);
-  if (booking.status !== "pending_payment") throw new BookingError("This booking does not need a payment.", "invalid", 409);
-  if (booking.hold_expires_at && new Date(booking.hold_expires_at) < new Date())
-    throw new BookingError("The payment window for this booking has closed. Please book the slot again.", "invalid", 409);
-  if (booking.advance_paise % 100 !== 0) throw new BookingError("Advance must be a whole rupee amount.", "invalid", 500);
-  const open = await db.query<{ provider_order_id: string }>(
-    `SELECT provider_order_id FROM payments WHERE booking_id = $1 AND provider = '180pay' AND status IN ('created', 'attempted', 'failed') AND amount_paise = $2
-     ORDER BY created_at DESC LIMIT 1`,
-    [booking.id, booking.advance_paise],
-  );
-  let orderId = open[0]?.provider_order_id;
-  if (!orderId) {
-    orderId = `vsh_${booking.code.replace("VSH-", "")}_${crypto.randomBytes(4).toString("hex")}`;
-    await db.query(`INSERT INTO payments(booking_id, provider, provider_order_id, amount_paise, status) VALUES ($1, '180pay', $2, $3, 'created')`, [
-      booking.id,
-      orderId,
-      booking.advance_paise,
-    ]);
-  }
-  return {
-    provider: "180pay" as const,
-    keyId: "",
-    orderId,
-    amount: booking.advance_paise,
-    currency: "INR",
-    title: `VAISHORA booking ${booking.code}`,
-    description: `Advance for ${booking.design_name}`,
-    environment: "production",
-    bookingCode: booking.code,
-    prefill: { name: booking.customer_name, contact: booking.customer_phone, email: booking.customer_email ?? undefined },
-  };
-}
-
-/** Confirms a 180 Pay checkout session for a booking: ours, paid, exact INR amount, used once. */
-export async function verify180Payment(input: { bookingToken: string; orderId: string; sessionId: string }) {
-  const db = await getDb();
-  const booking = await getBookingByToken(input.bookingToken, db);
-  if (!booking) throw new BookingError("Booking not found", "not_found", 404);
-  const pay = (await db.query<{ amount_paise: number }>(`SELECT amount_paise FROM payments WHERE booking_id = $1 AND provider = '180pay' AND provider_order_id = $2`, [
-    booking.id,
-    input.orderId,
-  ]))[0];
-  if (!pay) throw new BookingError("Payment does not belong to this booking", "invalid", 400);
-  const s = await fetchPaySession(input.sessionId);
-  if (!s.paid) return { outcome: "pending" as const, bookingId: booking.id };
-  if (s.currency !== "INR" || Math.round(s.amountRupees * 100) !== pay.amount_paise) {
-    await db.query(`UPDATE payments SET failure_reason = 'amount_mismatch', raw = $2::jsonb, updated_at = now() WHERE provider_order_id = $1`, [input.orderId, JSON.stringify(s.raw)]);
-    throw new BookingError("Payment amount does not match the booking. Our team has been alerted.", "invalid", 409);
-  }
-  // The session id is stored as provider_payment_id (unique per provider), so one paid session
-  // can never confirm two bookings.
-  const result = await db.tx((q) =>
-    applyPayment(q, { id: s.sessionId, order_id: input.orderId, amount: pay.amount_paise, currency: "INR", status: "captured", method: "180pay" }, "system"),
-  );
-  return result;
 }

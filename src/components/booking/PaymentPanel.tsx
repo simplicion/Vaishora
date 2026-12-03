@@ -3,41 +3,40 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { formatPaise } from "@/lib/money";
-import { payForBooking } from "@/lib/one-eighty/pay-booking";
+import {
+  createPaymentOrder,
+  openRazorpayCheckout,
+  verifyRazorpayPayment,
+  type PaymentOrder,
+  type RazorpaySuccessPayload,
+} from "@/lib/payments/razorpay-checkout";
 
-declare global {
-  interface Window {
-    Razorpay?: new (opts: Record<string, unknown>) => { open: () => void; on: (ev: string, cb: (r: { error?: { description?: string } }) => void) => void };
-  }
-}
-
-interface Order {
-  provider: "razorpay" | "mock";
-  keyId: string;
-  orderId: string;
-  amount: number;
-  currency: string;
-  bookingCode: string;
-  prefill: { name: string; contact: string; email?: string };
-}
-
-function loadRazorpay(): Promise<void> {
-  if (window.Razorpay) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = "https://checkout.razorpay.com/v1/checkout.js";
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error("Could not load the payment window. Check your connection and try again."));
-    document.body.appendChild(s);
-  });
-}
-
-export function PaymentPanel({ token, advancePaise, holdExpiresAt, supportWhatsapp }: { token: string; advancePaise: number; holdExpiresAt: string | null; supportWhatsapp: string }) {
+export function PaymentPanel({
+  token,
+  groupToken,
+  advancePaise,
+  holdExpiresAt,
+  supportWhatsapp,
+  initialPayHint,
+}: {
+  token?: string;
+  groupToken?: string;
+  advancePaise: number;
+  holdExpiresAt: string | null;
+  supportWhatsapp: string;
+  initialPayHint?: string;
+}) {
+  const target = groupToken ? { groupToken } : { bookingToken: token };
   const router = useRouter();
-  const [state, setState] = useState<"idle" | "opening" | "verifying" | "failed" | "unavailable">("idle");
-  const [message, setMessage] = useState("");
-  const [mockOrder, setMockOrder] = useState<Order | null>(null);
+  const [state, setState] = useState<"idle" | "opening" | "verifying" | "failed" | "unavailable">(
+    initialPayHint === "verify_failed" ? "failed" : "idle",
+  );
+  const [message, setMessage] = useState(
+    initialPayHint === "verify_failed"
+      ? "We could not confirm your payment yet. If money was deducted, it will be confirmed automatically or refunded. You can also try again."
+      : "",
+  );
+  const [mockOrder, setMockOrder] = useState<PaymentOrder | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
 
   useEffect(() => {
@@ -53,80 +52,54 @@ export function PaymentPanel({ token, advancePaise, holdExpiresAt, supportWhatsa
     if (remaining === 0) router.refresh();
   }, [remaining, router]);
 
-  async function verify(payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) {
+  async function verify(payload: RazorpaySuccessPayload) {
     setState("verifying");
     setMessage("Confirming your payment with the bank…");
-    const res = await fetch("/api/payments/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bookingToken: token, ...payload }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
+    try {
+      const outcome = await verifyRazorpayPayment(target, payload);
+      if (outcome === "failed") {
+        setState("failed");
+        setMessage("The payment did not go through. No money was taken. You can try again.");
+        return;
+      }
+      if (outcome === "pending") {
+        setState("idle");
+        setMessage("Your payment is being processed by the bank. This page will update once it is confirmed.");
+      }
+      router.refresh();
+    } catch (e) {
       setState("failed");
-      setMessage(json.error ?? "We could not verify the payment. If money was deducted, it will be confirmed automatically or refunded.");
-      return;
+      setMessage((e as Error).message);
     }
-    if (json.outcome === "failed") {
-      setState("failed");
-      setMessage("The payment did not go through. No money was taken. You can try again.");
-      return;
-    }
-    if (json.outcome === "pending") {
-      setMessage("Your payment is being processed by the bank. This page will update once it is confirmed.");
-    }
-    router.refresh();
   }
 
   async function pay() {
     setState("opening");
     setMessage("");
     try {
-      const outcome = await payForBooking(token);
-      if (outcome === "captured") return router.refresh();
-      if (outcome === "cancelled") return setState("idle");
-      if (outcome === "pending") {
-        setState("idle");
-        setMessage("Your payment is being confirmed. This page will update shortly.");
-        return router.refresh();
-      }
-      if (outcome === "failed") {
-        setState("failed");
-        return setMessage("The payment did not go through. No money was taken. You can try again.");
-      }
-      // "manual" (mock / Razorpay) and "unavailable" continue below.
-      const res = await fetch("/api/payments/order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookingToken: token }) });
-      const json = await res.json();
-      if (res.status === 503) {
+      const created = await createPaymentOrder(target);
+      if (created.status === "unavailable") {
         setState("unavailable");
-        setMessage(json.error);
+        setMessage(created.error);
         return;
       }
-      if (!res.ok) throw new Error(json.error ?? "Could not start payment");
-      const order = json as Order;
-      if (order.provider === "mock") {
-        setMockOrder(order);
+      if (created.order.provider === "mock") {
+        setMockOrder(created.order);
         setState("idle");
         return;
       }
-      await loadRazorpay();
-      const rz = new window.Razorpay!({
-        key: order.keyId,
-        amount: order.amount,
-        currency: order.currency,
-        order_id: order.orderId,
-        name: "VAISHORA",
-        description: `Advance for booking ${order.bookingCode}`,
-        prefill: order.prefill,
-        theme: { color: "#4B1D3F" },
-        handler: (r: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => verify(r),
-        modal: { ondismiss: () => setState((s) => (s === "opening" ? "idle" : s)) },
+      await openRazorpayCheckout(created.order, {
+        onSuccess: async (payload) => {
+          await verify(payload);
+        },
+        onFailure: (description) => {
+          setState("failed");
+          setMessage(description);
+        },
+        onDismiss: (hadFailure) => {
+          if (!hadFailure) setState((s) => (s === "opening" ? "idle" : s));
+        },
       });
-      rz.on("payment.failed", (r) => {
-        setState("failed");
-        setMessage(r.error?.description ?? "The payment failed. No money was taken. You can try again.");
-      });
-      rz.open();
     } catch (e) {
       setState("failed");
       setMessage((e as Error).message);
@@ -135,7 +108,11 @@ export function PaymentPanel({ token, advancePaise, holdExpiresAt, supportWhatsa
 
   async function mockComplete(outcome: "success" | "failure") {
     if (!mockOrder) return;
-    const res = await fetch("/api/payments/mock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: mockOrder.orderId, outcome }) });
+    const res = await fetch("/api/payments/mock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId: mockOrder.orderId, outcome }),
+    });
     const json = await res.json();
     setMockOrder(null);
     if (!res.ok) {
@@ -152,7 +129,7 @@ export function PaymentPanel({ token, advancePaise, holdExpiresAt, supportWhatsa
     <div className="card p-5">
       <h2 className="font-sans text-lg font-semibold text-plum-ink">Pay the advance to confirm</h2>
       <p className="mt-1 text-sm text-muted">
-        Your slot is reserved{mm ? <> for <span className="font-semibold text-plum tabular-nums">{mm}</span></> : null}. Payments are processed securely by our payment partner; we never see or store card details.
+        Your slot is reserved{mm ? <> for <span className="font-semibold text-plum tabular-nums">{mm}</span></> : null}. Payments are processed securely by Razorpay; we never see or store card details.
       </p>
       <button type="button" className="btn btn-primary mt-4 w-full sm:w-auto" onClick={pay} disabled={state === "opening" || state === "verifying" || remaining === 0}>
         {state === "verifying" ? "Confirming…" : state === "opening" ? "Opening payment…" : state === "failed" ? `Try again — pay ${formatPaise(advancePaise)}` : `Pay ${formatPaise(advancePaise)}`}

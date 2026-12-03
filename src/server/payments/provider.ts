@@ -36,9 +36,9 @@ export class PaymentProviderError extends Error {
 // with the key secret; webhooks are HMAC-SHA256(raw body) with the separate webhook secret.
 
 function razorpay(): PaymentProvider {
-  const keyId = process.env.RAZORPAY_KEY_ID!;
-  const secret = process.env.RAZORPAY_KEY_SECRET!;
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET ?? "";
+  const keyId = process.env.RAZORPAY_KEY_ID!.trim();
+  const secret = process.env.RAZORPAY_KEY_SECRET!.trim();
+  const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET ?? "").trim();
   const auth = "Basic " + Buffer.from(`${keyId}:${secret}`).toString("base64");
 
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {

@@ -42,13 +42,16 @@ export function siteUrl(): string {
   return platform ?? explicit ?? "http://localhost:3000";
 }
 
-export type PaymentProviderName = "razorpay" | "mock" | "180pay" | "none";
+export type PaymentProviderName = "razorpay" | "mock" | "none";
 
 export function paymentProviderName(): PaymentProviderName {
-  const p = process.env.PAYMENT_PROVIDER ?? "180pay";
-  if (p === "180pay") return process.env.ONE_EIGHTY_CLIENT_ID || process.env.NEXT_PUBLIC_CORE_CLIENT_ID ? "180pay" : "none";
-  if (p === "razorpay") return process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET ? "razorpay" : "none";
+  const raw = process.env.PAYMENT_PROVIDER;
+  if (raw !== undefined && raw.trim() === "") return "none";
+  const p = (raw ?? "razorpay").trim().toLowerCase();
+  if (p === "razorpay") {
+    return process.env.RAZORPAY_KEY_ID?.trim() && process.env.RAZORPAY_KEY_SECRET?.trim() ? "razorpay" : "none";
+  }
   // The mock gateway exists for local end-to-end testing only and can never run in production.
   if (p === "mock" && process.env.NODE_ENV !== "production") return "mock";
-  return process.env.ONE_EIGHTY_CLIENT_ID || process.env.NEXT_PUBLIC_CORE_CLIENT_ID ? "180pay" : "none";
+  return "none";
 }

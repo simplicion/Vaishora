@@ -1,11 +1,19 @@
 // Integration tests against a real (in-memory) PostgreSQL via PGlite, using the actual
 // migrations. Verifies double-booking prevention, hold expiry, idempotency and payments.
-import { beforeAll, describe, expect, it } from "vitest";
+import crypto from "node:crypto";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/server/db";
-import { createBooking, getBookingById, transitionBooking, BookingError } from "@/server/bookings";
+import {
+  BookingError,
+  createBooking,
+  getBookingById,
+  getBookingByToken,
+  transitionBooking,
+} from "@/server/bookings";
+import { getDesignById } from "@/server/catalog";
 import { computeDaySlots, expireStaleHolds } from "@/server/availability";
 import { getSettings, setSetting } from "@/server/settings";
-import { applyPayment, cancelWithRefund, createPaymentOrder, verifyCheckout } from "@/server/payments/service";
+import { applyPayment, cancelWithRefund, createPaymentOrder, handleRazorpayWebhook, verifyCheckout } from "@/server/payments/service";
 import { mockCompletePayment } from "@/server/payments/provider";
 import { addDays, istDateString } from "@/lib/time";
 import type { BookingRequest } from "@/lib/schemas";
@@ -145,13 +153,39 @@ describe("payments", () => {
     expect(history).toHaveLength(1);
   });
 
-  it("records failed payments without confirming the booking", async () => {
-    const b = await book({ startMinute: 13 * 60, date: addDays(date, 4) }, "idem-pay-00000000002");
+  it("records failed payments without confirming the booking and resolves the selected design", async () => {
+    const db = await getDb();
+    const artist = (await db.query<{ id: string }>(`SELECT id FROM artists WHERE slug = 'only-artist'`))[0].id;
+    const designRow = (
+      await db.query<{ id: string }>(
+        `INSERT INTO designs(slug, name, category_slug, region, complexity, duration_minutes, base_price_paise, status, artist_id)
+         VALUES ('peacock-test', 'Peacock Design', 'mandala', 'back', 'moderate', 60, 45000, 'active', $1)
+         RETURNING id`,
+        [artist],
+      )
+    )[0];
+    await db.query(`INSERT INTO design_photos(design_id, url, sort) VALUES ($1, '/uploads/peacock.webp', 0)`, [designRow.id]);
+
+    const b = await book(
+      { designSlug: "peacock-test", startMinute: 13 * 60, date: addDays(date, 4) },
+      "idem-pay-00000000002",
+    );
     const order = await createPaymentOrder(b.token);
     const sig = mockCompletePayment(order.orderId, order.amount, "failure");
     const r = await verifyCheckout({ bookingToken: b.token, ...sig });
     expect(r.outcome).toBe("failed");
-    expect((await getBookingById(b.id))!.status).toBe("pending_payment");
+
+    const view = await getBookingByToken(b.token);
+    expect(view).not.toBeNull();
+    expect(view!.status).toBe("pending_payment");
+    expect(view!.design_id).toBe(designRow.id);
+
+    const design = await getDesignById(view!.design_id);
+    expect(design).not.toBeNull();
+    expect(design!.name).toBe("Peacock Design");
+    expect(design!.category_name).toBe("Mandala");
+    expect(design!.artist_name).toBe("Only Artist");
+    expect(design!.photos).toEqual(["/uploads/peacock.webp"]);
   });
 
   it("refuses amount mismatches", async () => {
@@ -216,5 +250,55 @@ describe("payments", () => {
     const after = await getBookingById(b.id);
     expect(after!.status).toBe("awaiting_artist_assignment");
     expect(after!.artist_id).toBeNull();
+  });
+
+  it("verifies and deduplicates Razorpay webhooks to confirm bookings", async () => {
+    const db = await getDb();
+    const b = await book({ startMinute: 13 * 60, date: addDays(date, 10), customer: { name: "Lata", phone: "+919876543211" } }, "idem-wh-0000000001");
+    await db.query(
+      `INSERT INTO payments(booking_id, provider, provider_order_id, amount_paise, status) VALUES ($1, 'razorpay', 'order_rzp_wh_1', $2, 'created')`,
+      [b.id, b.advance_paise],
+    );
+
+    vi.stubEnv("PAYMENT_PROVIDER", "razorpay");
+    vi.stubEnv("RAZORPAY_KEY_ID", "rzp_test_wh");
+    vi.stubEnv("RAZORPAY_KEY_SECRET", "rzp_secret_wh");
+    vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "whsec_integration_test");
+
+    try {
+      const payload = JSON.stringify({
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_rzp_wh_1",
+              order_id: "order_rzp_wh_1",
+              amount: b.advance_paise,
+              currency: "INR",
+              status: "captured",
+              method: "upi",
+            },
+          },
+        },
+      });
+      const sig = crypto.createHmac("sha256", "whsec_integration_test").update(payload).digest("hex");
+
+      await expect(handleRazorpayWebhook(payload, "bad_sig", "evt_rzp_1")).rejects.toThrow(/signature/i);
+      const first = await handleRazorpayWebhook(payload, sig, "evt_rzp_1");
+      expect(first).toEqual({ duplicate: false });
+      expect((await getBookingById(b.id))!.status).toBe("awaiting_artist_confirmation");
+
+      const replay = await handleRazorpayWebhook(payload, sig, "evt_rzp_1");
+      expect(replay).toEqual({ duplicate: true });
+
+      const unknownOrderBody = JSON.stringify({
+        event: "payment.captured",
+        payload: { payment: { entity: { id: "pay_other", order_id: "order_unrelated", amount: 10000, currency: "INR", status: "captured" } } },
+      });
+      const unknownSig = crypto.createHmac("sha256", "whsec_integration_test").update(unknownOrderBody).digest("hex");
+      await expect(handleRazorpayWebhook(unknownOrderBody, unknownSig, "evt_rzp_unknown")).resolves.toEqual({ duplicate: false });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

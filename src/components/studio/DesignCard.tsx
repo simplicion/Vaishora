@@ -19,9 +19,10 @@ export function DesignCard({
   startingPricePaise?: number;
   priority?: boolean;
 }) {
-  void priority;
   const unavailable = design.status === "unavailable";
   const displayPricePaise = startingPricePaise ?? design.base_price_paise;
+  const art = previewArt(design);
+  const coverPhoto = design.photos?.[0] ?? (!art ? (design.assets?.palm_photo ?? design.assets?.back_photo ?? null) : null);
 
   // Calculate distance & serving status if customer location is active
   const hasUserLocation = !!(userLocality || userCoord);
@@ -34,19 +35,19 @@ export function DesignCard({
   return (
     <article className="group card card-interactive relative flex flex-col overflow-hidden has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-plum has-[a:focus-visible]:ring-offset-2">
       <div className="relative overflow-hidden bg-blush/60">
-        {design.photos?.length ? (
+        {coverPhoto ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={design.photos[0]}
+            src={coverPhoto}
             alt={`${design.name} — ${design.category_name} mehendi design`}
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
             decoding="async"
             className="aspect-[4/5] w-full object-cover transition-transform duration-500 ease-[var(--ease-out-soft)] group-hover:scale-[1.03]"
           />
         ) : (
           <HandIllustration
             side={previewSide(design)}
-            art={previewArt(design)}
+            art={art}
             className="mx-auto w-[86%] transition-transform duration-500 ease-[var(--ease-out-soft)] group-hover:scale-[1.03]"
           />
         )}

@@ -125,7 +125,7 @@ export function DesignStudio({
       </section>
 
       {/* 4. Choose a Design Section with Expanded Filters */}
-      <section id="choose-design" className="container-v py-10 sm:py-14 border-t hairline scroll-mt-20">
+      <section id="choose-design" className="container-v pt-10 pb-4 sm:pt-14 sm:pb-6 border-t hairline scroll-mt-20">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <h2 className="text-3xl sm:text-4xl font-display text-plum">Choose a design</h2>
@@ -168,7 +168,7 @@ export function DesignStudio({
         </div>
 
         {/* Designs Scroller / Grid */}
-        <div className="scroller scroller-bleed mt-2 pt-3 pb-4 gap-4" aria-label="Mehendi designs list">
+        <div className="scroller scroller-bleed mt-2 py-3 gap-4" aria-label="Mehendi designs list">
           {visibleDesigns.map((d) => {
             const coverPhoto = d.photos?.[0];
             const art = previewArt(d);

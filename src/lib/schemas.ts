@@ -69,9 +69,42 @@ export const bookingRequestSchema = z.object({
 
 export type BookingRequest = z.infer<typeof bookingRequestSchema>;
 
+export const bulkCartItemInputSchema = z.object({
+  itemId: z.string().min(1).max(80),
+  designSlug: z.string().min(1).max(80),
+  options: quoteOptionsSchema.default({}),
+  specialRequirements: z.string().trim().max(500).default(""),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  startMinute: z.coerce.number().int().min(0).max(1440).optional(),
+});
+
+export const bulkQuoteRequestSchema = z.object({
+  items: z.array(bulkCartItemInputSchema.pick({ itemId: true, designSlug: true, options: true })).min(1).max(12),
+  couponCode: z.string().trim().toUpperCase().max(30).optional().or(z.literal("").transform(() => undefined)),
+});
+
+export const bulkSlotRequestSchema = z.object({
+  items: z.array(bulkCartItemInputSchema.pick({ itemId: true, designSlug: true, options: true })).min(1).max(12),
+  localityId: z.coerce.number().int().positive(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+export const bulkBookingRequestSchema = z.object({
+  items: z.array(bulkCartItemInputSchema).min(1).max(12),
+  couponCode: z.string().trim().toUpperCase().max(30).optional().or(z.literal("").transform(() => undefined)),
+  address: bookingRequestSchema.shape.address,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startMinute: z.coerce.number().int().min(0).max(1440).optional(),
+  acceptPolicy: z.literal(true, { error: "Please accept the cancellation and refund policy" }),
+  website: z.string().max(0).optional(),
+});
+
+export type BulkBookingRequest = z.infer<typeof bulkBookingRequestSchema>;
+
 export const verifyPaymentSchema = z.object({
-  bookingToken: z.string().min(20).max(100),
+  bookingToken: z.string().min(20).max(100).optional(),
+  groupToken: z.string().min(20).max(100).optional(),
   razorpay_order_id: z.string().min(1).max(64),
   razorpay_payment_id: z.string().min(1).max(64),
   razorpay_signature: z.string().min(1).max(256),
-});
+}).refine((v) => !!(v.bookingToken || v.groupToken), "Missing booking or bulk order token");

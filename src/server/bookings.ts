@@ -2,13 +2,13 @@ import "server-only";
 import crypto from "node:crypto";
 import { getDb, Queryable } from "./db";
 import { getSettings, BusinessSettings } from "./settings";
-import { getDesignBySlug, listCategoryBundleRules, listCategoryPlacementRates, listPricingRules } from "./catalog";
-import { computeDaySlots, expireStaleHolds } from "./availability";
+import { Design, getDesignBySlug, listCategoryBundleRules, listCategoryPlacementRates, listPricingRules } from "./catalog";
+import { assignDistinctArtists, computeDaySlots, expireStaleHolds, type AssignmentRequestItem } from "./availability";
 import { bookingCode, sha256 } from "./crypto";
 import { appSecret } from "./env";
-import { computeQuote, Quote, QuoteCoupon, QuoteError, QuoteOptions } from "@/lib/pricing";
+import { computeQuote, Quote, QuoteCoupon, QuoteError, QuoteLine, QuoteOptions } from "@/lib/pricing";
 import { assertTransition, BookingStatus } from "@/lib/booking-status";
-import type { BookingRequest } from "@/lib/schemas";
+import type { BookingRequest, BulkBookingRequest } from "@/lib/schemas";
 import { istToUtc } from "@/lib/time";
 import { recordBookingEarning } from "./ledger";
 import { queueEmail } from "./email";
@@ -24,6 +24,11 @@ export class BookingError extends Error {
 /** The customer's private link token is derived from the booking id, never stored in clear. */
 export function bookingAccessToken(bookingId: string) {
   return crypto.createHmac("sha256", appSecret()).update(`booking:${bookingId}`).digest("base64url");
+}
+
+/** Private link token for a bulk booking group (`booking_groups`). */
+export function bookingGroupAccessToken(groupId: string) {
+  return crypto.createHmac("sha256", appSecret()).update(`booking-group:${groupId}`).digest("base64url");
 }
 
 export async function findCoupon(q: Queryable, code: string | undefined): Promise<QuoteCoupon | null> {
@@ -61,6 +66,150 @@ export async function quoteForDesign(q: Queryable, slug: string, options: QuoteO
     if (e instanceof QuoteError) throw new BookingError(e.message);
     throw e;
   }
+}
+
+/** Allocates an integer amount across items proportionally, putting rounding remainder on the last active weight. */
+function allocateProportionally(total: number, weights: number[]): number[] {
+  const n = weights.length;
+  const out = new Array<number>(n).fill(0);
+  if (n === 0 || total <= 0) return out;
+  const sum = weights.reduce((a, b) => a + Math.max(0, b), 0);
+  if (sum <= 0) {
+    out[0] = total;
+    return out;
+  }
+  let assigned = 0;
+  let lastPositive = 0;
+  for (let i = 0; i < n; i++) {
+    if (weights[i] > 0) lastPositive = i;
+  }
+  for (let i = 0; i < n; i++) {
+    if (i === lastPositive) continue;
+    const share = Math.floor((total * Math.max(0, weights[i])) / sum);
+    out[i] = share;
+    assigned += share;
+  }
+  out[lastPositive] = total - assigned;
+  return out;
+}
+
+export interface BulkItemQuoteResult {
+  itemId: string;
+  design: Design;
+  quote: Quote;
+}
+
+export interface BulkQuoteResult {
+  items: BulkItemQuoteResult[];
+  subtotal_paise: number;
+  discount_paise: number;
+  fee_paise: number;
+  tax_paise: number;
+  total_paise: number;
+  advance_paise: number;
+  balance_paise: number;
+  total_duration_minutes: number;
+  coupon: Quote["coupon"] | null;
+  couponRow: QuoteCoupon | null;
+  settings: BusinessSettings;
+}
+
+export async function quoteForBulk(
+  q: Queryable,
+  items: Array<{ itemId: string; designSlug: string; options: QuoteOptions }>,
+  couponCode?: string,
+): Promise<BulkQuoteResult> {
+  if (!items.length) throw new BookingError("Add at least one design to your cart.", "invalid", 400);
+  const [settings, coupon] = await Promise.all([getSettings(q), findCoupon(q, couponCode)]);
+
+  const rawItems = await Promise.all(
+    items.map(async (item) => {
+      const res = await quoteForDesign(q, item.designSlug, item.options);
+      const baseLines = res.quote.lines.filter((l) => l.kind !== "fee" && l.kind !== "tax" && l.kind !== "discount");
+      const subtotal = baseLines.reduce((s, l) => s + l.amount_paise, 0);
+      return { itemId: item.itemId, design: res.design, baseQuote: res.quote, baseLines, subtotal };
+    }),
+  );
+
+  const groupSubtotal = rawItems.reduce((s, r) => s + r.subtotal, 0);
+
+  let groupDiscount = 0;
+  let couponResult: Quote["coupon"] | null = null;
+  if (couponCode) {
+    if (!coupon) couponResult = { code: couponCode, applied: false, message: "This code is not valid or has expired." };
+    else if (groupSubtotal < coupon.min_order_paise) {
+      couponResult = { code: coupon.code, applied: false, message: `Valid on orders of ₹${coupon.min_order_paise / 100} or more.` };
+    } else {
+      groupDiscount = coupon.kind === "percent" ? Math.round((groupSubtotal * coupon.value) / 100) : coupon.value;
+      if (coupon.max_discount_paise != null) groupDiscount = Math.min(groupDiscount, coupon.max_discount_paise);
+      groupDiscount = Math.min(Math.round(groupDiscount / 100) * 100, groupSubtotal);
+      couponResult = { code: coupon.code, applied: true, message: "Code applied." };
+    }
+  }
+
+  const groupFee = settings.platform_fee_paise;
+  const groupTaxable = groupSubtotal - groupDiscount + groupFee;
+  const groupTax = settings.gst_enabled ? Math.round((groupTaxable * settings.gst_rate_bp) / 10_000) : 0;
+  const groupTotal = groupTaxable + groupTax;
+
+  const pct = Math.min(100, Math.max(0, settings.advance_percent));
+  let groupAdvance = Math.ceil((groupTotal * pct) / 100 / 100) * 100;
+  groupAdvance = Math.min(groupTotal, Math.max(groupAdvance, groupTotal > 0 ? 100 : 0));
+
+  const subtotals = rawItems.map((r) => r.subtotal);
+  const itemDiscounts = allocateProportionally(groupDiscount, subtotals);
+  const itemFees = rawItems.map((_, i) => (i === 0 ? groupFee : 0));
+  const itemTaxables = rawItems.map((r, i) => r.subtotal - itemDiscounts[i] + itemFees[i]);
+  const itemTaxes = allocateProportionally(groupTax, itemTaxables);
+  const itemTotals = rawItems.map((_, i) => itemTaxables[i] + itemTaxes[i]);
+  const itemAdvances = allocateProportionally(groupAdvance, itemTotals);
+
+  const builtItems: BulkItemQuoteResult[] = rawItems.map((r, i) => {
+    const lines: QuoteLine[] = [...r.baseLines];
+    if (itemDiscounts[i] > 0 && couponResult?.applied) {
+      lines.push({ kind: "discount", code: couponResult.code, label: `Discount (${couponResult.code})`, quantity: 1, amount_paise: -itemDiscounts[i] });
+    }
+    if (itemFees[i] > 0) {
+      lines.push({ kind: "fee", code: "platform_fee", label: "Booking fee", quantity: 1, amount_paise: itemFees[i] });
+    }
+    if (itemTaxes[i] > 0) {
+      lines.push({ kind: "tax", code: "gst", label: `GST (${settings.gst_rate_bp / 100}%)`, quantity: 1, amount_paise: itemTaxes[i] });
+    }
+    const total = itemTotals[i];
+    const advance = Math.min(total, itemAdvances[i]);
+    return {
+      itemId: r.itemId,
+      design: r.design,
+      quote: {
+        ...r.baseQuote,
+        lines,
+        subtotal_paise: r.subtotal,
+        discount_paise: itemDiscounts[i],
+        fee_paise: itemFees[i],
+        tax_paise: itemTaxes[i],
+        total_paise: total,
+        advance_paise: advance,
+        balance_paise: total - advance,
+        coupon: couponResult,
+      },
+    };
+  });
+
+  const totalDuration = builtItems.reduce((s, x) => s + x.quote.duration_minutes, 0);
+  return {
+    items: builtItems,
+    subtotal_paise: groupSubtotal,
+    discount_paise: groupDiscount,
+    fee_paise: groupFee,
+    tax_paise: groupTax,
+    total_paise: groupTotal,
+    advance_paise: groupAdvance,
+    balance_paise: groupTotal - groupAdvance,
+    total_duration_minutes: totalDuration,
+    coupon: couponResult,
+    couponRow: couponResult?.applied ? coupon : null,
+    settings,
+  };
 }
 
 export async function recordStatus(
@@ -142,13 +291,160 @@ export interface CreatedBooking {
   hold_expires_at: string;
 }
 
+export interface CreatedBulkBooking {
+  groupId: string;
+  groupCode: string;
+  groupToken: string;
+  advance_paise: number;
+  total_paise: number;
+  hold_expires_at: string;
+  bookings: CreatedBooking[];
+}
+
 function isExclusionViolation(e: unknown) {
   return typeof e === "object" && e !== null && (e as { code?: string }).code === "23P01";
 }
 
+async function resolveAddressForBooking(q: Queryable, customerId: string, rawAddr: BookingRequest["address"]) {
+  let address = rawAddr;
+  if (address.id) {
+    const saved = await getAddress(q, customerId, address.id);
+    if (!saved) throw new BookingError("That saved address was not found. Please choose another.");
+    address = {
+      ...address,
+      line: addressLine(saved),
+      localityId: saved.locality_id,
+      landmark: saved.landmark,
+      instructions: address.instructions || saved.instructions,
+      placeId: saved.place_id ?? undefined,
+      lat: saved.lat,
+      lng: saved.lng,
+    };
+  }
+  const loc = await q.query<{ id: number; city: string }>(`SELECT id, city FROM localities WHERE id = $1 AND active`, [address.localityId]);
+  if (!loc[0]) throw new BookingError("We do not serve this locality yet.");
+
+  let addressId = address.id ?? null;
+  if (!addressId && address.save && address.lat != null && address.lng != null && address.house && address.formatted) {
+    await q.query("SAVEPOINT save_address");
+    try {
+      addressId = (
+        await createAddress(q, customerId, {
+          label: address.label || "Home",
+          house: address.house,
+          building: address.building ?? "",
+          formatted_address: address.formatted,
+          place_id: address.placeId ?? null,
+          lat: address.lat,
+          lng: address.lng,
+          locality_id: address.localityId,
+          landmark: address.landmark,
+          instructions: address.instructions,
+        })
+      ).id;
+      await q.query("RELEASE SAVEPOINT save_address");
+    } catch (e) {
+      await q.query("ROLLBACK TO SAVEPOINT save_address");
+      console.warn("[booking] address not saved:", (e as Error).message);
+    }
+  }
+  return { address, addressId, city: loc[0].city };
+}
+
+async function uniqueBookingCode(q: Queryable, table: "bookings" | "booking_groups", prefix = "VSH") {
+  let code = bookingCode(prefix);
+  for (let i = 0; i < 4; i++) {
+    const clash = await q.query(`SELECT 1 FROM ${table} WHERE code = $1`, [code]);
+    if (!clash.length) break;
+    code = bookingCode(prefix);
+  }
+  return code;
+}
+
+async function insertBookingRecord(
+  q: Queryable,
+  params: {
+    idempotencyKey: string | null;
+    groupId: string | null;
+    customerId: string;
+    designId: string;
+    artistId: string;
+    date: string;
+    startMinute: number;
+    quote: Quote;
+    address: BookingRequest["address"];
+    addressId: string | null;
+    city: string;
+    specialRequirements: string;
+    couponId: string | null;
+    bufferMinutes: number;
+    holdUntil: Date;
+  },
+): Promise<CreatedBooking> {
+  const starts = istToUtc(params.date, params.startMinute);
+  const ends = new Date(starts.getTime() + params.quote.duration_minutes * 60_000);
+  const bufferMs = params.bufferMinutes * 60_000;
+  const id = crypto.randomUUID();
+  const token = bookingAccessToken(id);
+  const code = await uniqueBookingCode(q, "bookings", "VSH");
+
+  await q.query(
+    `INSERT INTO bookings(id, code, access_token_hash, idempotency_key, group_id, customer_id, design_id, artist_id, status,
+        starts_at, ends_at, block, duration_minutes, people_count, options, address_line, locality_id, city, landmark,
+        instructions, special_requirements, subtotal_paise, discount_paise, fee_paise, tax_paise, total_paise,
+        advance_paise, coupon_id, hold_expires_at, address_id, lat, lng, place_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending_payment',$9,$10,tstzrange($11,$12),$13,$14,$15::jsonb,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33)`,
+    [
+      id,
+      code,
+      sha256(token),
+      params.idempotencyKey,
+      params.groupId,
+      params.customerId,
+      params.designId,
+      params.artistId,
+      starts.toISOString(),
+      ends.toISOString(),
+      new Date(starts.getTime() - bufferMs).toISOString(),
+      new Date(ends.getTime() + bufferMs).toISOString(),
+      params.quote.duration_minutes,
+      params.quote.options.people,
+      JSON.stringify(params.quote.options),
+      params.address.line,
+      params.address.localityId,
+      params.city,
+      params.address.landmark,
+      params.address.instructions,
+      params.specialRequirements,
+      params.quote.subtotal_paise,
+      params.quote.discount_paise,
+      params.quote.fee_paise,
+      params.quote.tax_paise,
+      params.quote.total_paise,
+      params.quote.advance_paise,
+      params.couponId,
+      params.holdUntil.toISOString(),
+      params.addressId,
+      params.address.lat ?? null,
+      params.address.lng ?? null,
+      params.address.placeId ?? null,
+    ],
+  );
+  await insertItems(q, id, params.quote);
+  await recordStatus(q, id, null, "pending_payment", { type: "customer" }, "Booking created, awaiting advance payment");
+  return {
+    id,
+    code,
+    token,
+    status: "pending_payment" as const,
+    advance_paise: params.quote.advance_paise,
+    total_paise: params.quote.total_paise,
+    hold_expires_at: params.holdUntil.toISOString(),
+  };
+}
+
 export async function createBooking(input: BookingRequest, idempotencyKey: string | null, customerId: string): Promise<CreatedBooking> {
   const db = await getDb();
-  let req = input;
   try {
     return await db.tx(async (q) => {
       // Serialise booking creation so availability checks and inserts cannot interleave.
@@ -163,123 +459,255 @@ export async function createBooking(input: BookingRequest, idempotencyKey: strin
       }
 
       await expireStaleHolds(q);
-      const { design, quote, settings, coupon } = await quoteForDesign(q, req.designSlug, req.options, req.couponCode);
-      if (req.couponCode && !quote.coupon?.applied) throw new BookingError(quote.coupon?.message ?? "Coupon is not valid.");
-
-      // The address: a saved one (verified to belong to this customer), or a new one picked on the map.
-      if (req.address.id) {
-        const saved = await getAddress(q, customerId, req.address.id);
-        if (!saved) throw new BookingError("That saved address was not found. Please choose another.");
-        req = {
-          ...req,
-          address: { ...req.address, line: addressLine(saved), localityId: saved.locality_id, landmark: saved.landmark, instructions: req.address.instructions || saved.instructions, placeId: saved.place_id ?? undefined, lat: saved.lat, lng: saved.lng },
-        };
-      }
-      const loc = await q.query<{ id: number; city: string }>(`SELECT id, city FROM localities WHERE id = $1 AND active`, [req.address.localityId]);
-      if (!loc[0]) throw new BookingError("We do not serve this locality yet.");
-
-      const day = await computeDaySlots(
-        q,
-        {
-          date: req.date,
-          durationMinutes: quote.duration_minutes,
-          localityId: req.address.localityId,
-          categorySlug: design.category_slug,
-          eligibility: design.artist_eligibility,
-          artistId: design.artist_id,
-        },
-        settings,
-      );
-      const free = day.free.get(req.startMinute);
-      if (!free?.length) throw new BookingError("Sorry — that time was just taken. Please choose another slot.", "slot_taken", 409);
-
-      // Prefer the artist with the lightest schedule that day.
-      const load = await q.query<{ artist_id: string; n: number }>(
-        `SELECT artist_id, count(*)::int AS n FROM bookings WHERE artist_id = ANY($1::uuid[]) AND ((starts_at AT TIME ZONE 'UTC') + interval '330 minutes')::date = $2::date
-         AND status NOT IN ('cancelled', 'expired', 'refunded') GROUP BY artist_id`,
-        [free, req.date],
-      );
-      const n = new Map(load.map((r) => [r.artist_id, r.n]));
-      const artistId = [...free].sort((a, b) => (n.get(a) ?? 0) - (n.get(b) ?? 0))[0];
+      const { design, quote, settings, coupon } = await quoteForDesign(q, input.designSlug, input.options, input.couponCode);
+      if (input.couponCode && !quote.coupon?.applied) throw new BookingError(quote.coupon?.message ?? "Coupon is not valid.");
 
       const customer = await q.query<{ id: string }>(
         `SELECT id FROM customers WHERE id = $1 AND profile_completed_at IS NOT NULL AND phone IS NOT NULL`,
         [customerId],
       );
       if (!customer[0]) throw new BookingError("Please complete your details before booking.", "invalid", 409);
-      let addressId = req.address.id ?? null;
-      const a = req.address;
-      if (!addressId && a.save && a.lat != null && a.lng != null && a.house && a.formatted) {
-        // Saving to the address book is a convenience: it must never block the booking (e.g. a full book).
-        // A savepoint keeps any database error here from aborting the booking transaction.
-        await q.query("SAVEPOINT save_address");
-        try {
-          addressId = (
-            await createAddress(q, customerId, {
-              label: a.label || "Home",
-              house: a.house,
-              building: a.building ?? "",
-              formatted_address: a.formatted,
-              place_id: a.placeId ?? null,
-              lat: a.lat,
-              lng: a.lng,
-              locality_id: a.localityId,
-              landmark: a.landmark,
-              instructions: a.instructions,
-            })
-          ).id;
-          await q.query("RELEASE SAVEPOINT save_address");
-        } catch (e) {
-          await q.query("ROLLBACK TO SAVEPOINT save_address");
-          console.warn("[booking] address not saved:", (e as Error).message);
-        }
-      }
 
-      const starts = istToUtc(req.date, req.startMinute);
-      const ends = new Date(starts.getTime() + quote.duration_minutes * 60_000);
-      const bufferMs = settings.buffer_minutes * 60_000;
+      const { address, addressId, city } = await resolveAddressForBooking(q, customerId, input.address);
+
+      const day = await computeDaySlots(
+        q,
+        {
+          date: input.date,
+          durationMinutes: quote.duration_minutes,
+          localityId: address.localityId,
+          categorySlug: design.category_slug,
+          eligibility: design.artist_eligibility,
+          artistId: design.artist_id,
+        },
+        settings,
+      );
+      const free = day.free.get(input.startMinute);
+      if (!free?.length) throw new BookingError("Sorry — that time was just taken. Please choose another slot.", "slot_taken", 409);
+
+      // Prefer the artist with the lightest schedule that day.
+      const load = await q.query<{ artist_id: string; n: number }>(
+        `SELECT artist_id, count(*)::int AS n FROM bookings WHERE artist_id = ANY($1::uuid[]) AND ((starts_at AT TIME ZONE 'UTC') + interval '330 minutes')::date = $2::date
+         AND status NOT IN ('cancelled', 'expired', 'refunded') GROUP BY artist_id`,
+        [free, input.date],
+      );
+      const n = new Map(load.map((r) => [r.artist_id, r.n]));
+      const artistId = [...free].sort((a, b) => (n.get(a) ?? 0) - (n.get(b) ?? 0))[0];
       const holdUntil = new Date(Date.now() + settings.hold_minutes * 60_000);
 
-      const id = crypto.randomUUID();
-      const token = bookingAccessToken(id);
-      let code = bookingCode();
-      for (let i = 0; i < 3; i++) {
-        const clash = await q.query(`SELECT 1 FROM bookings WHERE code = $1`, [code]);
-        if (!clash.length) break;
-        code = bookingCode();
-      }
-
-      await q.query(
-        `INSERT INTO bookings(id, code, access_token_hash, idempotency_key, customer_id, design_id, artist_id, status,
-            starts_at, ends_at, block, duration_minutes, people_count, options, address_line, locality_id, city, landmark,
-            instructions, special_requirements, subtotal_paise, discount_paise, fee_paise, tax_paise, total_paise,
-            advance_paise, coupon_id, hold_expires_at, address_id, lat, lng, place_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'pending_payment',$8,$9,tstzrange($10,$11),$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)`,
-        [
-          id, code, sha256(token), idempotencyKey, customer[0].id, design.id, artistId,
-          starts.toISOString(), ends.toISOString(),
-          new Date(starts.getTime() - bufferMs).toISOString(), new Date(ends.getTime() + bufferMs).toISOString(),
-          quote.duration_minutes, quote.options.people, JSON.stringify(quote.options), req.address.line, req.address.localityId,
-          loc[0].city, req.address.landmark, req.address.instructions, req.specialRequirements,
-          quote.subtotal_paise, quote.discount_paise, quote.fee_paise, quote.tax_paise, quote.total_paise, quote.advance_paise,
-          coupon?.id ?? null, holdUntil.toISOString(),
-          addressId, req.address.lat ?? null, req.address.lng ?? null, req.address.placeId ?? null,
-        ],
-      );
-      await insertItems(q, id, quote);
-      await recordStatus(q, id, null, "pending_payment", { type: "customer" }, "Booking created, awaiting advance payment");
-      return {
-        id,
-        code,
-        token,
-        status: "pending_payment" as const,
-        advance_paise: quote.advance_paise,
-        total_paise: quote.total_paise,
-        hold_expires_at: holdUntil.toISOString(),
-      };
+      return insertBookingRecord(q, {
+        idempotencyKey,
+        groupId: null,
+        customerId: customer[0].id,
+        designId: design.id,
+        artistId,
+        date: input.date,
+        startMinute: input.startMinute,
+        quote,
+        address,
+        addressId,
+        city,
+        specialRequirements: input.specialRequirements,
+        couponId: coupon?.id ?? null,
+        bufferMinutes: settings.buffer_minutes,
+        holdUntil,
+      });
     });
   } catch (e) {
     if (isExclusionViolation(e)) throw new BookingError("Sorry — that time was just taken. Please choose another slot.", "slot_taken", 409);
+    throw e;
+  }
+}
+
+export async function createBulkBooking(
+  input: BulkBookingRequest,
+  idempotencyKey: string | null,
+  customerId: string,
+): Promise<CreatedBulkBooking> {
+  const db = await getDb();
+  try {
+    return await db.tx(async (q) => {
+      await q.query(`SELECT pg_advisory_xact_lock(hashtext('vaishora:booking'))`);
+
+      if (idempotencyKey) {
+        const existingGroup = await q.query<{ id: string; code: string; advance_paise: number; total_paise: number }>(
+          `SELECT id, code, advance_paise, total_paise FROM booking_groups WHERE idempotency_key = $1`,
+          [idempotencyKey],
+        );
+        if (existingGroup[0]) {
+          const children = await q.query<CreatedBooking & { hold_expires_at: string }>(
+            `SELECT id, code, status, advance_paise, total_paise, hold_expires_at FROM bookings WHERE group_id = $1 ORDER BY created_at`,
+            [existingGroup[0].id],
+          );
+          return {
+            groupId: existingGroup[0].id,
+            groupCode: existingGroup[0].code,
+            groupToken: bookingGroupAccessToken(existingGroup[0].id),
+            advance_paise: existingGroup[0].advance_paise,
+            total_paise: existingGroup[0].total_paise,
+            hold_expires_at: children[0]?.hold_expires_at ?? new Date().toISOString(),
+            bookings: children.map((c) => ({ ...c, token: bookingAccessToken(c.id) })),
+          };
+        }
+      }
+
+      await expireStaleHolds(q);
+
+      const bulk = await quoteForBulk(
+        q,
+        input.items.map((it) => ({ itemId: it.itemId, designSlug: it.designSlug, options: it.options })),
+        input.couponCode,
+      );
+      if (input.couponCode && !bulk.coupon?.applied) {
+        throw new BookingError(bulk.coupon?.message ?? "Coupon is not valid.");
+      }
+
+      const customer = await q.query<{ id: string }>(
+        `SELECT id FROM customers WHERE id = $1 AND profile_completed_at IS NOT NULL AND phone IS NOT NULL`,
+        [customerId],
+      );
+      if (!customer[0]) throw new BookingError("Please complete your details before booking.", "invalid", 409);
+
+      const { address, addressId, city } = await resolveAddressForBooking(q, customerId, input.address);
+      const bufferMs = bulk.settings.buffer_minutes * 60_000;
+
+      const resolvedItems = input.items.map((rawItem, idx) => {
+        const itemDate = rawItem.date ?? input.date;
+        const itemMinute = rawItem.startMinute ?? input.startMinute;
+        if (itemMinute == null) {
+          throw new BookingError(`Choose a time for ${bulk.items[idx].design.name}.`, "invalid", 400);
+        }
+        return {
+          raw: rawItem,
+          quoted: bulk.items[idx],
+          date: itemDate,
+          startMinute: itemMinute,
+        };
+      });
+
+      const assignmentReqs: AssignmentRequestItem[] = [];
+      const allCandidateArtists = new Set<string>();
+      const involvedDates = new Set<string>();
+
+      for (const it of resolvedItems) {
+        involvedDates.add(it.date);
+        const day = await computeDaySlots(
+          q,
+          {
+            date: it.date,
+            durationMinutes: it.quoted.quote.duration_minutes,
+            localityId: address.localityId,
+            categorySlug: it.quoted.design.category_slug,
+            eligibility: it.quoted.design.artist_eligibility,
+            artistId: it.quoted.design.artist_id,
+          },
+          bulk.settings,
+        );
+        const free = day.free.get(it.startMinute);
+        if (!free?.length) {
+          throw new BookingError(
+            `Sorry — the selected time for ${it.quoted.design.name} is no longer available. Please choose another slot.`,
+            "slot_taken",
+            409,
+          );
+        }
+        for (const aId of free) allCandidateArtists.add(aId);
+        const start = istToUtc(it.date, it.startMinute);
+        const end = new Date(start.getTime() + it.quoted.quote.duration_minutes * 60_000);
+        assignmentReqs.push({
+          key: it.raw.itemId,
+          date: it.date,
+          blockLoMs: start.getTime() - bufferMs,
+          blockHiMs: end.getTime() + bufferMs,
+          candidates: free,
+          limits: day.limits,
+        });
+      }
+
+      const loadByArtistAndDate = new Map<string, number>();
+      if (allCandidateArtists.size > 0 && involvedDates.size > 0) {
+        const loadRows = await q.query<{ artist_id: string; d: string; n: number }>(
+          `SELECT artist_id, to_char(((starts_at AT TIME ZONE 'UTC') + interval '330 minutes')::date, 'YYYY-MM-DD') AS d, count(*)::int AS n
+           FROM bookings
+           WHERE artist_id = ANY($1::uuid[])
+             AND to_char(((starts_at AT TIME ZONE 'UTC') + interval '330 minutes')::date, 'YYYY-MM-DD') = ANY($2::text[])
+             AND status NOT IN ('cancelled', 'expired', 'refunded')
+           GROUP BY artist_id, d`,
+          [[...allCandidateArtists], [...involvedDates]],
+        );
+        for (const r of loadRows) loadByArtistAndDate.set(`${r.artist_id}|${r.d}`, r.n);
+      }
+
+      const assigned = assignDistinctArtists(assignmentReqs, loadByArtistAndDate);
+      if (!assigned) {
+        throw new BookingError(
+          "Those designs need separate time slots because no combination of free artists is available at the exact same time.",
+          "slot_taken",
+          409,
+        );
+      }
+
+      const groupId = crypto.randomUUID();
+      const groupToken = bookingGroupAccessToken(groupId);
+      const groupCode = await uniqueBookingCode(q, "booking_groups", "BLK");
+      const holdUntil = new Date(Date.now() + bulk.settings.hold_minutes * 60_000);
+
+      await q.query(
+        `INSERT INTO booking_groups(id, code, access_token_hash, idempotency_key, customer_id, coupon_id,
+            subtotal_paise, discount_paise, fee_paise, tax_paise, total_paise, advance_paise)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          groupId,
+          groupCode,
+          sha256(groupToken),
+          idempotencyKey,
+          customer[0].id,
+          bulk.couponRow?.id ?? null,
+          bulk.subtotal_paise,
+          bulk.discount_paise,
+          bulk.fee_paise,
+          bulk.tax_paise,
+          bulk.total_paise,
+          bulk.advance_paise,
+        ],
+      );
+
+      const createdBookings: CreatedBooking[] = [];
+      for (const it of resolvedItems) {
+        const artistId = assigned.get(it.raw.itemId);
+        if (!artistId) throw new BookingError("Could not assign an artist for one of the designs.", "slot_taken", 409);
+        const created = await insertBookingRecord(q, {
+          idempotencyKey: null,
+          groupId,
+          customerId: customer[0].id,
+          designId: it.quoted.design.id,
+          artistId,
+          date: it.date,
+          startMinute: it.startMinute,
+          quote: it.quoted.quote,
+          address,
+          addressId,
+          city,
+          specialRequirements: it.raw.specialRequirements ?? "",
+          couponId: bulk.couponRow?.id ?? null,
+          bufferMinutes: bulk.settings.buffer_minutes,
+          holdUntil,
+        });
+        createdBookings.push(created);
+      }
+
+      return {
+        groupId,
+        groupCode,
+        groupToken,
+        advance_paise: bulk.advance_paise,
+        total_paise: bulk.total_paise,
+        hold_expires_at: holdUntil.toISOString(),
+        bookings: createdBookings,
+      };
+    });
+  } catch (e) {
+    if (isExclusionViolation(e)) throw new BookingError("Sorry — one of the selected slots was just taken. Please choose another time.", "slot_taken", 409);
     throw e;
   }
 }
@@ -297,6 +725,8 @@ async function insertItems(q: Queryable, bookingId: string, quote: Quote) {
 export interface BookingView {
   id: string;
   code: string;
+  group_id: string | null;
+  group_code: string | null;
   status: BookingStatus;
   starts_at: string;
   ends_at: string;
@@ -320,6 +750,7 @@ export interface BookingView {
   customer_name: string;
   customer_phone: string;
   customer_email: string | null;
+  design_id: string;
   design_slug: string;
   design_name: string;
   design_region: string;
@@ -334,14 +765,19 @@ export interface BookingView {
 }
 
 const VIEW_SELECT = `
-  SELECT b.id, b.code, b.status, b.starts_at, b.ends_at, b.duration_minutes, b.people_count, b.options, b.address_line,
+  SELECT b.id, b.code, b.group_id, bg.code AS group_code, b.status, b.starts_at, b.ends_at, b.duration_minutes, b.people_count, b.options, b.address_line,
          l.name AS locality, b.city, b.landmark, b.instructions, b.special_requirements, b.subtotal_paise, b.discount_paise,
          b.fee_paise, b.tax_paise, b.total_paise, b.advance_paise, b.hold_expires_at, b.created_at,
          c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
-         d.slug AS design_slug, d.name AS design_name, d.region AS design_region,
+         b.design_id, d.slug AS design_slug, d.name AS design_name, d.region AS design_region,
          COALESCE((SELECT jsonb_object_agg(a.kind, a.url) FROM design_assets a WHERE a.design_id = d.id), '{}'::jsonb) AS design_assets,
          b.artist_id, ar.name AS artist_name, ar.phone AS artist_phone,
-         COALESCE((SELECT sum(p.amount_paise) FROM payments p WHERE p.booking_id = b.id AND p.status IN ('captured', 'refunded', 'partially_refunded')), 0)::int AS paid_paise,
+         COALESCE(
+           NULLIF((SELECT sum(p.amount_paise) FROM payments p WHERE p.booking_id = b.id AND p.status IN ('captured', 'refunded', 'partially_refunded')), 0),
+           CASE WHEN b.group_id IS NOT NULL AND EXISTS (
+             SELECT 1 FROM payments gp WHERE gp.booking_group_id = b.group_id AND gp.status IN ('captured', 'refunded', 'partially_refunded')
+           ) THEN b.advance_paise ELSE 0 END
+         )::int AS paid_paise,
          COALESCE((SELECT sum(r.amount_paise) FROM refunds r WHERE r.booking_id = b.id AND r.status <> 'failed'), 0)::int AS refunded_paise,
          COALESCE((SELECT jsonb_agg(jsonb_build_object('kind', i.kind, 'label', i.label, 'amount_paise', i.amount_paise) ORDER BY i.sort) FROM booking_items i WHERE i.booking_id = b.id), '[]'::jsonb) AS items,
          EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) AS has_review
@@ -349,6 +785,7 @@ const VIEW_SELECT = `
   JOIN customers c ON c.id = b.customer_id
   JOIN designs d ON d.id = b.design_id
   JOIN localities l ON l.id = b.locality_id
+  LEFT JOIN booking_groups bg ON bg.id = b.group_id
   LEFT JOIN artists ar ON ar.id = b.artist_id`;
 
 export async function getBookingByToken(token: string, q?: Queryable): Promise<BookingView | null> {
@@ -362,6 +799,62 @@ export async function getBookingById(id: string, q?: Queryable): Promise<Booking
   const db = q ?? (await getDb());
   const rows = await db.query<BookingView>(`${VIEW_SELECT} WHERE b.id = $1`, [id]);
   return rows[0] ?? null;
+}
+
+export interface BulkGroupView {
+  id: string;
+  code: string;
+  subtotal_paise: number;
+  discount_paise: number;
+  fee_paise: number;
+  tax_paise: number;
+  total_paise: number;
+  advance_paise: number;
+  paid_paise: number;
+  hold_expires_at: string | null;
+  created_at: string;
+  customer_name: string;
+  customer_phone: string;
+  customer_email: string | null;
+  bookings: Array<BookingView & { token: string }>;
+}
+
+export async function getBookingGroupByToken(token: string, q?: Queryable): Promise<BulkGroupView | null> {
+  const db = q ?? (await getDb());
+  if (!token || token.length < 20) return null;
+  const grpRows = await db.query<{
+    id: string;
+    code: string;
+    subtotal_paise: number;
+    discount_paise: number;
+    fee_paise: number;
+    tax_paise: number;
+    total_paise: number;
+    advance_paise: number;
+    created_at: string;
+    customer_name: string;
+    customer_phone: string;
+    customer_email: string | null;
+    paid_paise: number;
+  }>(
+    `SELECT g.id, g.code, g.subtotal_paise, g.discount_paise, g.fee_paise, g.tax_paise, g.total_paise, g.advance_paise, g.created_at,
+            c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
+            COALESCE((SELECT sum(p.amount_paise) FROM payments p WHERE p.booking_group_id = g.id AND p.status IN ('captured', 'refunded', 'partially_refunded')), 0)::int AS paid_paise
+     FROM booking_groups g
+     JOIN customers c ON c.id = g.customer_id
+     WHERE g.access_token_hash = $1`,
+    [sha256(token)],
+  );
+  const g = grpRows[0];
+  if (!g) return null;
+
+  const children = await db.query<BookingView>(`${VIEW_SELECT} WHERE b.group_id = $1 ORDER BY b.starts_at, b.created_at`, [g.id]);
+  const hold = children.find((c) => c.status === "pending_payment" && c.hold_expires_at)?.hold_expires_at ?? null;
+  return {
+    ...g,
+    hold_expires_at: hold,
+    bookings: children.map((c) => ({ ...c, token: bookingAccessToken(c.id) })),
+  };
 }
 
 /** Refund amount a customer is entitled to if they cancel now, per the configured policy. */

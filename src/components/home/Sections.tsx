@@ -42,7 +42,7 @@ const SERVICES: { title: string; text: string; category: string; side: "palm" | 
 
 export function Services({ designs }: { designs: StudioDesign[] }) {
   return (
-    <section id="services" className="bg-blush/55 py-14 md:py-24" aria-labelledby="services-title">
+    <section id="services" className="bg-blush/55 py-12 md:py-16" aria-labelledby="services-title">
       <div className="container-v">
         <h2 id="services-title" className="text-4xl md:text-5xl">Services</h2>
         <ul className="mt-8 grid grid-cols-1 gap-px overflow-hidden rounded-[var(--radius-md)] border hairline bg-[var(--color-line)] sm:grid-cols-2 lg:grid-cols-4">
@@ -142,7 +142,7 @@ export function WhyVaishora() {
 
 export function ArtistShowcase({ artists }: { artists: PublicArtist[] }) {
   return (
-    <section className="container-v py-14 md:py-24" aria-labelledby="artists-title">
+    <section className="container-v pt-3 pb-8 sm:pt-4 sm:pb-10 md:pt-6 md:pb-12" aria-labelledby="artists-title">
       <div className="flex items-end justify-between gap-6">
         <div>
           <h2 id="artists-title" className="text-4xl md:text-5xl">Featured artists</h2>

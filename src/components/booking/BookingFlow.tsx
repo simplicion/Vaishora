@@ -20,7 +20,7 @@ import { CustomerLite, QuickProfile, SignInCard } from "./CheckoutAccount";
 import { AddressBook } from "@/components/address/AddressBook";
 import { addressText, type PickedAddress } from "@/components/address/AddressPicker";
 import { CustomSelect } from "@/components/ui/CustomSelect";
-import { payForBooking } from "@/lib/one-eighty/pay-booking";
+import { startBookingCheckout } from "@/lib/payments/razorpay-checkout";
 
 interface RuleLite {
   code: string;
@@ -147,6 +147,7 @@ export function BookingFlow({
   const [quoteError, setQuoteError] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [paymentPhase, setPaymentPhase] = useState<"opening" | "verifying">("opening");
   const [submitError, setSubmitError] = useState("");
   const idemKey = useRef<string>("");
   const draftKey = `vsh_booking_draft:${design.slug}`;
@@ -423,8 +424,14 @@ export function BookingFlow({
         if (json.code === "auth_required") setCustomer(null);
         throw new Error(json.error ?? "Could not create the booking");
       }
-      const outcome = await payForBooking(json.token);
-      router.push(`/booking/${json.token}?new=1${outcome === "captured" ? "" : "&pay=retry"}`);
+      const outcome = await startBookingCheckout(json.token, setPaymentPhase).catch(() => "cancelled" as const);
+      const query =
+        outcome === "captured" || outcome === "pending"
+          ? "?new=1"
+          : outcome === "verify_failed"
+            ? "?new=1&pay=verify_failed"
+            : "?new=1&pay=retry";
+      router.push(`/booking/${json.token}${query}`);
     } catch (e) {
       setSubmitError((e as Error).message);
       setSubmitting(false);
@@ -1165,7 +1172,7 @@ export function BookingFlow({
                 Back
               </button>
             )}
-            <div className="ml-auto flex items-center gap-3">
+            <div className="ml-auto flex items-center gap-2 sm:gap-3">
               {quote && <span className="text-sm font-semibold text-plum lg:hidden">{formatPaise(quote.total_paise)}</span>}
               {step === 0 ? (
                 <button type="button" className="btn btn-primary" onClick={next} disabled={!quote}>
@@ -1177,7 +1184,7 @@ export function BookingFlow({
                 </button>
               ) : (
                 <button type="button" className="btn btn-primary" onClick={submit} disabled={submitting || !quote || !customer?.profile_complete || !addr}>
-                  {submitting ? "Opening secure payment…" : `Pay ${quote ? formatPaise(quote.advance_paise) : ""} advance`}
+                  {submitting ? (paymentPhase === "verifying" ? "Confirming payment…" : "Opening secure payment…") : `Pay ${quote ? formatPaise(quote.advance_paise) : ""} advance`}
                 </button>
               )}
             </div>

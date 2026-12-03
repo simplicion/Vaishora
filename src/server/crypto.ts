@@ -15,13 +15,13 @@ export function safeEqual(a: string, b: string) {
   return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
 }
 
-/** Human-friendly booking reference, e.g. VSH-7K4Q2M (no 0/O/1/I). */
-export function bookingCode() {
+/** Human-friendly booking reference, e.g. VSH-7K4Q2M or BLK-7K4Q2M (no 0/O/1/I). */
+export function bookingCode(prefix = "VSH") {
   const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
   const bytes = crypto.randomBytes(6);
   let s = "";
   for (const b of bytes) s += alphabet[b % alphabet.length];
-  return `VSH-${s}`;
+  return `${prefix}-${s}`;
 }
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
