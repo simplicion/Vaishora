@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { LazyHandViewer3D } from "@/components/hand/LazyHandViewer3D";
-import { saveModelTextureAction, setRealisticLiveAction, setShow3DPreviewAction, type LabState } from "@/app/admin/realistic-actions";
+import {
+  saveModelTextureAction,
+  setArtist3DPreviewAction,
+  setRealisticLiveAction,
+  setShow3DPreviewAction,
+  type LabState,
+} from "@/app/admin/realistic-actions";
 
 type Assets = { palm?: string; back?: string; palm_photo?: string; back_photo?: string; model_front?: string; model_back?: string };
 export interface LabDesign {
@@ -63,39 +69,69 @@ function LiveSwitch({ live }: { live: boolean }) {
   );
 }
 
-function Global3DPreviewSwitch({ show3D }: { show3D: boolean }) {
-  const [state, action, pending] = useActionState<LabState, FormData>(setShow3DPreviewAction, null);
+function PreviewFeatureSwitch({
+  enabled,
+  actionFn,
+  title,
+  liveStatus,
+  hiddenStatus,
+  hideLabel,
+  showLabel,
+  liveHint,
+  hiddenHint,
+}: {
+  enabled: boolean;
+  actionFn: (s: LabState, f: FormData) => Promise<LabState>;
+  title: string;
+  liveStatus: string;
+  hiddenStatus: string;
+  hideLabel: string;
+  showLabel: string;
+  liveHint: string;
+  hiddenHint: string;
+}) {
+  const [state, action, pending] = useActionState<LabState, FormData>(actionFn, null);
   return (
     <form action={action} className="card space-y-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-sm text-muted">3D Photo & 3D Model on design pages</p>
-          <p className={`text-2xl font-semibold ${show3D ? "text-success" : "text-amber-800"}`}>
-            {show3D ? "Live on website" : "Hidden from customers"}
+          <p className="text-sm text-muted">{title}</p>
+          <p className={`text-2xl font-semibold ${enabled ? "text-success" : "text-amber-800"}`}>
+            {enabled ? liveStatus : hiddenStatus}
           </p>
         </div>
-        {show3D ? (
+        {enabled ? (
           <button name="state" value="off" className="btn btn-secondary border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100" disabled={pending}>
-            Hide 3D view from customers
+            {hideLabel}
           </button>
         ) : (
           <button name="state" value="on" className="btn btn-primary" disabled={pending}>
-            Make 3D view live
+            {showLabel}
           </button>
         )}
       </div>
-      <p className="text-xs text-muted">
-        {show3D
-          ? "Customers see the 3D hand view and the Photos/3D toggle on design pages. Click above to hide 3D photos and 3D models completely."
-          : "3D hand view and Photos/3D toggle are currently hidden from customers. Design pages show real photos and videos only."}
-      </p>
+      <p className="text-xs text-muted">{enabled ? liveHint : hiddenHint}</p>
       {state?.error && <p className="text-sm text-danger" role="alert">{state.error}</p>}
       {state?.ok && <p className="text-sm text-success" role="status">{state.ok}</p>}
     </form>
   );
 }
 
-export function RealisticLab({ designs, live, show3D = true, pendingReview, detector }: { designs: LabDesign[]; live: boolean; show3D?: boolean; pendingReview: number; detector: string | null }) {
+export function RealisticLab({
+  designs,
+  live,
+  show3D = true,
+  showArtist3D = true,
+  pendingReview,
+  detector,
+}: {
+  designs: LabDesign[];
+  live: boolean;
+  show3D?: boolean;
+  showArtist3D?: boolean;
+  pendingReview: number;
+  detector: string | null;
+}) {
   const [selected, setSelected] = useState<string | null>(designs[0]?.id ?? null);
   const [build, setBuild] = useState<Record<string, string>>({});
   const d = designs.find((x) => x.id === selected) ?? null;
@@ -133,8 +169,29 @@ export function RealisticLab({ designs, live, show3D = true, pendingReview, dete
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Global3DPreviewSwitch show3D={show3D} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <PreviewFeatureSwitch
+          enabled={show3D}
+          actionFn={setShow3DPreviewAction}
+          title="3D Photo & 3D Model on design pages"
+          liveStatus="Live on website"
+          hiddenStatus="Hidden from customers"
+          hideLabel="Hide 3D view from customers"
+          showLabel="Make 3D view live"
+          liveHint="Customers see the 3D hand view and the Photos/3D toggle on design pages. Click above to hide 3D photos and 3D models completely."
+          hiddenHint="3D hand view and Photos/3D toggle are currently hidden from customers. Design pages show real photos and videos only."
+        />
+        <PreviewFeatureSwitch
+          enabled={showArtist3D}
+          actionFn={setArtist3DPreviewAction}
+          title="3D previewer in Artist Portal"
+          liveStatus="Live for artists"
+          hiddenStatus="Hidden in Artist Portal"
+          hideLabel="Hide 3D previewer from artists"
+          showLabel="Enable 3D previewer"
+          liveHint="Artists see the “3D preview” tab when adding or editing designs. Click above to hide the 3D previewer from the Artist Portal."
+          hiddenHint="The “3D preview” tab is currently hidden in the Artist Portal. Artists see only “Photos & video”."
+        />
         <LiveSwitch live={live} />
       </div>
 

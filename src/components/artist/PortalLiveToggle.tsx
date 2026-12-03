@@ -65,12 +65,12 @@ export function PortalLiveToggle({ status, isPublished }: PortalLiveToggleProps)
         title={disabledReason}
         disabled={!isVerified || isPending}
         onClick={handleToggle}
-        className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-plum md:px-3 md:focus-visible:ring-plum md:focus-visible:ring-offset-ivory ${
+        className={`inline-flex min-h-10 items-center gap-2 rounded-full px-2.5 py-1 text-xs font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-plum md:px-3 md:focus-visible:ring-plum md:focus-visible:ring-offset-ivory ${
           !isVerified
-            ? "cursor-not-allowed border-white/15 bg-white/8 text-blush/70 opacity-65 md:border-plum/10 md:bg-blush/40 md:text-muted"
+            ? "cursor-not-allowed bg-white/8 text-blush/70 opacity-65 md:bg-blush/40 md:text-muted"
             : isLive
-              ? "cursor-pointer border-emerald-400/40 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/25 md:border-emerald-200 md:bg-emerald-50 md:text-emerald-800 md:hover:bg-emerald-100/70"
-              : "cursor-pointer border-white/20 bg-white/10 text-blush hover:bg-white/15 md:border-amber-200 md:bg-amber-50 md:text-amber-800 md:hover:bg-amber-100/70"
+              ? "cursor-pointer bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/25 md:bg-emerald-50 md:text-emerald-800 md:hover:bg-emerald-100/70"
+              : "cursor-pointer bg-white/10 text-blush hover:bg-white/15 md:bg-amber-50 md:text-amber-800 md:hover:bg-amber-100/70"
         } ${isPending ? "opacity-80" : "active:scale-95"}`}
       >
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">

@@ -2,60 +2,59 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LazyHandViewer3D } from "@/components/hand/LazyHandViewer3D";
-import { youTubeId } from "@/lib/youtube";
+import { useFeature } from "@/lib/features";
 
 type Side = "palm" | "back";
 type Assets = { palm?: string; back?: string; palm_photo?: string; back_photo?: string; model_front?: string; model_back?: string };
 
 /**
- * The media part of the artist's design form, with a Photos / 3D switch. Both panels stay mounted (the
- * form submits every input); only the visible one changes.
- *  - Photos: existing photos (server-rendered slot), new photo picker, optional YouTube video.
- *  - 3D: pick the clearest photo of one hand → the hand is detected in the browser, the photo is fitted
- *    to our 3D hand and the henna extracted → instant 3D preview. The results are attached to the form.
+ * The media part of the artist's design form, with an optional Photos / 3D switch. Both panels
+ * stay mounted (the form submits every input); only the visible one changes.
  */
-export function DesignMediaFields({ photos, existingAssets, region, videoUrl }: { photos: React.ReactNode; existingAssets: Assets; region: "palm" | "back" | "palm_back" | "feet"; videoUrl?: string | null }) {
+export function DesignMediaFields({
+  photos,
+  existingAssets,
+  region,
+  show3DPreview,
+}: {
+  photos: React.ReactNode;
+  existingAssets: Assets;
+  region: "palm" | "back" | "palm_back" | "feet";
+  show3DPreview?: boolean;
+}) {
+  const featureArtist3D = useFeature("artist_3d_preview");
+  const allow3D = show3DPreview !== undefined ? show3DPreview : featureArtist3D;
   const [tab, setTab] = useState<"photos" | "3d">("photos");
-  const [video, setVideo] = useState(videoUrl ?? "");
-  const vid = youTubeId(video);
+  const activeTab = allow3D ? tab : "photos";
   return (
     <section className="card p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl">Photos, video and 3D</h2>
-        <div className="inline-flex rounded-full bg-blush p-0.5 text-sm font-semibold" role="tablist" aria-label="Design media">
-          {(
-            [
-              ["photos", "Photos & video"],
-              ["3d", "3D preview"],
-            ] as const
-          ).map(([k, l]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-10 rounded-full px-4 ${tab === k ? "bg-plum text-ivory" : "text-plum"}`}>
-              {l}
-            </button>
-          ))}
-        </div>
+        <h2 className="text-xl">{allow3D ? "Photos & 3D" : "Photos"}</h2>
+        {allow3D && (
+          <div className="inline-flex rounded-full bg-blush p-0.5 text-sm font-semibold" role="tablist" aria-label="Design media">
+            {(
+              [
+                ["photos", "Photos"],
+                ["3d", "3D preview"],
+              ] as const
+            ).map(([k, l]) => (
+              <button key={k} type="button" role="tab" aria-selected={activeTab === k} onClick={() => setTab(k)} className={`min-h-10 rounded-full px-4 ${activeTab === k ? "bg-plum text-ivory" : "text-plum"}`}>
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div className={tab === "photos" ? "mt-4 space-y-4" : "hidden"} role="tabpanel">
+      <div className={activeTab === "photos" ? "mt-3" : "hidden"} role="tabpanel">
         {photos}
-        <div className="field">
-          <label htmlFor="video_url">
-            YouTube video <span className="font-normal text-muted">(optional, one video)</span>
-          </label>
-          <input id="video_url" name="video_url" type="url" inputMode="url" className="input" maxLength={300} value={video} onChange={(e) => setVideo(e.target.value)} placeholder="https://youtube.com/shorts/…" autoCapitalize="none" spellCheck={false} />
-          <p className={video && !vid ? "field-error" : "field-hint"}>
-            {video && !vid ? "This doesn’t look like a YouTube link." : "Plays silently on loop at the start of your design’s gallery; customers can tap for sound."}
-          </p>
-          {vid && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={`https://i.ytimg.com/vi/${vid}/mqdefault.jpg`} alt="Video thumbnail" className="mt-1 w-48 rounded-[var(--radius-sm)]" loading="lazy" />
-          )}
-        </div>
       </div>
 
-      <div className={tab === "3d" ? "mt-4" : "hidden"} role="tabpanel">
-        <ThreeDMaker existing={existingAssets} region={region} />
-      </div>
+      {allow3D && (
+        <div className={activeTab === "3d" ? "mt-4" : "hidden"} role="tabpanel">
+          <ThreeDMaker existing={existingAssets} region={region} />
+        </div>
+      )}
     </section>
   );
 }

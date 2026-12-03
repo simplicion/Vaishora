@@ -24,20 +24,52 @@ export async function setRealisticLiveAction(_: LabState, form: FormData): Promi
   }
 }
 
-/** Admin: show or hide the 3D photo / 3D model for customers on design pages (feature flag). */
-export async function setShow3DPreviewAction(_: LabState, form: FormData): Promise<LabState> {
+async function setPreviewFlag(
+  flag: "show_3d_preview" | "artist_3d_preview",
+  form: FormData,
+  messages: { on: string; off: string },
+  paths: Array<{ path: string; type?: "page" | "layout" }>,
+  invalidateCatalog = false,
+): Promise<LabState> {
   const user = await requireRole(["admin", "staff"]);
   try {
     const on = z.enum(["on", "off"]).parse(form.get("state")) === "on";
-    await setFeature(await getDb(), "show_3d_preview", on);
-    await audit(user.id, "feature_flag", "feature", "show_3d_preview", { on });
-    updateTag("catalog");
-    revalidatePath("/admin/designs/realistic");
-    revalidatePath("/designs");
-    return { ok: on ? "3D photo & 3D model is now live for customers." : "3D photo & 3D model is now hidden from customers." };
+    await setFeature(await getDb(), flag, on);
+    await audit(user.id, "feature_flag", "feature", flag, { on });
+    if (invalidateCatalog) updateTag("catalog");
+    for (const p of paths) {
+      if (p.type) revalidatePath(p.path, p.type);
+      else revalidatePath(p.path);
+    }
+    return { ok: on ? messages.on : messages.off };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Could not change the setting." };
   }
+}
+
+/** Admin: show or hide the 3D photo / 3D model for customers on design pages (feature flag). */
+export async function setShow3DPreviewAction(_: LabState, form: FormData): Promise<LabState> {
+  return setPreviewFlag(
+    "show_3d_preview",
+    form,
+    { on: "3D photo & 3D model is now live for customers.", off: "3D photo & 3D model is now hidden from customers." },
+    [{ path: "/admin/designs/realistic" }, { path: "/designs" }],
+    true,
+  );
+}
+
+/** Admin: show or hide the 3D previewer tab in the Artist Portal design form (feature flag). */
+export async function setArtist3DPreviewAction(_: LabState, form: FormData): Promise<LabState> {
+  return setPreviewFlag(
+    "artist_3d_preview",
+    form,
+    { on: "3D previewer is now live in the Artist Portal.", off: "3D previewer is now hidden from the Artist Portal." },
+    [
+      { path: "/admin/designs/realistic" },
+      { path: "/artist-portal/designs/new" },
+      { path: "/artist-portal/designs/[id]", type: "page" },
+    ],
+  );
 }
 
 /** Admin: store a 3D model texture built in the browser for a design that does not have one yet. */

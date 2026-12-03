@@ -147,12 +147,12 @@ async function Dashboard() {
       <section className="mt-5" aria-label="This month">
         <h2 className="sr-only">Your numbers</h2>
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <StatTile tone="plum" label="Available to withdraw" value={formatPaise(Math.max(0, bal.available_paise))} hint={bal.pending_payout_paise ? `${formatPaise(bal.pending_payout_paise)} payout in progress` : "Tap to request a payout"} href="/artist-portal/payouts" />
-          <StatTile label="Earned this month" value={formatPaise(stats.month_net_paise)} hint={`${formatPaise(stats.month_gross_paise)} in bookings`} />
-          <StatTile label="Orders this month" value={String(stats.month_orders)} hint={`${stats.month_completed} completed`} href="/artist-portal/orders" />
-          <StatTile label="Upcoming" value={String(stats.upcoming)} hint={stats.awaiting_response ? `${stats.awaiting_response} awaiting your reply` : "confirmed bookings"} href="/artist-portal/orders?tab=upcoming" />
-          <StatTile label="Total earned" value={formatPaise(bal.lifetime_net_paise)} hint={`${formatPaise(bal.cash_collected_paise)} collected in cash · ${formatPaise(bal.paid_out_paise)} paid out`} />
-          <StatTile label="Rating" value={stats.rating != null ? `${stats.rating} / 5` : "—"} hint={stats.review_count ? `${stats.review_count} reviews` : "no reviews yet"} />
+          <StatTile tone="plum" label="Withdrawable" value={formatPaise(Math.max(0, bal.available_paise))} hint={bal.pending_payout_paise ? `${formatPaise(bal.pending_payout_paise)} pending` : undefined} href="/artist-portal/payouts" />
+          <StatTile label="This month" value={formatPaise(stats.month_net_paise)} />
+          <StatTile label="Month orders" value={String(stats.month_orders)} href="/artist-portal/orders" />
+          <StatTile label="Upcoming" value={String(stats.upcoming)} hint={stats.awaiting_response ? `${stats.awaiting_response} pending` : undefined} href="/artist-portal/orders?tab=upcoming" />
+          <StatTile label="Total earned" value={formatPaise(bal.lifetime_net_paise)} />
+          <StatTile label="Rating" value={stats.rating != null ? `${stats.rating} ★` : "—"} hint={stats.review_count ? `${stats.review_count} reviews` : undefined} />
         </div>
         {bal.available_paise < 0 && (
           <p className="mt-3 text-sm text-muted">

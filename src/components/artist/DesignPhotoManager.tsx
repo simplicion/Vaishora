@@ -1,39 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, useId } from "react";
-
-const MAX_EDGE = 1800;
-const QUALITY = 0.85;
-
-/** Downscales a photo to ≤1800px JPEG in the browser so uploads stay small and fast. */
-async function compress(file: File): Promise<File> {
-  if (
-    !/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type) &&
-    !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)
-  )
-    return file;
-  try {
-    const bmp = await createImageBitmap(file, {
-      imageOrientation: "from-image",
-    } as ImageBitmapOptions);
-    const scale = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
-    if (scale === 1 && file.size < 900_000 && file.type !== "image/heic") return file;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * scale);
-    canvas.height = Math.round(bmp.height * scale);
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    bmp.close();
-    const blob = await new Promise<Blob | null>((r) =>
-      canvas.toBlob(r, "image/jpeg", QUALITY)
-    );
-    if (!blob) return file;
-    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", {
-      type: "image/jpeg",
-    });
-  } catch {
-    return file;
-  }
-}
+import {
+  formatFileSize,
+  MAX_DESIGN_PHOTOS,
+  MAX_IMAGE_MB,
+  prepareImageFiles,
+} from "@/lib/image-upload";
 
 export type DesignPhotoItem =
   | { id: string; type: "existing"; url: string }
@@ -42,15 +15,17 @@ export type DesignPhotoItem =
 interface DesignPhotoManagerProps {
   initialPhotos?: Array<{ id: string; url: string }>;
   max?: number;
+  maxMb?: number;
   label?: string;
   hint?: string;
 }
 
 export function DesignPhotoManager({
   initialPhotos = [],
-  max = 8,
-  label = "Design photos",
-  hint = "The first photo is your cover image shown on cards. Drag photos or click “Make Cover” to set the cover shot.",
+  max = MAX_DESIGN_PHOTOS,
+  maxMb = MAX_IMAGE_MB,
+  label = "",
+  hint = "",
 }: DesignPhotoManagerProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -72,7 +47,9 @@ export function DesignPhotoManager({
 
   // Revoke object URLs when removed or on unmount
   const itemsRef = useRef(items);
-  itemsRef.current = items;
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
   useEffect(() => {
     return () => {
       itemsRef.current.forEach((item) => {
@@ -114,30 +91,24 @@ export function DesignPhotoManager({
   async function handleFiles(fileList: FileList | File[]) {
     setError("");
     const availableSlots = max - items.length;
-    if (availableSlots <= 0) {
-      setError(`You have already added the maximum of ${max} photos.`);
-      return;
-    }
-
-    const selected = Array.from(fileList);
-    if (selected.length > availableSlots) {
-      setError(
-        `Only ${availableSlots} more photo${availableSlots > 1 ? "s" : ""} could be added (max ${max}).`
-      );
-    }
-
-    const toProcess = selected.slice(0, availableSlots);
     setBusy(true);
     try {
-      const compressed = await Promise.all(toProcess.map(compress));
-      const newItems: DesignPhotoItem[] = compressed.map((f) => ({
-        id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
-        type: "new",
-        file: f,
-        previewUrl: URL.createObjectURL(f),
-      }));
-
-      setItems((prev) => [...prev, ...newItems]);
+      const { files, error: prepError } = await prepareImageFiles(
+        fileList,
+        availableSlots,
+        max,
+        maxMb * 1024 * 1024,
+      );
+      if (prepError) setError(prepError);
+      if (files.length > 0) {
+        const newItems: DesignPhotoItem[] = files.map((f) => ({
+          id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+          type: "new",
+          file: f,
+          previewUrl: URL.createObjectURL(f),
+        }));
+        setItems((prev) => [...prev, ...newItems]);
+      }
     } catch {
       setError("Failed to prepare one or more photos. Please try again.");
     } finally {
@@ -156,11 +127,10 @@ export function DesignPhotoManager({
   }
 
   function handleDropZoneDrop(e: React.DragEvent) {
-    e.preventDefault();
     setIsDropZoneOver(false);
-    if (e.dataTransfer.files?.length) {
-      handleFiles(e.dataTransfer.files);
-    }
+    if (!e.dataTransfer.files?.length) return;
+    e.preventDefault();
+    handleFiles(e.dataTransfer.files);
   }
 
   function removeItem(index: number) {
@@ -246,59 +216,58 @@ export function DesignPhotoManager({
   const coverExisting = items[0]?.type === "existing" ? items[0].url : "";
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <label htmlFor={`file-${inputId}`} className="text-base font-semibold text-plum-ink">
-          {label}
-        </label>
-        <span className="text-xs font-medium text-muted">
-          {items.length} of {max} photos added
-        </span>
-      </div>
+    <div
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setIsDropZoneOver(true);
+        }
+      }}
+      onDragLeave={() => setIsDropZoneOver(false)}
+      onDrop={handleDropZoneDrop}
+      className={`space-y-3 rounded-[var(--radius-md)] transition-colors ${isDropZoneOver ? "bg-blush/40 ring-2 ring-plum/30 p-2 -m-2" : ""}`}
+    >
+      {/* Compact upload header bar right above the photo previewer */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          {label && (
+            <label htmlFor={`file-${inputId}`} className="block text-sm font-semibold text-plum-ink">
+              {label}
+            </label>
+          )}
+          <p className="text-xs text-muted">
+            {items.length}/{max} photos · Max {maxMb} MB per image
+          </p>
+        </div>
 
-      {/* Single Unified Dropzone / Upload Box */}
-      {items.length < max && (
-        <label
-          htmlFor={`file-${inputId}`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDropZoneOver(true);
-          }}
-          onDragLeave={() => setIsDropZoneOver(false)}
-          onDrop={handleDropZoneDrop}
-          className={`flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[var(--radius-md)] border-2 border-dashed px-4 py-5 text-center transition-all ${
-            isDropZoneOver
-              ? "border-plum bg-blush shadow-inner scale-[1.01]"
-              : "border-rose-deep/40 bg-blush/30 hover:border-plum hover:bg-blush/60"
-          }`}
-        >
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blush text-plum shadow-xs">
+        {items.length < max && (
+          <label
+            htmlFor={`file-${inputId}`}
+            title={busy ? "Optimizing photos…" : "Upload photos"}
+            aria-label={busy ? "Optimizing photos…" : "Upload photos"}
+            className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-plum/25 bg-blush/50 px-3 text-xs font-semibold text-plum transition-colors hover:border-plum hover:bg-blush ${
+              busy ? "pointer-events-none opacity-60" : ""
+            }`}
+          >
             <svg
-              width="24"
-              height="24"
+              width="16"
+              height="16"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.8"
+              strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden
             >
-              <rect x="3" y="5" width="18" height="15" rx="2" />
-              <circle cx="12" cy="12.5" r="3.5" />
-              <path d="M8 5l1.5-2h5L16 5" />
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
             </svg>
-          </div>
-          <div>
-            <p className="font-semibold text-plum text-sm sm:text-base">
-              {busy ? "Preparing and compressing photos…" : "Take or choose photos"}
-            </p>
-            <p className="mt-0.5 text-xs text-muted">
-              Click to browse or drag & drop. The first photo will be your cover image.
-            </p>
-          </div>
-        </label>
-      )}
+            <span>{busy ? "Optimizing…" : "Upload"}</span>
+          </label>
+        )}
+      </div>
 
       {/* Hidden file input for native file selection */}
       <input
@@ -398,6 +367,12 @@ export function DesignPhotoManager({
                         <line x1="6" y1="6" x2="18" y2="18" />
                       </svg>
                     </button>
+
+                    {item.type === "new" && (
+                      <span className="absolute right-2 bottom-2 z-10 rounded-full bg-plum-ink/75 px-2 py-0.5 text-[10px] font-medium text-ivory tabular-nums backdrop-blur-xs">
+                        {formatFileSize(item.file.size)}
+                      </span>
+                    )}
                   </div>
 
                   {/* Card Controls Footer */}

@@ -1,39 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-
-const MAX_EDGE = 1800;
-const QUALITY = 0.85;
-
-/** Downscales a phone photo to ≤1800px JPEG in the browser so uploads stay small and fast. */
-async function compress(file: File): Promise<File> {
-  if (
-    !/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type) &&
-    !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)
-  )
-    return file;
-  try {
-    const bmp = await createImageBitmap(file, {
-      imageOrientation: "from-image",
-    } as ImageBitmapOptions);
-    const scale = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
-    if (scale === 1 && file.size < 900_000 && file.type !== "image/heic") return file;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * scale);
-    canvas.height = Math.round(bmp.height * scale);
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    bmp.close();
-    const blob = await new Promise<Blob | null>((r) =>
-      canvas.toBlob(r, "image/jpeg", QUALITY)
-    );
-    if (!blob) return file;
-    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", {
-      type: "image/jpeg",
-    });
-  } catch {
-    return file;
-  }
-}
+import { MAX_IMAGE_BYTES, prepareImageFiles } from "@/lib/image-upload";
 
 interface SelectedFile {
   id: string;
@@ -84,7 +52,9 @@ export function PhotoInput({
 
   // Clean up object URLs on change or unmount
   const filesRef = useRef(selectedFiles);
-  filesRef.current = selectedFiles;
+  useEffect(() => {
+    filesRef.current = selectedFiles;
+  }, [selectedFiles]);
   useEffect(() => {
     return () => {
       filesRef.current.forEach((it) => URL.revokeObjectURL(it.previewUrl));
@@ -108,27 +78,24 @@ export function PhotoInput({
   async function addFiles(fileList: FileList | File[]) {
     setError("");
     const availableSlots = multiple ? max - selectedFiles.length : 1;
-    if (availableSlots <= 0) {
-      setError(`You can select up to ${max} photos.`);
-      return;
-    }
-
-    const chosen = Array.from(fileList);
-    if (multiple && chosen.length > availableSlots) {
-      setError(`Only ${availableSlots} more photo${availableSlots > 1 ? "s" : ""} were added (limit: ${max}).`);
-    }
-
-    const toProcess = multiple ? chosen.slice(0, availableSlots) : chosen.slice(0, 1);
     setBusy(true);
     try {
-      const compressed = await Promise.all(toProcess.map(compress));
-      const newItems: SelectedFile[] = compressed.map((f) => ({
-        id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
-        file: f,
-        previewUrl: URL.createObjectURL(f),
-      }));
+      const { files, error: prepError } = await prepareImageFiles(
+        fileList,
+        availableSlots,
+        multiple ? max : 1,
+        MAX_IMAGE_BYTES,
+      );
+      if (prepError) setError(prepError);
+      if (files.length > 0) {
+        const newItems: SelectedFile[] = files.map((f) => ({
+          id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+          file: f,
+          previewUrl: URL.createObjectURL(f),
+        }));
 
-      setSelectedFiles((prev) => (multiple ? [...prev, ...newItems] : newItems));
+        setSelectedFiles((prev) => (multiple ? [...prev, ...newItems] : newItems));
+      }
     } catch {
       setError("Failed to process selected photos.");
     } finally {

@@ -232,7 +232,12 @@ const designSchema = z.object({
   supported_placements: z.array(z.enum(PLACEMENT_CODES)).min(1, "Select at least one applying area"),
   description: z.string().min(20, "Describe the design in at least 20 characters").max(1500),
   includes: z.string().max(300),
-  video_url: z.string().max(300).refine((v) => !v || !!youTubeId(v), "Paste a YouTube link (youtube.com or youtu.be)"),
+  video_url: z
+    .string()
+    .max(300)
+    .optional()
+    .default("")
+    .refine((v) => !v || !!youTubeId(v), "Paste a YouTube link (youtube.com or youtu.be)"),
 });
 
 /**
@@ -324,7 +329,7 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
       finalPhotos = coverUrl ? [coverUrl, ...kept, ...urls] : [...kept, ...urls];
     }
     if (!finalPhotos.length) return { error: "Add at least one photo for this design. The first photo will be used as the cover." };
-    if (finalPhotos.length > 8) return { error: "A design can have up to 8 photos, including the cover." };
+    if (finalPhotos.length > 10) return { error: "A design can have up to 10 photos, including the cover." };
 
     const snap: DesignSnapshot = {
       name: d.name,
@@ -336,7 +341,7 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
       complexity: "moderate",
       duration_minutes: 60,
       base_price_paise: basePricePaise,
-      video_url: d.video_url || null,
+      video_url: d.video_url || base?.video_url || null,
       photos: finalPhotos, // first = cover (card image)
       assets,
     };

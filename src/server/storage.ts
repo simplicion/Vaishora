@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 // Production: Supabase Storage (public bucket) when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set.
 // Development: public/uploads on the local disk (not persistent on serverless hosts).
 
-const MAX_BYTES = 6 * 1024 * 1024; // the portal compresses phone photos in the browser first
+const MAX_BYTES = 10 * 1024 * 1024; // the portal compresses photos cleanly in the browser first
 
 export class UploadError extends Error {}
 
@@ -24,7 +24,7 @@ function sniff(buf: Buffer): { ext: string; type: string } | null {
  */
 export async function storeImage(file: File, folder: "designs" | "portfolio" | "artists" | "captures", opts: { requireAlpha?: boolean } = {}): Promise<string> {
   if (!file || file.size === 0) throw new UploadError("Choose an image to upload.");
-  if (file.size > MAX_BYTES) throw new UploadError("Images must be 6 MB or smaller.");
+  if (file.size > MAX_BYTES) throw new UploadError("Images must be 10 MB or smaller.");
   const buf = Buffer.from(await file.arrayBuffer());
   const kind = sniff(buf);
   if (!kind) throw new UploadError("Upload a PNG, WebP or JPEG image.");

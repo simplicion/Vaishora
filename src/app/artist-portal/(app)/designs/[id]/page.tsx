@@ -7,6 +7,7 @@ import { requireArtist } from "@/server/artist-auth";
 import { getDb } from "@/server/db";
 import { getArtistDesign } from "@/server/artist-portal";
 import { cachedBundleRules, cachedCategories, cachedPlacementRates, cachedSettings } from "@/server/cached";
+import { getFeatures } from "@/server/features";
 import { DesignForm } from "@/components/artist/DesignForm";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { PageHeader, reviewBadge } from "@/components/artist/ui";
@@ -22,12 +23,14 @@ async function EditDesign({ params, searchParams }: { params: Promise<{ id: stri
   const a = await requireArtist({ active: true });
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [d, categories, rates, bundles, settings] = await Promise.all([
-    getArtistDesign(await getDb(), a.id, id),
+  const db = await getDb();
+  const [d, categories, rates, bundles, settings, features] = await Promise.all([
+    getArtistDesign(db, a.id, id),
     cachedCategories(),
     cachedPlacementRates(),
     cachedBundleRules(),
     cachedSettings(),
+    getFeatures(db),
   ]);
   if (!d) notFound();
   const message = sp.submitted
@@ -97,6 +100,7 @@ async function EditDesign({ params, searchParams }: { params: Promise<{ id: stri
         marginBp={settings.platform_margin_bp}
         advancePercent={settings.advance_percent}
         design={d}
+        show3DPreview={features.artist_3d_preview}
       />
       <section className="mt-8 border-t hairline pt-5">
         <h2 className="text-xl">Remove design</h2>

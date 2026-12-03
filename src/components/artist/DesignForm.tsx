@@ -207,6 +207,7 @@ export function DesignForm({
   categories,
   rates,
   design,
+  show3DPreview,
 }: {
   action: (s: ActionState, f: FormData) => Promise<ActionState>;
   categories: CategoryOption[];
@@ -215,6 +216,7 @@ export function DesignForm({
   marginBp?: number;
   advancePercent?: number;
   design?: ArtistDesign;
+  show3DPreview?: boolean;
 }) {
   const d = design;
   const initialCategory = d?.category_slug ?? categories[0]?.slug ?? "";
@@ -268,13 +270,13 @@ export function DesignForm({
       <DesignMediaFields
         existingAssets={d?.assets ?? {}}
         region={derivedRegion}
-        videoUrl={d?.video_url}
+        show3DPreview={show3DPreview}
         photos={
           <DesignPhotoManager
             initialPhotos={d?.photos.map((p) => ({ id: p.id, url: p.url })) ?? []}
-            max={8}
-            label={d ? "Design photos" : "Upload design photos"}
-            hint="The first photo is your cover image shown on cards and search results. Drag photos or click “Make Cover” to choose the cover shot."
+            max={10}
+            label=""
+            hint=""
           />
         }
       />

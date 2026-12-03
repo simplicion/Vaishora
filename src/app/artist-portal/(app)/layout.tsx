@@ -69,11 +69,8 @@ async function Shell({ children }: { children: React.ReactNode }) {
             <img src="/brand/emblem.png" alt="" className="h-7 w-auto" />
             <span className="font-display text-xl">Artist</span>
           </Link>
-          <div className="ml-auto flex items-center gap-2.5 sm:gap-3">
+          <div className="ml-auto flex items-center">
             <PortalLiveToggle status={a.status} isPublished={a.is_published} />
-            <Link href="/artist-portal/profile" className="flex min-h-11 items-center md:hidden" aria-label="Your profile">
-              {avatar("h-9 w-9")}
-            </Link>
           </div>
         </div>
       </header>

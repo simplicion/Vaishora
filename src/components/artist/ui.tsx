@@ -21,12 +21,12 @@ export function PageHeader({ title, subtitle, back, action }: { title: string; s
 export function StatTile({ label, value, hint, href, tone = "plain" }: { label: string; value: string; hint?: string; href?: string; tone?: "plain" | "plum" }) {
   const body = (
     <>
-      <p className={`text-[11px] leading-snug sm:text-xs ${tone === "plum" ? "text-blush" : "text-muted"}`}>{label}</p>
+      <p className={`truncate text-[11px] leading-snug sm:text-xs ${tone === "plum" ? "text-blush" : "text-muted"}`}>{label}</p>
       <p className={`mt-1 text-[1.15rem] font-semibold tabular-nums leading-tight sm:text-2xl ${tone === "plum" ? "text-ivory" : "text-plum"}`}>{value}</p>
-      {hint && <p className={`mt-0.5 text-[11px] leading-snug sm:text-xs ${tone === "plum" ? "text-blush/90" : "text-muted"}`}>{hint}</p>}
+      {hint && <p className={`mt-0.5 truncate text-[11px] leading-snug sm:text-xs ${tone === "plum" ? "text-blush/90" : "text-muted"}`}>{hint}</p>}
     </>
   );
-  const cls = `block min-w-0 rounded-[var(--radius-md)] p-3 sm:p-4 ${tone === "plum" ? "bg-plum text-ivory hover:brightness-105" : "card card-interactive"}`;
+  const cls = `block min-w-0 rounded-[var(--radius-md)] p-2.5 sm:p-4 ${tone === "plum" ? "bg-plum text-ivory hover:brightness-105" : "card card-interactive"}`;
   return href ? (
     <Link href={href} className={`${cls} transition-all`}>
       {body}

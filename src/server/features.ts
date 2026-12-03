@@ -6,11 +6,14 @@ import { getDb, Queryable } from "./db";
 //                the admin Realistic 3D page; customers see the 3D model only.
 //   show_3d_preview: show the 3D photo / 3D model viewer on design pages for customers. When off, customers only
 //                    see real photos and videos.
+//   artist_3d_preview: show the "3D preview" tab and maker in the Artist Portal (Add/Edit design). When off, artists
+//                      only see Photos & video.
 export interface Features {
   realistic3d: boolean;
   show_3d_preview: boolean;
+  artist_3d_preview: boolean;
 }
-export const DEFAULT_FEATURES: Features = { realistic3d: false, show_3d_preview: true };
+export const DEFAULT_FEATURES: Features = { realistic3d: false, show_3d_preview: true, artist_3d_preview: true };
 
 export async function getFeatures(q?: Queryable): Promise<Features> {
   const db = q ?? (await getDb());

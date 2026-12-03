@@ -7,8 +7,9 @@ import { useSyncExternalStore } from "react";
 export interface Features {
   realistic3d: boolean;
   show_3d_preview: boolean;
+  artist_3d_preview: boolean;
 }
-const OFF: Features = { realistic3d: false, show_3d_preview: true };
+const OFF: Features = { realistic3d: false, show_3d_preview: true, artist_3d_preview: true };
 let current: Features = OFF;
 let started = false;
 const subs = new Set<() => void>();
