@@ -56,7 +56,6 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
       </div>
     );
   if (sp.next && nextPath !== "/account") redirect(nextPath);
-  const tab = sp.tab === "past" ? "past" : "upcoming";
   const q = (sp.q ?? "").trim().slice(0, 60);
   const db = await getDb();
   const params: unknown[] = [me.id, UPCOMING];
@@ -65,24 +64,82 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
     params.push(`%${q}%`);
     search = ` AND (b.code ILIKE $3 OR COALESCE(bg.code, '') ILIKE $3 OR d.name ILIKE $3 OR l.name ILIKE $3 OR b.address_line ILIKE $3)`;
   }
-  const where =
-    tab === "upcoming" ? `b.status = ANY($2::text[]) AND b.starts_at > now() - interval '6 hours'` : `NOT (b.status = ANY($2::text[]) AND b.starts_at > now() - interval '6 hours')`;
+  type BookingRow = {
+    id: string;
+    code: string;
+    group_code: string | null;
+    status: BookingStatus;
+    starts_at: string;
+    design: string;
+    total_paise: number;
+    locality: string;
+    artist: string | null;
+    photo: string | null;
+    can_rate: boolean;
+    is_upcoming: boolean;
+  };
   const [rows, counts] = await Promise.all([
-    db.query<{ id: string; code: string; group_code: string | null; status: BookingStatus; starts_at: string; design: string; total_paise: number; locality: string; artist: string | null; photo: string | null; can_rate: boolean }>(
+    db.query<BookingRow>(
       `SELECT b.id, b.code, bg.code AS group_code, b.status, b.starts_at, d.name AS design, b.total_paise, l.name AS locality, a.name AS artist,
               ((${REVIEW_ALLOWED_SQL}) AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id)) AS can_rate,
-              (SELECT p.url FROM design_photos p WHERE p.design_id = d.id ORDER BY p.sort LIMIT 1) AS photo
+              (SELECT p.url FROM design_photos p WHERE p.design_id = d.id ORDER BY p.sort LIMIT 1) AS photo,
+              (b.status = ANY($2::text[]) AND b.starts_at > now() - interval '6 hours') AS is_upcoming
        FROM bookings b JOIN designs d ON d.id = b.design_id JOIN localities l ON l.id = b.locality_id LEFT JOIN artists a ON a.id = b.artist_id LEFT JOIN booking_groups bg ON bg.id = b.group_id
-       WHERE b.customer_id = $1 AND b.status <> 'expired' AND ${where}${search}
-       ORDER BY b.starts_at ${tab === "upcoming" ? "ASC" : "DESC"} LIMIT 100`,
+       WHERE b.customer_id = $1 AND b.status <> 'expired'${search}
+       ORDER BY b.starts_at DESC LIMIT 100`,
       params,
     ),
-    db.query<{ upcoming: number; tickets: number }>(
-      `SELECT (SELECT count(*)::int FROM bookings WHERE customer_id = $1 AND status = ANY($2::text[]) AND starts_at > now() - interval '6 hours') AS upcoming,
-              (SELECT count(*)::int FROM support_tickets WHERE customer_id = $1 AND status = 'awaiting_reply') AS tickets`,
-      [me.id, UPCOMING],
+    db.query<{ tickets: number }>(
+      `SELECT (SELECT count(*)::int FROM support_tickets WHERE customer_id = $1 AND status = 'awaiting_reply') AS tickets`,
+      [me.id],
     ),
   ]);
+
+  const upcomingRows = rows.filter((r) => r.is_upcoming).sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
+  const pastRows = rows.filter((r) => !r.is_upcoming);
+
+  const renderList = (list: BookingRow[]) => (
+    <ul className="mt-3 space-y-3">
+      {list.map((b) => (
+        <li key={b.id} className="space-y-1">
+          <Link href={`/booking/${bookingAccessToken(b.id)}`} className="card flex items-center gap-3 p-3 hover:border-rose sm:p-4">
+            {b.photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={b.photo} alt="" loading="lazy" className="h-16 w-16 flex-none rounded-[var(--radius-sm)] object-cover" />
+            ) : (
+              <span className="grid h-16 w-16 flex-none place-items-center rounded-[var(--radius-sm)] bg-blush text-center text-xs font-semibold text-plum">
+                {formatIstDate(b.starts_at).split(" ").slice(0, 2).join(" ")}
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold text-plum-ink">{b.design}</span>
+              <span className="block text-sm text-muted">
+                {formatIstDate(b.starts_at)}, {formatIstTime(b.starts_at)} · {b.locality}
+              </span>
+              <span className="block text-xs text-muted">
+                {b.code}
+                {b.group_code ? ` · Order ${b.group_code}` : ""}
+                {b.artist ? ` · ${b.artist}` : ""}
+              </span>
+            </span>
+            <span className="flex-none text-right text-sm">
+              <span className="block font-semibold text-plum">{formatPaise(b.total_paise)}</span>
+              <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${tone(b.status)}`}>{STATUS_LABEL[b.status]}</span>
+            </span>
+          </Link>
+          {b.can_rate && (
+            <Link href={`/review/${bookingAccessToken(b.id)}`} className="flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] bg-gold/20 text-sm font-semibold text-henna">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="text-gold" aria-hidden>
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+              <span>Rate {b.artist ? b.artist.split(" ")[0] : "your artist"}</span>
+            </Link>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <AccountShell customer={me} tab="bookings" badge={{ support: counts[0].tickets }}>
       {sp.applied && (
@@ -93,71 +150,23 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
           </p>
         </div>
       )}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="inline-grid w-full grid-cols-2 rounded-full bg-blush p-0.5 text-center text-sm font-semibold sm:w-auto" role="tablist" aria-label="Bookings">
-          {(
-            [
-              ["upcoming", `Upcoming${counts[0].upcoming ? ` (${counts[0].upcoming})` : ""}`],
-              ["past", "Past"],
-            ] as const
-          ).map(([k, l]) => (
-            <Link key={k} href={`/account?tab=${k}${q ? `&q=${encodeURIComponent(q)}` : ""}`} role="tab" aria-selected={tab === k} className={`min-h-10 rounded-full px-4 leading-10 ${tab === k ? "bg-plum text-ivory" : "text-plum"}`}>
-              {l}
-            </Link>
-          ))}
-        </div>
-        <form role="search" className="flex w-full min-w-0 gap-2 sm:flex-1" action="/account">
-          <input type="hidden" name="tab" value={tab} />
-          <label htmlFor="bq" className="sr-only">
-            Search bookings
-          </label>
-          <input id="bq" name="q" type="search" enterKeyHint="search" defaultValue={q} placeholder="Booking ID, design or area" className="input min-h-10 min-w-0 flex-1 py-2" />
-          <button className="btn btn-secondary btn-sm flex-none">Search</button>
-        </form>
-      </div>
-      <ul className="mt-4 space-y-3">
-        {rows.map((b) => (
-          <li key={b.id} className="space-y-1">
-            <Link href={`/booking/${bookingAccessToken(b.id)}`} className="card flex items-center gap-3 p-3 hover:border-rose sm:p-4">
-              {b.photo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={b.photo} alt="" loading="lazy" className="h-16 w-16 flex-none rounded-[var(--radius-sm)] object-cover" />
-              ) : (
-                <span className="grid h-16 w-16 flex-none place-items-center rounded-[var(--radius-sm)] bg-blush text-center text-xs font-semibold text-plum">
-                  {formatIstDate(b.starts_at).split(" ").slice(0, 2).join(" ")}
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold text-plum-ink">{b.design}</span>
-                <span className="block text-sm text-muted">
-                  {formatIstDate(b.starts_at)}, {formatIstTime(b.starts_at)} · {b.locality}
-                </span>
-                <span className="block text-xs text-muted">
-                  {b.code}
-                  {b.group_code ? ` · Order ${b.group_code}` : ""}
-                  {b.artist ? ` · ${b.artist}` : ""}
-                </span>
-              </span>
-              <span className="flex-none text-right text-sm">
-                <span className="block font-semibold text-plum">{formatPaise(b.total_paise)}</span>
-                <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${tone(b.status)}`}>{STATUS_LABEL[b.status]}</span>
-              </span>
-            </Link>
-            {b.can_rate && (
-              <Link href={`/review/${bookingAccessToken(b.id)}`} className="flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] bg-gold/20 text-sm font-semibold text-henna">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="text-gold" aria-hidden>
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                </svg>
-                <span>Rate {b.artist ? b.artist.split(" ")[0] : "your artist"}</span>
-              </Link>
-            )}
-          </li>
-        ))}
-        {!rows.length && (
-          <li className="card p-6 text-center text-muted">
+      <form role="search" className="flex w-full min-w-0 gap-2" action="/account">
+        <label htmlFor="bq" className="sr-only">
+          Search bookings
+        </label>
+        <input id="bq" name="q" type="search" enterKeyHint="search" defaultValue={q} placeholder="Booking ID, design or area" className="input min-h-10 min-w-0 flex-1 py-2" />
+        <button className="btn btn-secondary btn-sm flex-none">Search</button>
+      </form>
+
+      <section className="mt-5">
+        <h2 className="text-xl text-plum">Upcoming bookings</h2>
+        {upcomingRows.length > 0 ? (
+          renderList(upcomingRows)
+        ) : (
+          <div className="mt-3 card p-6 text-center text-muted">
             {q ? (
-              <>No bookings match “{q}”.</>
-            ) : tab === "upcoming" ? (
+              <>No upcoming bookings match “{q}”.</>
+            ) : (
               <>
                 No upcoming bookings.{" "}
                 <Link href="/designs" className="link">
@@ -165,12 +174,21 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
                 </Link>
                 .
               </>
-            ) : (
-              "No past bookings yet."
             )}
-          </li>
+          </div>
         )}
-      </ul>
+      </section>
+
+      {(pastRows.length > 0 || !!q) && (
+        <section className="mt-8">
+          <h2 className="text-xl text-plum">Past bookings</h2>
+          {pastRows.length > 0 ? (
+            renderList(pastRows)
+          ) : (
+            <div className="mt-3 card p-6 text-center text-muted">No past bookings match “{q}”.</div>
+          )}
+        </section>
+      )}
       <p className="mt-6 text-sm text-muted">
         Need help with a booking?{" "}
         <Link href="/account/support" className="link">

@@ -46,7 +46,7 @@ export async function AccountShell({
 
   return (
     <div className="container-v max-w-3xl pt-5 pb-10 md:py-10">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div className="flex min-w-0 flex-1 items-center gap-3.5 sm:gap-4">
           <Link
             href="/account/profile"
@@ -77,10 +77,13 @@ export async function AccountShell({
         {artist && statusInfo && (
           <a
             href={artistHref}
-            className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] border border-plum/25 bg-white px-4 py-2 text-sm font-semibold text-plum shadow-2xs transition-colors hover:border-plum hover:bg-blush/35"
+            className="inline-flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-plum/25 bg-white px-4 py-2 text-sm font-semibold text-plum shadow-2xs transition-colors hover:border-plum hover:bg-blush/35 sm:w-auto sm:justify-start"
           >
-            <span>Artist portal</span>
-            <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${statusInfo.tone}`}>{statusInfo.label}</span>
+            <span className="inline-flex items-center gap-2">
+              <span>Artist portal</span>
+              <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${statusInfo.tone}`}>{statusInfo.label}</span>
+            </span>
+            <span className="text-xs text-muted sm:hidden" aria-hidden>→</span>
           </a>
         )}
       </div>
