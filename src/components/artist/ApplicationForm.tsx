@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { refreshSiteAccount, useSiteAccount } from "@/components/site/site-account";
 import { artistPortalHref } from "@/lib/urls";
+import { trackMetaEvent } from "@/lib/meta-pixel";
 
 const DRAFT_KEY = "vsh_artist_apply_draft";
 
@@ -128,6 +129,7 @@ export function ApplicationForm() {
         return;
       }
       clearDraft();
+      trackMetaEvent("Lead", { content_name: "Artist application" });
       await refreshSiteAccount();
       router.push(json.redirect ?? "/account?applied=1");
       router.refresh();

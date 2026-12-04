@@ -11,6 +11,7 @@ import type { StudioDesign } from "@/components/studio/types";
 import { initials } from "@/components/artists/ArtistCard";
 import { ProfileTabs } from "@/components/artists/ProfileTabs";
 import { JsonLd } from "@/components/site/JsonLd";
+import { TrackMetaEvent } from "@/components/site/MetaPixel";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
 import { SocialLinks } from "@/components/artists/SocialLinks";
 import { ExpandableBio } from "@/components/artists/ExpandableBio";
@@ -97,6 +98,15 @@ async function Profile({ params }: Params) {
   return (
     <div className="container-v max-w-4xl min-w-0 pt-1 pb-12 md:py-12">
       <JsonLd data={jsonLd} />
+      <TrackMetaEvent
+        event="ViewContent"
+        params={{
+          content_type: "product_group",
+          content_ids: [a.slug],
+          content_name: a.name,
+          content_category: a.specialties.slice(0, 3).join(", "),
+        }}
+      />
       <Breadcrumbs crumbs={[{ name: "Artists", path: "/artists" }, { name: a.name, path: `/artists/${a.slug}` }]} />
       <div className="mt-3 flex items-center gap-4 sm:gap-5">
         {a.photo_url ? (

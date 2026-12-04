@@ -11,6 +11,7 @@ import { previewArt, previewSide, type StudioDesign } from "@/components/studio/
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { formatPaise } from "@/lib/money";
 import { preloadRazorpay, startBookingCheckout } from "@/lib/payments/razorpay-checkout";
+import { trackMetaEvent, trackMetaPurchaseOnce } from "@/lib/meta-pixel";
 import { PolicySheet } from "./PolicySheet";
 
 type BulkPaymentPhase = "idle" | "creating" | "opening" | "verifying";
@@ -196,6 +197,7 @@ export function BulkBookingFlow({
   const quoteSeq = useRef(0);
   const slotsSeq = useRef(0);
   const draftRestored = useRef(false);
+  const checkoutTracked = useRef(false);
 
   useEffect(() => {
     if (step >= 1) preloadRazorpay();
@@ -355,6 +357,19 @@ export function BulkBookingFlow({
     }
     return m;
   }, [serverQuote]);
+
+  useEffect(() => {
+    if (step === 2 && !checkoutTracked.current && validItems.length > 0) {
+      checkoutTracked.current = true;
+      trackMetaEvent("InitiateCheckout", {
+        content_type: "product",
+        content_ids: validItems.map((it) => it.designSlug),
+        num_items: validItems.length,
+        value: (serverQuote?.total_paise ?? optimisticQuotes.subtotal) / 100,
+        currency: "INR",
+      });
+    }
+  }, [step, validItems, serverQuote?.total_paise, optimisticQuotes.subtotal]);
 
   // Fetch bulk availability whenever address locality, date, or validItems change.
   const loadBulkSlots = useCallback(
@@ -622,7 +637,23 @@ const FIXED_SLOT_MINUTES = 60;
         window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
       }
 
+      trackMetaEvent("AddPaymentInfo", {
+        content_type: "product",
+        content_ids: validItems.map((it) => it.designSlug),
+        num_items: validItems.length,
+        value: (json.advance_paise ?? displayAdvance) / 100,
+        currency: "INR",
+      });
       const outcome = await startBookingCheckout({ groupToken: json.groupToken }, setPaymentPhase, json.paymentOrder ?? undefined).catch(() => "cancelled" as const);
+      if (outcome === "captured") {
+        trackMetaPurchaseOnce(json.groupCode ?? json.groupToken, {
+          content_type: "product",
+          content_ids: validItems.map((it) => it.designSlug),
+          num_items: validItems.length,
+          value: (json.total_paise ?? displayTotal) / 100,
+          currency: "INR",
+        });
+      }
       const query =
         outcome === "captured" || outcome === "pending" || outcome === "manual"
           ? "?new=1"

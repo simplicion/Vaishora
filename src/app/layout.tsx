@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Manrope } from "next/font/google";
 import { NavigationProgress } from "@/components/site/NavigationProgress";
+import { MetaPixel } from "@/components/site/MetaPixel";
 import { ProductionGuard } from "@/components/site/ProductionGuard";
 import { isLocalHostname } from "@/lib/live-guard";
 import { siteUrl } from "@/server/env";
@@ -59,6 +60,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="min-h-dvh flex flex-col w-full max-w-full overflow-x-clip">
         <Suspense fallback={null}>
           <NavigationProgress />
+          <MetaPixel />
         </Suspense>
         <ProductionGuard />
         {children}

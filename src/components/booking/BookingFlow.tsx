@@ -23,6 +23,7 @@ import { AddressBook } from "@/components/address/AddressBook";
 import { addressText, type PickedAddress } from "@/components/address/AddressPicker";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { preloadRazorpay, startBookingCheckout } from "@/lib/payments/razorpay-checkout";
+import { trackMetaEvent, trackMetaPurchaseOnce } from "@/lib/meta-pixel";
 import { PolicySheet } from "./PolicySheet";
 
 interface RuleLite {
@@ -160,6 +161,7 @@ export function BookingFlow({
   const [paymentPhase, setPaymentPhase] = useState<"opening" | "verifying" | "redirecting">("opening");
   const [submitError, setSubmitError] = useState("");
   const idemKey = useRef<string>("");
+  const checkoutTracked = useRef(false);
   const draftKey = `vsh_booking_draft:${design.slug}`;
 
   useEffect(() => {
@@ -308,6 +310,21 @@ export function BookingFlow({
   }, [design, rules, pricingSettings, options, placementRates, bundleRules]);
 
   const quote = appliedCoupon ? (serverQuote ?? instantQuote) : (instantQuote ?? serverQuote);
+
+  useEffect(() => {
+    if (step === 2 && !checkoutTracked.current) {
+      checkoutTracked.current = true;
+      trackMetaEvent("InitiateCheckout", {
+        content_type: "product",
+        content_ids: [design.slug],
+        content_name: design.name,
+        content_category: design.category_name,
+        num_items: 1,
+        value: (quote?.total_paise ?? design.base_price_paise) / 100,
+        currency: "INR",
+      });
+    }
+  }, [step, design.slug, design.name, design.category_name, design.base_price_paise, quote?.total_paise]);
   const isQuoteLoading = (!!appliedCoupon || !instantQuote) && quoteLoading;
   const activeQuoteError = !appliedCoupon && instantQuote ? "" : quoteError;
 
@@ -475,7 +492,27 @@ export function BookingFlow({
         if (json.code === "auth_required") setCustomer(null);
         throw new Error(json.error ?? "Could not create the booking");
       }
+      trackMetaEvent("AddPaymentInfo", {
+        content_type: "product",
+        content_ids: [design.slug],
+        content_name: design.name,
+        content_category: design.category_name,
+        num_items: 1,
+        value: (json.advance_paise ?? quote.advance_paise) / 100,
+        currency: "INR",
+      });
       const outcome = await startBookingCheckout(json.token, setPaymentPhase, json.paymentOrder ?? undefined).catch(() => "cancelled" as const);
+      if (outcome === "captured") {
+        trackMetaPurchaseOnce(json.code, {
+          content_type: "product",
+          content_ids: [design.slug],
+          content_name: design.name,
+          content_category: design.category_name,
+          num_items: 1,
+          value: (json.total_paise ?? quote.total_paise) / 100,
+          currency: "INR",
+        });
+      }
       const query =
         outcome === "captured" || outcome === "pending"
           ? "?new=1"

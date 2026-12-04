@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { previewArt, type StudioDesign } from "@/components/studio/types";
+import { trackMetaEvent } from "@/lib/meta-pixel";
 import type { QuoteOptions } from "@/lib/pricing";
 import {
   MAX_CART_ITEMS,
@@ -70,6 +71,18 @@ export function AddToCartButton({
     });
     if (!res.ok) {
       showFeedback(res.error);
+    } else {
+      const valueInr = design.base_price_paise / 100;
+      trackMetaEvent("AddToCart", {
+        content_type: "product",
+        content_ids: [design.slug],
+        content_name: design.name,
+        content_category: design.category_name,
+        value: valueInr,
+        currency: "INR",
+        num_items: 1,
+        contents: [{ id: design.slug, quantity: 1, item_price: valueInr }],
+      });
     }
   };
 

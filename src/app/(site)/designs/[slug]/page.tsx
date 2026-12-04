@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { AddToCartButton } from "@/components/cart/AddToCartButton";
+import { TrackMetaEvent } from "@/components/site/MetaPixel";
 import { notFound } from "next/navigation";
 import { DesignCard } from "@/components/studio/DesignCard";
 import { DesignMedia } from "@/components/studio/DesignMedia";
@@ -89,6 +90,17 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <>
       <JsonLd data={designSchema(d)} />
+      <TrackMetaEvent
+        event="ViewContent"
+        params={{
+          content_type: "product",
+          content_ids: [d.slug],
+          content_name: d.name,
+          content_category: d.category_name,
+          value: d.base_price_paise / 100,
+          currency: "INR",
+        }}
+      />
       <Breadcrumbs
         className="container-v pt-1 md:pt-4"
         crumbs={[
