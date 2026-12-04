@@ -1,6 +1,6 @@
 import { getDb } from "@/server/db";
 import { quoteForDesign } from "@/server/bookings";
-import { computeDaySlots, expireStaleHolds } from "@/server/availability";
+import { computeDaySlots, expireStaleHolds, FIXED_BOOKING_SLOT_MINUTES } from "@/server/availability";
 import { handleError, limit, ok, readJson } from "@/server/http";
 import { slotRequestSchema } from "@/lib/schemas";
 
@@ -11,12 +11,12 @@ export async function POST(req: Request) {
     const body = slotRequestSchema.parse(await readJson(req));
     const db = await getDb();
     await expireStaleHolds(db);
-    const { design, quote, settings } = await quoteForDesign(db, body.designSlug, body.options);
+    const { design, settings } = await quoteForDesign(db, body.designSlug, body.options);
     const day = await computeDaySlots(
       db,
       {
         date: body.date,
-        durationMinutes: quote.duration_minutes,
+        durationMinutes: FIXED_BOOKING_SLOT_MINUTES,
         localityId: body.localityId,
         categorySlug: design.category_slug,
         eligibility: design.artist_eligibility,

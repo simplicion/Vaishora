@@ -11,6 +11,9 @@ import { ACTIVE_HOLD_STATUSES } from "@/lib/booking-status";
 const SKILL_RANK = { standard: 0, senior: 1, bridal_specialist: 2 } as const;
 type Skill = keyof typeof SKILL_RANK;
 
+/** Every booking reserves a fixed 60-minute artist appointment window regardless of design duration. */
+export const FIXED_BOOKING_SLOT_MINUTES = 60;
+
 export interface SlotQuery {
   date: string; // IST YYYY-MM-DD
   durationMinutes: number;

@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { getDb, Queryable } from "./db";
 import { getSettings, BusinessSettings } from "./settings";
 import { Design, getDesignBySlug, listCategoryBundleRules, listCategoryPlacementRates, listPricingRules } from "./catalog";
-import { assignDistinctArtists, computeDaySlots, expireStaleHolds, type AssignmentRequestItem } from "./availability";
+import { assignDistinctArtists, computeDaySlots, expireStaleHolds, FIXED_BOOKING_SLOT_MINUTES, type AssignmentRequestItem } from "./availability";
 import { bookingCode, sha256 } from "./crypto";
 import { appSecret } from "./env";
 import { computeQuote, FULL_PAYMENT_DISCOUNT_PERCENT, PaymentMode, Quote, QuoteCoupon, QuoteError, QuoteLine, QuoteOptions } from "@/lib/pricing";
@@ -402,7 +402,7 @@ async function insertBookingRecord(
   },
 ): Promise<CreatedBooking> {
   const starts = istToUtc(params.date, params.startMinute);
-  const ends = new Date(starts.getTime() + params.quote.duration_minutes * 60_000);
+  const ends = new Date(starts.getTime() + FIXED_BOOKING_SLOT_MINUTES * 60_000);
   const bufferMs = params.bufferMinutes * 60_000;
   const id = crypto.randomUUID();
   const token = bookingAccessToken(id);
@@ -494,7 +494,7 @@ export async function createBooking(input: BookingRequest, idempotencyKey: strin
         q,
         {
           date: input.date,
-          durationMinutes: quote.duration_minutes,
+          durationMinutes: FIXED_BOOKING_SLOT_MINUTES,
           localityId: address.localityId,
           categorySlug: design.category_slug,
           eligibility: design.artist_eligibility,
@@ -615,7 +615,7 @@ export async function createBulkBooking(
           q,
           {
             date: it.date,
-            durationMinutes: it.quoted.quote.duration_minutes,
+            durationMinutes: FIXED_BOOKING_SLOT_MINUTES,
             localityId: address.localityId,
             categorySlug: it.quoted.design.category_slug,
             eligibility: it.quoted.design.artist_eligibility,
@@ -633,7 +633,7 @@ export async function createBulkBooking(
         }
         for (const aId of free) allCandidateArtists.add(aId);
         const start = istToUtc(it.date, it.startMinute);
-        const end = new Date(start.getTime() + it.quoted.quote.duration_minutes * 60_000);
+        const end = new Date(start.getTime() + FIXED_BOOKING_SLOT_MINUTES * 60_000);
         assignmentReqs.push({
           key: it.raw.itemId,
           date: it.date,

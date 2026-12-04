@@ -1,6 +1,6 @@
 import { getDb } from "@/server/db";
 import { quoteForBulk } from "@/server/bookings";
-import { computeBulkDaySlots, expireStaleHolds } from "@/server/availability";
+import { computeBulkDaySlots, expireStaleHolds, FIXED_BOOKING_SLOT_MINUTES } from "@/server/availability";
 import { handleError, limit, ok, readJson } from "@/server/http";
 import { bulkSlotRequestSchema } from "@/lib/schemas";
 
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
       bulk.items.map((it) => ({
         itemId: it.itemId,
         date: body.date,
-        durationMinutes: it.quote.duration_minutes,
+        durationMinutes: FIXED_BOOKING_SLOT_MINUTES,
         localityId: body.localityId,
         categorySlug: it.design.category_slug,
         eligibility: it.design.artist_eligibility,

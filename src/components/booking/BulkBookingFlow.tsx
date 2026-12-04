@@ -31,7 +31,7 @@ import {
   type QuoteOptions,
   type QuoteSelection,
 } from "@/lib/pricing";
-import { addDays, formatDuration, formatIstDateString, formatMinutes, istDateString } from "@/lib/time";
+import { addDays, formatIstDateString, formatMinutes, istDateString } from "@/lib/time";
 import type { Locality } from "@/server/catalog";
 import type { BusinessSettings } from "@/server/settings";
 import { CustomerLite, QuickProfile, SignInCard } from "./CheckoutAccount";
@@ -427,6 +427,8 @@ export function BulkBookingFlow({
   );
 
   // Detect same-artist overlap when separate schedules are picked on the same date.
+const FIXED_SLOT_MINUTES = 60;
+
   const sameArtistOverlapError = useMemo(() => {
     const byArtistDate = new Map<string, Array<{ name: string; start: number; end: number }>>();
     for (const it of validItems) {
@@ -436,30 +438,24 @@ export function BulkBookingFlow({
       const itemDate = sched?.date || date;
       const start = sched?.startMinute ?? null;
       if (start === null) continue;
-      const dur = quoteByItemId.get(it.itemId)?.duration_minutes ?? optimisticQuotes.map.get(it.itemId)?.duration_minutes ?? d.duration_minutes;
       const key = `${d.artist_id}:${itemDate}`;
       const list = byArtistDate.get(key) ?? [];
       for (const prev of list) {
-        if (start < prev.end && prev.start < start + dur) {
+        if (start < prev.end && prev.start < start + FIXED_SLOT_MINUTES) {
           return `${d.artist_name ?? "The same artist"} cannot take "${prev.name}" and "${d.name}" at overlapping times on ${formatIstDateString(itemDate)}.`;
         }
       }
-      list.push({ name: d.name, start, end: start + dur });
+      list.push({ name: d.name, start, end: start + FIXED_SLOT_MINUTES });
       byArtistDate.set(key, list);
     }
     return "";
-  }, [validItems, designsBySlug, itemSchedules, date, quoteByItemId, optimisticQuotes.map]);
+  }, [validItems, designsBySlug, itemSchedules, date]);
 
-  // Real-time check whether a candidate start time on an item overlaps another selected item by the same artist on the same date (0 min gap within same order).
+  // Real-time check whether a candidate start time on an item overlaps another selected item by the same artist on the same date (fixed 1-hr slot, 0 min gap within same order).
   const isSlotBlockedByOtherItem = useCallback(
     (item: BulkCartItem, itemDate: string, slotStart: number) => {
       const d = designsBySlug.get(item.designSlug);
       if (!d?.artist_id) return false;
-      const dur =
-        quoteByItemId.get(item.itemId)?.duration_minutes ??
-        optimisticQuotes.map.get(item.itemId)?.duration_minutes ??
-        d.duration_minutes ??
-        60;
       for (const other of validItems) {
         if (other.itemId === item.itemId) continue;
         const od = designsBySlug.get(other.designSlug);
@@ -468,19 +464,14 @@ export function BulkBookingFlow({
         const oDate = oSched?.date || date;
         const oStart = oSched?.startMinute ?? null;
         if (oStart === null || oDate !== itemDate) continue;
-        const oDur =
-          quoteByItemId.get(other.itemId)?.duration_minutes ??
-          optimisticQuotes.map.get(other.itemId)?.duration_minutes ??
-          od.duration_minutes ??
-          60;
-        const oEnd = oStart + oDur;
-        if (slotStart < oEnd && oStart < slotStart + dur) {
+        const oEnd = oStart + FIXED_SLOT_MINUTES;
+        if (slotStart < oEnd && oStart < slotStart + FIXED_SLOT_MINUTES) {
           return true;
         }
       }
       return false;
     },
-    [designsBySlug, quoteByItemId, optimisticQuotes.map, validItems, itemSchedules, date],
+    [designsBySlug, validItems, itemSchedules, date],
   );
 
   const updateItemOptions = useCallback((itemId: string, nextOptions: QuoteOptions) => {
@@ -714,7 +705,6 @@ export function BulkBookingFlow({
   const displayAdvance =
     serverQuote?.advance_paise ?? (paymentMode === "full" ? displayTotal : Math.round((displayTotal * settings.advance_percent) / 100));
   const displayBalance = serverQuote?.balance_paise ?? Math.max(0, displayTotal - displayAdvance);
-  const displayDuration = serverQuote?.total_duration_minutes ?? optimisticQuotes.totalDuration;
   const uniqueArtists = new Set(validItems.map((it) => designsBySlug.get(it.designSlug)?.artist_name || "VAISHORA Studio")).size;
 
   const pricingSummaryBlock = (
@@ -793,10 +783,6 @@ export function BulkBookingFlow({
         <div className="flex justify-between text-xs text-muted">
           <dt>Balance due across sessions</dt>
           <dd>{formatPaise(displayBalance)}</dd>
-        </div>
-        <div className="flex justify-between text-xs text-muted pt-1">
-          <dt>Total service time</dt>
-          <dd>{formatDuration(displayDuration)}</dd>
         </div>
       </dl>
     </>
@@ -976,10 +962,7 @@ export function BulkBookingFlow({
 
                           <div className="text-right flex-none">
                             {itemQuote ? (
-                              <>
-                                <p className="text-base font-semibold text-plum">{formatPaise(itemQuote.subtotal_paise)}</p>
-                                <p className="text-[11px] text-muted">{formatDuration(itemQuote.duration_minutes)}</p>
-                              </>
+                              <p className="text-base font-semibold text-plum">{formatPaise(itemQuote.subtotal_paise)}</p>
                             ) : (
                               <p className="text-sm text-muted">{formatPaise(item.basePricePaise)}</p>
                             )}
@@ -1025,7 +1008,7 @@ export function BulkBookingFlow({
                                     ...handRates.map((r) => ({
                                       value: r.placement_code,
                                       label: `${r.label || PLACEMENT_META[r.placement_code].label} · ${formatPaise(r.price_paise)}`,
-                                      description: `${formatDuration(r.duration_minutes)}${r.unit_mode === "pair_package" ? " (both hands package)" : " per side"}`,
+                                      description: r.unit_mode === "pair_package" ? "Both hands package" : "Per side",
                                     })),
                                   ]}
                                 />
@@ -1075,7 +1058,7 @@ export function BulkBookingFlow({
                                     ...feetRates.map((r) => ({
                                       value: r.placement_code,
                                       label: `${r.label || PLACEMENT_META[r.placement_code].label} · ${formatPaise(r.price_paise)}`,
-                                      description: `${formatDuration(r.duration_minutes)}${r.unit_mode === "pair_package" ? " (both feet package)" : " per foot"}`,
+                                      description: r.unit_mode === "pair_package" ? "Both feet package" : "Per foot",
                                     })),
                                   ]}
                                 />
@@ -1279,12 +1262,7 @@ export function BulkBookingFlow({
                                   {idx + 1}. {d?.name ?? it.designName}
                                 </p>
                                 <p className="text-xs text-muted">
-                                  {d?.artist_name ? `Artist: ${d.artist_name}` : "Matched artist"} ·{" "}
-                                  {formatDuration(
-                                    quoteByItemId.get(it.itemId)?.duration_minutes ??
-                                      optimisticQuotes.map.get(it.itemId)?.duration_minutes ??
-                                      it.durationMinutes,
-                                  )}
+                                  {d?.artist_name ? `Artist: ${d.artist_name}` : "Matched artist"}
                                 </p>
                               </div>
                               <input
@@ -1325,11 +1303,6 @@ export function BulkBookingFlow({
                                       type="button"
                                       disabled={isDisabled}
                                       onClick={() => {
-                                        const dur =
-                                          quoteByItemId.get(it.itemId)?.duration_minutes ??
-                                          optimisticQuotes.map.get(it.itemId)?.duration_minutes ??
-                                          d?.duration_minutes ??
-                                          60;
                                         setItemSchedules((prev) => {
                                           const next: Record<string, { date: string; startMinute: number | null }> = {
                                             ...prev,
@@ -1342,14 +1315,9 @@ export function BulkBookingFlow({
                                               if (od?.artist_id !== d.artist_id) continue;
                                               const oSched = next[other.itemId];
                                               if (!oSched || oSched.startMinute === null || (oSched.date || date) !== itemDate) continue;
-                                              const oDur =
-                                                quoteByItemId.get(other.itemId)?.duration_minutes ??
-                                                optimisticQuotes.map.get(other.itemId)?.duration_minutes ??
-                                                od.duration_minutes ??
-                                                60;
                                               if (
-                                                oSched.startMinute < s.start_minute + dur &&
-                                                s.start_minute < oSched.startMinute + oDur
+                                                oSched.startMinute < s.start_minute + FIXED_SLOT_MINUTES &&
+                                                s.start_minute < oSched.startMinute + FIXED_SLOT_MINUTES
                                               ) {
                                                 next[other.itemId] = { date: oSched.date || date, startMinute: null };
                                               }
@@ -1464,7 +1432,6 @@ export function BulkBookingFlow({
                     const sched = itemSchedules[it.itemId];
                     const itemDate = sched?.date || date;
                     const start = sched?.startMinute ?? 0;
-                    const dur = q?.duration_minutes ?? d?.duration_minutes ?? 60;
 
                     return (
                       <li key={it.itemId} className="py-3 flex flex-wrap items-start justify-between gap-2 text-sm">
@@ -1476,7 +1443,7 @@ export function BulkBookingFlow({
                             {summaryChipsForItem(it, d, placementRates)}
                           </p>
                           <p className="mt-0.5 text-xs text-plum">
-                            {formatIstDateString(itemDate)} · {formatMinutes(start)} – {formatMinutes(start + dur)} ·{" "}
+                            {formatIstDateString(itemDate)} · {formatMinutes(start)} ·{" "}
                             {d?.artist_name ?? "Studio-matched artist"}
                           </p>
                           {it.specialRequirements && (
