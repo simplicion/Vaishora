@@ -33,7 +33,16 @@ type SP = {
 
 const UPCOMING = ["pending_payment", "paid", "awaiting_artist_assignment", "awaiting_artist_confirmation", "confirmed", "in_progress"];
 const tone = (s: BookingStatus) =>
-  s === "confirmed" || s === "completed" ? "bg-[#e6f2ea] text-success" : s === "cancelled" || s === "refunded" || s === "refund_pending" ? "bg-[#f6e3e3] text-danger" : "bg-gold/25 text-henna";
+  s === "confirmed" || s === "completed" || s === "paid" || s === "awaiting_artist_assignment" || s === "awaiting_artist_confirmation"
+    ? "bg-[#e6f2ea] text-success"
+    : s === "cancelled" || s === "refunded" || s === "refund_pending"
+      ? "bg-[#f6e3e3] text-danger"
+      : "bg-gold/25 text-henna";
+
+const customerStatusLabel = (s: BookingStatus) =>
+  s === "paid" || s === "awaiting_artist_assignment" || s === "awaiting_artist_confirmation"
+    ? "Order confirmed"
+    : STATUS_LABEL[s];
 
 async function Account({ searchParams }: { searchParams: Promise<SP> }) {
   await connection();
@@ -102,29 +111,31 @@ async function Account({ searchParams }: { searchParams: Promise<SP> }) {
     <ul className="mt-3 space-y-3">
       {list.map((b) => (
         <li key={b.id} className="space-y-1">
-          <Link href={`/booking/${bookingAccessToken(b.id)}`} className="card flex items-center gap-3 p-3 hover:border-rose sm:p-4">
+          <Link href={`/booking/${bookingAccessToken(b.id)}`} className="card flex items-start gap-3 p-3 hover:border-rose sm:items-center sm:gap-4 sm:p-4">
             {b.photo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={b.photo} alt="" loading="lazy" className="h-16 w-16 flex-none rounded-[var(--radius-sm)] object-cover" />
+              <img src={b.photo} alt="" loading="lazy" className="h-16 w-16 flex-none rounded-[var(--radius-sm)] object-cover sm:h-20 sm:w-20" />
             ) : (
-              <span className="grid h-16 w-16 flex-none place-items-center rounded-[var(--radius-sm)] bg-blush text-center text-xs font-semibold text-plum">
+              <span className="grid h-16 w-16 flex-none place-items-center rounded-[var(--radius-sm)] bg-blush text-center text-xs font-semibold text-plum sm:h-20 sm:w-20">
                 {formatIstDate(b.starts_at).split(" ").slice(0, 2).join(" ")}
               </span>
             )}
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold text-plum-ink">{b.design}</span>
-              <span className="block text-sm text-muted">
+            <span className="min-w-0 flex-1 space-y-1">
+              <span className="flex items-start justify-between gap-2">
+                <span className="min-w-0 truncate font-semibold text-plum-ink">{b.design}</span>
+                <span className="flex-none text-sm font-semibold text-plum">{formatPaise(b.total_paise)}</span>
+              </span>
+              <span className="block text-xs sm:text-sm text-muted">
                 {formatIstDate(b.starts_at)}, {formatIstTime(b.starts_at)} · {b.locality}
               </span>
-              <span className="block text-xs text-muted">
+              <span className="block text-xs text-muted break-words">
                 {b.code}
                 {b.group_code ? ` · Order ${b.group_code}` : ""}
                 {b.artist ? ` · ${b.artist}` : ""}
               </span>
-            </span>
-            <span className="flex-none text-right text-sm">
-              <span className="block font-semibold text-plum">{formatPaise(b.total_paise)}</span>
-              <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${tone(b.status)}`}>{STATUS_LABEL[b.status]}</span>
+              <span className={`inline-block rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold ${tone(b.status)}`}>
+                {customerStatusLabel(b.status)}
+              </span>
             </span>
           </Link>
           {b.can_rate && (
