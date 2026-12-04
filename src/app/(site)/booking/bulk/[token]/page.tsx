@@ -9,6 +9,7 @@ import { STATUS_LABEL } from "@/lib/booking-status";
 import { formatPaise } from "@/lib/money";
 import type { Region } from "@/lib/pricing";
 import { formatDuration, formatIstDate, formatIstTime } from "@/lib/time";
+import { TrackMetaPurchase } from "@/components/site/MetaPixel";
 import { expireStaleHolds } from "@/server/availability";
 import { getBookingGroupByToken } from "@/server/bookings";
 import { getDb } from "@/server/db";
@@ -92,6 +93,18 @@ async function BulkOrderDetails({
 
   return (
     <div className="container-v py-6 md:py-12">
+      {group.paid_paise > 0 && (
+        <TrackMetaPurchase
+          orderCode={group.code}
+          params={{
+            content_type: "product",
+            content_ids: group.bookings.map((b) => b.design_slug),
+            num_items: group.bookings.length,
+            value: group.total_paise / 100,
+            currency: "INR",
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="eyebrow">Booking order</p>

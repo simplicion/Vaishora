@@ -3,7 +3,7 @@
 import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { trackMetaEvent, type MetaEventParams, type MetaStandardEvent } from "@/lib/meta-pixel";
+import { trackMetaEvent, trackMetaPurchaseOnce, type MetaEventParams, type MetaStandardEvent } from "@/lib/meta-pixel";
 import { useSiteAccount } from "@/components/site/site-account";
 
 function isInternalPortalPath(pathname: string) {
@@ -108,6 +108,25 @@ export function TrackMetaEvent({
     firedKey.current = key;
     trackMetaEvent(event, params);
   }, [event, key, params]);
+
+  return null;
+}
+
+/** Fires a deduplicated Purchase event on order confirmation pages. */
+export function TrackMetaPurchase({
+  orderCode,
+  params,
+}: {
+  orderCode: string;
+  params: MetaEventParams;
+}) {
+  const fired = useRef(false);
+
+  useEffect(() => {
+    if (fired.current) return;
+    fired.current = true;
+    trackMetaPurchaseOnce(orderCode, params);
+  }, [orderCode, params]);
 
   return null;
 }

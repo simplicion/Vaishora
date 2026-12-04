@@ -18,6 +18,7 @@ import { CancelBooking } from "@/components/booking/CancelBooking";
 import { ReviewForm } from "@/components/booking/ReviewForm";
 import { reviewState } from "@/server/reviews";
 import { AdaptiveSkeleton } from "@/components/site/AdaptiveSkeleton";
+import { TrackMetaPurchase } from "@/components/site/MetaPixel";
 
 export const metadata: Metadata = { title: "Your booking", robots: { index: false, follow: false } };
 
@@ -75,6 +76,19 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
 
   return (
     <div className="container-v max-w-3xl py-8 md:py-12">
+      {paid && confirmedish && (
+        <TrackMetaPurchase
+          orderCode={b.code}
+          params={{
+            content_type: "product",
+            content_ids: [b.design_slug],
+            content_name: b.design_name,
+            num_items: 1,
+            value: b.total_paise / 100,
+            currency: "INR",
+          }}
+        />
+      )}
       {confirmedish && sp.new && (
         <p className="mb-4 rounded-[var(--radius-sm)] bg-success/10 px-4 py-3 text-sm font-semibold text-success" role="status">
           Payment received. Your booking is confirmed.

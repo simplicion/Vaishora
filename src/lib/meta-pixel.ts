@@ -1,5 +1,3 @@
-export const META_PIXEL_ID = "2414315859313049";
-
 type FbqFn = {
   (...args: unknown[]): void;
   callMethod?: (...args: unknown[]) => void;

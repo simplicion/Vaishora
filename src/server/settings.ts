@@ -35,7 +35,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   payout_min_paise: 50_000,
   cancellation: { full_refund_hours: 48, partial_refund_hours: 12, partial_refund_percent: 50 },
   support: { phone: "", whatsapp: "", email: "", hours: "10 AM – 8 PM IST" },
-  meta: { pixel_ids: ["2414315859313049"], capi_access_token: "" },
+  meta: { pixel_ids: [], capi_access_token: "" },
 };
 
 export async function getSettings(q?: Queryable): Promise<BusinessSettings> {

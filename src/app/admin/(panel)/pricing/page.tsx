@@ -300,7 +300,7 @@ async function Content() {
             <label className="field"><span className="label">Support hours</span><input name="support_hours" defaultValue={s.support.hours} className="input" /></label>
             <label className="field sm:col-span-2">
               <span className="label">Meta Pixel IDs (comma or space separated)</span>
-              <input name="meta_pixel_ids" defaultValue={s.meta.pixel_ids.join(", ")} placeholder="2414315859313049" className="input" />
+              <input name="meta_pixel_ids" defaultValue={s.meta.pixel_ids.join(", ")} placeholder="e.g. 123456789012345" className="input" />
             </label>
             <label className="field sm:col-span-2">
               <span className="label">Meta Conversions API token (optional, server-only)</span>
