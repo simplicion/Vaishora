@@ -58,9 +58,21 @@ export function loadRazorpay(): Promise<void> {
   return razorpayScriptPromise;
 }
 
-/** Preloads Razorpay checkout.js in the background so opening payment is instant. */
+let preconnected = false;
+
+/** Preloads Razorpay checkout.js and preconnects in the background so opening payment is instant. */
 export function preloadRazorpay(): void {
   if (typeof window === "undefined") return;
+  if (!preconnected && document.head) {
+    preconnected = true;
+    for (const href of ["https://checkout.razorpay.com", "https://api.razorpay.com"]) {
+      const link = document.createElement("link");
+      link.rel = "preconnect";
+      link.href = href;
+      link.crossOrigin = "anonymous";
+      document.head.appendChild(link);
+    }
+  }
   loadRazorpay().catch(() => {});
 }
 
@@ -143,9 +155,13 @@ export type BookingCheckoutOutcome = "captured" | "pending" | "failed" | "cancel
 export async function startBookingCheckout(
   target: PaymentTarget,
   onPhaseChange?: (phase: "opening" | "verifying") => void,
+  prefetchedOrder?: PaymentOrder | null,
 ): Promise<BookingCheckoutOutcome> {
   onPhaseChange?.("opening");
-  const [created] = await Promise.all([createPaymentOrder(target), loadRazorpay()]);
+  const [created] = await Promise.all([
+    prefetchedOrder ? Promise.resolve({ status: "ok" as const, order: prefetchedOrder }) : createPaymentOrder(target),
+    loadRazorpay(),
+  ]);
   if (created.status === "unavailable") return "unavailable";
   if (created.order.provider !== "razorpay") return "manual";
 

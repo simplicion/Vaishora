@@ -270,16 +270,21 @@ export function BookingFlow({
 
   const top = useRef<HTMLDivElement>(null);
 
-  const options = useMemo(
+  const slotOptions = useMemo(
     () =>
       usePlacementMode
-        ? { selections, people, paymentMode }
-        : { hands, side: side || undefined, coverage: coverage || undefined, addons, people, paymentMode },
-    [usePlacementMode, selections, hands, side, coverage, addons, people, paymentMode],
+        ? { selections, people }
+        : { hands, side: side || undefined, coverage: coverage || undefined, addons, people },
+    [usePlacementMode, selections, hands, side, coverage, addons, people],
   );
 
-  // Slots and the chosen time are only valid for the exact options, locality and date they were fetched for.
-  const slotKey = `${JSON.stringify(options)}|${localityId}|${date}`;
+  const options = useMemo(
+    () => ({ ...slotOptions, paymentMode }),
+    [slotOptions, paymentMode],
+  );
+
+  // Slots and the chosen time depend on placement/people options, NOT paymentMode.
+  const slotKey = `${JSON.stringify(slotOptions)}|${localityId}|${date}`;
   const slots = slotState?.key === slotKey ? slotState.slots : null;
   const startMinute = chosen?.key === slotKey ? chosen.minute : null;
   const setStartMinute = (m: number | null) => setChosen(m == null ? null : { key: slotKey, minute: m });
@@ -338,14 +343,14 @@ export function BookingFlow({
 
   async function loadSlots(d: string) {
     if (!localityId) return;
-    const key = `${JSON.stringify(options)}|${localityId}|${d}`;
+    const key = `${JSON.stringify(slotOptions)}|${localityId}|${d}`;
     setSlotsLoading(true);
     setSlotsError("");
     try {
       const res = await fetch("/api/slots", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ designSlug: design.slug, options, localityId, date: d }),
+        body: JSON.stringify({ designSlug: design.slug, options: slotOptions, localityId, date: d }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not load times");
@@ -369,7 +374,7 @@ export function BookingFlow({
         const res = await fetch("/api/slots", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ designSlug: design.slug, options, localityId, date }),
+          body: JSON.stringify({ designSlug: design.slug, options: slotOptions, localityId, date }),
           signal: ctrl.signal,
         });
         const json = await res.json();
@@ -388,7 +393,7 @@ export function BookingFlow({
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [step, localityId, date, slotState?.key, slotKey, design.slug, options]);
+  }, [step, localityId, date, slotState?.key, slotKey, design.slug, slotOptions]);
 
   const goto = (s: number) => {
     setStep(s);
@@ -470,7 +475,7 @@ export function BookingFlow({
         if (json.code === "auth_required") setCustomer(null);
         throw new Error(json.error ?? "Could not create the booking");
       }
-      const outcome = await startBookingCheckout(json.token, setPaymentPhase).catch(() => "cancelled" as const);
+      const outcome = await startBookingCheckout(json.token, setPaymentPhase, json.paymentOrder ?? undefined).catch(() => "cancelled" as const);
       const query =
         outcome === "captured" || outcome === "pending"
           ? "?new=1"
@@ -1212,7 +1217,12 @@ export function BookingFlow({
                     type="button"
                     role="radio"
                     aria-checked={paymentMode === "advance"}
-                    onClick={() => setPaymentMode("advance")}
+                    onClick={() => {
+                      if (paymentMode !== "advance") {
+                        idemKey.current = "";
+                        setPaymentMode("advance");
+                      }
+                    }}
                     className={`option-card rounded-[var(--radius-md)] border p-3 text-left transition-all sm:p-4 ${
                       paymentMode === "advance"
                         ? "border-plum bg-blush/60 shadow-[0_0_0_1.5px_var(--color-plum)]"
@@ -1226,7 +1236,12 @@ export function BookingFlow({
                     type="button"
                     role="radio"
                     aria-checked={paymentMode === "full"}
-                    onClick={() => setPaymentMode("full")}
+                    onClick={() => {
+                      if (paymentMode !== "full") {
+                        idemKey.current = "";
+                        setPaymentMode("full");
+                      }
+                    }}
                     className={`option-card relative rounded-[var(--radius-md)] border p-3 text-left transition-all sm:p-4 ${
                       paymentMode === "full"
                         ? "border-plum bg-blush/70 shadow-[0_0_0_1.5px_var(--color-plum)]"
@@ -1241,6 +1256,37 @@ export function BookingFlow({
                   </button>
                 </div>
               </div>
+
+              {quote && (
+                <div className="rounded-[var(--radius-md)] border hairline bg-white/80 p-4 space-y-2.5 text-sm">
+                  <p className="font-semibold text-plum-ink">Price breakdown</p>
+                  <ul className="space-y-1.5 border-t hairline pt-2.5">
+                    {quote.lines.map((l, i) => (
+                      <li key={i} className="flex justify-between gap-3">
+                        <span className="text-muted">{l.label}</span>
+                        <span className={l.amount_paise < 0 ? "text-success font-medium" : ""}>
+                          {l.amount_paise < 0 ? "−" : ""}
+                          {formatPaise(Math.abs(l.amount_paise))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex items-baseline justify-between border-t hairline pt-2.5">
+                    <span className="font-semibold text-plum-ink">Total</span>
+                    <span className="text-lg font-semibold text-plum">{formatPaise(quote.total_paise)}</span>
+                  </div>
+                  <div className="rounded-[var(--radius-sm)] bg-blush/70 p-3 space-y-1">
+                    <div className="flex justify-between font-semibold text-plum">
+                      <span>{paymentMode === "full" ? "Pay online now (100%)" : `Advance to pay now (${policy.advancePercent}%)`}</span>
+                      <span>{formatPaise(quote.advance_paise)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs text-muted">
+                      <span>Balance to the artist after work</span>
+                      <span>{quote.balance_paise > 0 ? formatPaise(quote.balance_paise) : "₹0 (Paid in full)"}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {submitError && <p className="field-error" role="alert">{submitError}</p>}
             </section>

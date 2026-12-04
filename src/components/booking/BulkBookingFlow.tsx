@@ -622,7 +622,7 @@ const FIXED_SLOT_MINUTES = 60;
         window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
       }
 
-      const outcome = await startBookingCheckout({ groupToken: json.groupToken }, setPaymentPhase).catch(() => "cancelled" as const);
+      const outcome = await startBookingCheckout({ groupToken: json.groupToken }, setPaymentPhase, json.paymentOrder ?? undefined).catch(() => "cancelled" as const);
       const query =
         outcome === "captured" || outcome === "pending" || outcome === "manual"
           ? "?new=1"

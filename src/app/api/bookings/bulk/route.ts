@@ -1,4 +1,5 @@
 import { createBulkBooking } from "@/server/bookings";
+import { createPaymentOrder } from "@/server/payments/service";
 import { currentCustomer, isProfileComplete } from "@/server/customer-auth";
 import { fail, handleError, limit, ok, readJson } from "@/server/http";
 import { bulkBookingRequestSchema } from "@/lib/schemas";
@@ -16,7 +17,8 @@ export async function POST(req: Request) {
     const key = req.headers.get("idempotency-key");
     const idem = key && /^[A-Za-z0-9_-]{16,80}$/.test(key) ? key : null;
     const grp = await createBulkBooking(body, idem, customer.id);
-    return ok(grp, { status: 201 });
+    const paymentOrder = await createPaymentOrder({ groupToken: grp.groupToken }).catch(() => null);
+    return ok({ ...grp, paymentOrder }, { status: 201 });
   } catch (e) {
     return handleError(e);
   }

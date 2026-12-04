@@ -1,4 +1,5 @@
 import { createBooking } from "@/server/bookings";
+import { createPaymentOrder } from "@/server/payments/service";
 import { currentCustomer, isProfileComplete } from "@/server/customer-auth";
 import { fail, handleError, limit, ok, readJson } from "@/server/http";
 import { bookingRequestSchema } from "@/lib/schemas";
@@ -16,8 +17,17 @@ export async function POST(req: Request) {
     const key = req.headers.get("idempotency-key");
     const idem = key && /^[A-Za-z0-9_-]{16,80}$/.test(key) ? key : null;
     const b = await createBooking(body, idem, customer.id);
+    const paymentOrder = await createPaymentOrder({ bookingToken: b.token }).catch(() => null);
     return ok(
-      { code: b.code, token: b.token, status: b.status, advance_paise: b.advance_paise, total_paise: b.total_paise, hold_expires_at: b.hold_expires_at },
+      {
+        code: b.code,
+        token: b.token,
+        status: b.status,
+        advance_paise: b.advance_paise,
+        total_paise: b.total_paise,
+        hold_expires_at: b.hold_expires_at,
+        paymentOrder,
+      },
       { status: 201 },
     );
   } catch (e) {
