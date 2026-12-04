@@ -720,6 +720,91 @@ export function BulkBookingFlow({
   const displayDuration = serverQuote?.total_duration_minutes ?? optimisticQuotes.totalDuration;
   const uniqueArtists = new Set(validItems.map((it) => designsBySlug.get(it.designSlug)?.artist_name || "VAISHORA Studio")).size;
 
+  const pricingSummaryBlock = (
+    <>
+      {/* Promo coupon */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setAppliedCoupon(couponInput.trim().toUpperCase());
+        }}
+        className="flex gap-2 pt-3 border-t hairline"
+      >
+        <input
+          type="text"
+          placeholder="Promo code"
+          value={couponInput}
+          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+          disabled={quoteLoading}
+          className="input h-9 flex-1 text-xs uppercase"
+        />
+        <button type="submit" className="btn btn-secondary btn-sm h-9 text-xs" disabled={quoteLoading || !couponInput.trim()}>
+          {quoteLoading && appliedCoupon ? "Applying…" : "Apply"}
+        </button>
+        {appliedCoupon && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm h-9 text-xs"
+            disabled={quoteLoading}
+            onClick={() => {
+              setCouponInput("");
+              setAppliedCoupon("");
+            }}
+          >
+            Remove
+          </button>
+        )}
+      </form>
+      {serverQuote?.coupon && (
+        <p className={`text-xs ${serverQuote.coupon.applied ? "text-green-700" : "text-danger"}`}>
+          {serverQuote.coupon.message}
+        </p>
+      )}
+      {quoteError && <p className="text-xs text-danger">{quoteError}</p>}
+
+      <dl className="space-y-1.5 border-t hairline pt-3 text-sm">
+        <div className="flex justify-between">
+          <dt className="text-muted">Designs subtotal</dt>
+          <dd>{formatPaise(displaySubtotal)}</dd>
+        </div>
+        {displayDiscount > 0 && (
+          <div className="flex justify-between text-green-700">
+            <dt>Promo discount</dt>
+            <dd>−{formatPaise(displayDiscount)}</dd>
+          </div>
+        )}
+        {displayFee > 0 && (
+          <div className="flex justify-between">
+            <dt className="text-muted">Platform fee</dt>
+            <dd>{formatPaise(displayFee)}</dd>
+          </div>
+        )}
+        {displayTax > 0 && (
+          <div className="flex justify-between">
+            <dt className="text-muted">GST</dt>
+            <dd>{formatPaise(displayTax)}</dd>
+          </div>
+        )}
+        <div className="flex justify-between border-t hairline pt-2 text-base font-semibold text-plum">
+          <dt>Combined total</dt>
+          <dd>{quoteLoading ? "Calculating…" : formatPaise(displayTotal)}</dd>
+        </div>
+        <div className="flex justify-between text-sm font-semibold text-rose-deep">
+          <dt>{paymentMode === "full" ? "Payable now (full payment)" : `Payable now (${settings.advance_percent}% advance)`}</dt>
+          <dd>{formatPaise(displayAdvance)}</dd>
+        </div>
+        <div className="flex justify-between text-xs text-muted">
+          <dt>Balance due across sessions</dt>
+          <dd>{formatPaise(displayBalance)}</dd>
+        </div>
+        <div className="flex justify-between text-xs text-muted pt-1">
+          <dt>Total service time</dt>
+          <dd>{formatDuration(displayDuration)}</dd>
+        </div>
+      </dl>
+    </>
+  );
+
   return (
     <div className="container-v py-6 md:py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
@@ -767,7 +852,7 @@ export function BulkBookingFlow({
         })}
       </ol>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px] lg:items-start">
+      <div className={step === 2 ? "space-y-5" : "grid gap-6 lg:grid-cols-[1fr_360px] lg:items-start"}>
         <div className="space-y-5 min-w-0">
           {/* STEP 0: CUSTOMIZE DESIGNS */}
           {step === 0 && (
@@ -1363,7 +1448,10 @@ export function BulkBookingFlow({
               )}
 
               <div className="card p-4 sm:p-5 space-y-4">
-                <h2 className="font-display text-2xl text-plum">Review your order</h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-2xl text-plum">Review your order</h2>
+                  <span className="badge">{validItems.length} {validItems.length === 1 ? "item" : "items"}</span>
+                </div>
                 {address && (
                   <div className="rounded-[var(--radius-sm)] bg-blush/50 p-3 text-sm">
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted">Shared event location</p>
@@ -1441,6 +1529,8 @@ export function BulkBookingFlow({
                 </div>
               </div>
 
+                {pricingSummaryBlock}
+
                 {submitError && <p className="field-error" role="alert">{submitError}</p>}
 
                 {paymentPhase !== "idle" && (
@@ -1468,7 +1558,7 @@ export function BulkBookingFlow({
             )}
             <div className="ml-auto flex items-center gap-3">
               <span className="text-sm font-semibold text-plum lg:hidden">
-                {formatPaise(displayAdvance)} adv
+                {formatPaise(displayAdvance)} {paymentMode === "full" ? "full" : "adv"}
               </span>
               {step === 0 ? (
                 <button
@@ -1501,110 +1591,33 @@ export function BulkBookingFlow({
           </div>
         </div>
 
-        {/* Summary sidebar */}
-        <aside className="card p-5 space-y-4 lg:sticky lg:top-24">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-2xl text-plum">Order summary</h2>
-            <span className="badge">{validItems.length} {validItems.length === 1 ? "item" : "items"}</span>
-          </div>
+        {/* Summary sidebar (steps 0–1; merged into Review your order on step 2) */}
+        {step < 2 && (
+          <aside className="card p-5 space-y-4 lg:sticky lg:top-24">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-2xl text-plum">Order summary</h2>
+              <span className="badge">{validItems.length} {validItems.length === 1 ? "item" : "items"}</span>
+            </div>
 
-          <ul className="space-y-2 text-sm">
-            {validItems.map((it) => {
-              const q = quoteByItemId.get(it.itemId) ?? optimisticQuotes.map.get(it.itemId);
-              const d = designsBySlug.get(it.designSlug);
-              return (
-                <li key={it.itemId} className="flex items-start justify-between gap-2 text-xs">
-                  <span className="min-w-0 text-muted">
-                    <span className="block truncate font-semibold text-plum-ink">{d?.name ?? it.designName}</span>
-                    {d?.artist_name ? `by ${d.artist_name}` : "Matched artist"}
-                  </span>
-                  <span className="flex-none font-semibold text-plum-ink">{q ? formatPaise(q.subtotal_paise) : "—"}</span>
-                </li>
-              );
-            })}
-          </ul>
+            <ul className="space-y-2 text-sm">
+              {validItems.map((it) => {
+                const q = quoteByItemId.get(it.itemId) ?? optimisticQuotes.map.get(it.itemId);
+                const d = designsBySlug.get(it.designSlug);
+                return (
+                  <li key={it.itemId} className="flex items-start justify-between gap-2 text-xs">
+                    <span className="min-w-0 text-muted">
+                      <span className="block truncate font-semibold text-plum-ink">{d?.name ?? it.designName}</span>
+                      {d?.artist_name ? `by ${d.artist_name}` : "Matched artist"}
+                    </span>
+                    <span className="flex-none font-semibold text-plum-ink">{q ? formatPaise(q.subtotal_paise) : "—"}</span>
+                  </li>
+                );
+              })}
+            </ul>
 
-          {/* Promo coupon */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setAppliedCoupon(couponInput.trim().toUpperCase());
-            }}
-            className="flex gap-2 pt-2 border-t hairline"
-          >
-            <input
-              type="text"
-              placeholder="Promo code"
-              value={couponInput}
-              onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-              disabled={quoteLoading}
-              className="input h-9 flex-1 text-xs uppercase"
-            />
-            <button type="submit" className="btn btn-secondary btn-sm h-9 text-xs" disabled={quoteLoading || !couponInput.trim()}>
-              {quoteLoading && appliedCoupon ? "Applying…" : "Apply"}
-            </button>
-            {appliedCoupon && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm h-9 text-xs"
-                disabled={quoteLoading}
-                onClick={() => {
-                  setCouponInput("");
-                  setAppliedCoupon("");
-                }}
-              >
-                Remove
-              </button>
-            )}
-          </form>
-          {serverQuote?.coupon && (
-            <p className={`text-xs ${serverQuote.coupon.applied ? "text-green-700" : "text-danger"}`}>
-              {serverQuote.coupon.message}
-            </p>
-          )}
-          {quoteError && <p className="text-xs text-danger">{quoteError}</p>}
-
-          <dl className="space-y-1.5 border-t hairline pt-3 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-muted">Designs subtotal</dt>
-              <dd>{formatPaise(displaySubtotal)}</dd>
-            </div>
-            {displayDiscount > 0 && (
-              <div className="flex justify-between text-green-700">
-                <dt>Promo discount</dt>
-                <dd>−{formatPaise(displayDiscount)}</dd>
-              </div>
-            )}
-            {displayFee > 0 && (
-              <div className="flex justify-between">
-                <dt className="text-muted">Platform fee</dt>
-                <dd>{formatPaise(displayFee)}</dd>
-              </div>
-            )}
-            {displayTax > 0 && (
-              <div className="flex justify-between">
-                <dt className="text-muted">GST</dt>
-                <dd>{formatPaise(displayTax)}</dd>
-              </div>
-            )}
-            <div className="flex justify-between border-t hairline pt-2 text-base font-semibold text-plum">
-              <dt>Combined total</dt>
-              <dd>{quoteLoading ? "Calculating…" : formatPaise(displayTotal)}</dd>
-            </div>
-            <div className="flex justify-between text-sm font-semibold text-rose-deep">
-              <dt>Payable now ({settings.advance_percent}% advance)</dt>
-              <dd>{formatPaise(displayAdvance)}</dd>
-            </div>
-            <div className="flex justify-between text-xs text-muted">
-              <dt>Balance due across sessions</dt>
-              <dd>{formatPaise(displayBalance)}</dd>
-            </div>
-            <div className="flex justify-between text-xs text-muted pt-1">
-              <dt>Total service time</dt>
-              <dd>{formatDuration(displayDuration)}</dd>
-            </div>
-          </dl>
-        </aside>
+            {pricingSummaryBlock}
+          </aside>
+        )}
       </div>
 
       <PolicySheet
