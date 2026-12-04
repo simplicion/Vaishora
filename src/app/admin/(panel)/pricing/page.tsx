@@ -298,6 +298,14 @@ async function Content() {
             <label className="field"><span className="label">Support WhatsApp (digits)</span><input name="support_whatsapp" inputMode="tel" defaultValue={s.support.whatsapp} className="input" /></label>
             <label className="field"><span className="label">Support email</span><input name="support_email" inputMode="email" autoCapitalize="none" defaultValue={s.support.email} className="input" /></label>
             <label className="field"><span className="label">Support hours</span><input name="support_hours" defaultValue={s.support.hours} className="input" /></label>
+            <label className="field sm:col-span-2">
+              <span className="label">Meta Pixel IDs (comma or space separated)</span>
+              <input name="meta_pixel_ids" defaultValue={s.meta.pixel_ids.join(", ")} placeholder="2414315859313049" className="input" />
+            </label>
+            <label className="field sm:col-span-2">
+              <span className="label">Meta Conversions API token (optional, server-only)</span>
+              <input name="meta_capi_token" type="password" autoComplete="off" defaultValue={s.meta.capi_access_token} placeholder="EAA..." className="input" />
+            </label>
             <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="allow_demo_artists" defaultChecked={s.allow_demo_artists} /> Show demo artists to customers (development only — keep off in production)</label>
           </div>
         </ActionForm>

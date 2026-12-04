@@ -524,6 +524,13 @@ export async function saveSettingsAction(_: ActionState, form: FormData): Promis
         partial_refund_percent: num("partial_refund_percent", 0, 100),
       },
       support: { phone: s(form.get("support_phone")), whatsapp: s(form.get("support_whatsapp")), email: s(form.get("support_email")), hours: s(form.get("support_hours")) },
+      meta: {
+        pixel_ids: s(form.get("meta_pixel_ids"))
+          .split(/[\s,;]+/)
+          .map((x) => x.trim())
+          .filter((x) => /^\d{6,25}$/.test(x)),
+        capi_access_token: s(form.get("meta_capi_token")),
+      },
     };
     if (values.cancellation!.partial_refund_hours > values.cancellation!.full_refund_hours) return { error: "Partial refund window must be shorter than the full refund window." };
     if (values.service_end_minute! <= values.service_start_minute!) return { error: "Service hours: end must be after start." };

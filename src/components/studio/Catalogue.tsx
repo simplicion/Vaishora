@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { trackMetaEvent } from "@/lib/meta-pixel";
 import { DesignCard } from "./DesignCard";
 import type { StudioCategory, StudioDesign } from "./types";
 import { smartSearch } from "@/lib/search";
@@ -70,6 +71,15 @@ export function Catalogue({
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [locating, setLocating] = useState(false);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) return;
+    const t = window.setTimeout(() => {
+      trackMetaEvent("Search", { search_string: term, content_category: "designs" });
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [q]);
 
   const rawCategory = params.get("category") ?? "all";
   const category = rawCategory === "all" ? "all" : resolveCategorySlug(rawCategory);

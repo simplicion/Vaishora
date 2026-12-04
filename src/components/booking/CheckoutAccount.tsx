@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AuthPanel } from "@/components/auth/AuthPanel";
 import { refreshSiteAccount } from "@/components/site/site-account";
+import { trackMetaEvent } from "@/lib/meta-pixel";
 
 export interface CustomerLite {
   id: string;
@@ -114,6 +115,7 @@ export function QuickProfile({
     const json = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) return setError({ field: json.field, message: json.error ?? "Could not save" });
+    trackMetaEvent("CompleteRegistration", { content_name: guest ? "Guest checkout profile" : "Account profile" });
     onSaved(json.customer);
     void refreshSiteAccount(); // guest checkout signs the customer in
   }

@@ -5,8 +5,14 @@ import { NavigationProgress } from "@/components/site/NavigationProgress";
 import { MetaPixel } from "@/components/site/MetaPixel";
 import { ProductionGuard } from "@/components/site/ProductionGuard";
 import { isLocalHostname } from "@/lib/live-guard";
+import { DEFAULT_SETTINGS, getSettings } from "@/server/settings";
 import { siteUrl } from "@/server/env";
 import "./globals.css";
+
+async function MetaPixelLoader() {
+  const settings = await getSettings().catch(() => DEFAULT_SETTINGS);
+  return <MetaPixel pixelIds={settings.meta.pixel_ids} />;
+}
 
 const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
@@ -60,7 +66,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="min-h-dvh flex flex-col w-full max-w-full overflow-x-clip">
         <Suspense fallback={null}>
           <NavigationProgress />
-          <MetaPixel />
+          <MetaPixelLoader />
         </Suspense>
         <ProductionGuard />
         {children}

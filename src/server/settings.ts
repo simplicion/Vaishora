@@ -15,6 +15,7 @@ export interface BusinessSettings extends PricingSettings {
   payout_min_paise: number; // smallest payout an artist can request
   cancellation: { full_refund_hours: number; partial_refund_hours: number; partial_refund_percent: number };
   support: { phone: string; whatsapp: string; email: string; hours: string };
+  meta: { pixel_ids: string[]; capi_access_token: string };
 }
 
 export const DEFAULT_SETTINGS: BusinessSettings = {
@@ -34,6 +35,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   payout_min_paise: 50_000,
   cancellation: { full_refund_hours: 48, partial_refund_hours: 12, partial_refund_percent: 50 },
   support: { phone: "", whatsapp: "", email: "", hours: "10 AM – 8 PM IST" },
+  meta: { pixel_ids: ["2414315859313049"], capi_access_token: "" },
 };
 
 export async function getSettings(q?: Queryable): Promise<BusinessSettings> {
@@ -48,6 +50,14 @@ export async function getSettings(q?: Queryable): Promise<BusinessSettings> {
     phone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || s.support.phone,
     whatsapp: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || s.support.whatsapp,
     email: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || s.support.email,
+  };
+  const envPixels = (process.env.META_PIXEL_IDS || "")
+    .split(/[\s,;]+/)
+    .map((x) => x.trim())
+    .filter((x) => /^\d{6,25}$/.test(x));
+  s.meta = {
+    pixel_ids: envPixels.length ? envPixels : Array.isArray(s.meta?.pixel_ids) ? s.meta.pixel_ids : DEFAULT_SETTINGS.meta.pixel_ids,
+    capi_access_token: process.env.META_CAPI_ACCESS_TOKEN || s.meta?.capi_access_token || "",
   };
   return s;
 }

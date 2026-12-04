@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { trackMetaEvent } from "@/lib/meta-pixel";
 import type { PublicArtist } from "@/server/catalog";
 import { ArtistCard } from "./ArtistCard";
 import { smartSearch } from "@/lib/search";
@@ -41,6 +42,15 @@ export function ArtistDirectory({
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [locating, setLocating] = useState(false);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) return;
+    const t = window.setTimeout(() => {
+      trackMetaEvent("Search", { search_string: term, content_category: "artists" });
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [q]);
 
   const activeLocality = userLocality === "All Hyderabad" ? null : userLocality;
 

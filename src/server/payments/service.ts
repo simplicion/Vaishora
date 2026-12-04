@@ -5,6 +5,7 @@ import { notifyTeam, queueEmail } from "../email";
 import { formatPaise } from "@/lib/money";
 import { formatIstDate, formatIstTime } from "@/lib/time";
 import { getPaymentProvider, PaymentProvider, PaymentProviderError, ProviderPayment } from "./provider";
+import { sendMetaPurchaseForBooking, sendMetaPurchaseForGroup } from "../meta-capi";
 import type { BookingStatus } from "@/lib/booking-status";
 
 export type PaymentTarget = string | { bookingToken?: string; groupToken?: string };
@@ -184,7 +185,10 @@ export async function applyPayment(q: Queryable, p: ProviderPayment, actor: "sys
       if (finalized) finalizedCount++;
       if (shouldCountCoupon) couponCounted = true;
     }
-    if (finalizedCount > 0) await queueGroupPaidEmails(q, pay.booking_group_id);
+    if (finalizedCount > 0) {
+      await queueGroupPaidEmails(q, pay.booking_group_id);
+      void sendMetaPurchaseForGroup(q, pay.booking_group_id).catch(() => {});
+    }
     return { outcome: "captured" as const, bookingId: children[0]?.id ?? null, bookingGroupId: pay.booking_group_id };
   }
 
@@ -193,7 +197,10 @@ export async function applyPayment(q: Queryable, p: ProviderPayment, actor: "sys
     [pay.booking_id],
   ))[0];
   const finalized = await finalizePaidBooking(q, b, actor, p.id, true);
-  if (finalized) await queueBookingPaidEmails(q, b.id);
+  if (finalized) {
+    await queueBookingPaidEmails(q, b.id);
+    void sendMetaPurchaseForBooking(q, b.id).catch(() => {});
+  }
   return { outcome: "captured" as const, bookingId: b.id, bookingGroupId: null };
 }
 

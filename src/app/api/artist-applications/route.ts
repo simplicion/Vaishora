@@ -6,6 +6,7 @@ import { fail, handleError, limit, ok, readJson } from "@/server/http";
 import { phoneSchema } from "@/lib/schemas";
 import { notifyTeam, queueEmail } from "@/server/email";
 import { uniqueArtistSlug } from "@/server/artist-portal";
+import { sendMetaCapiEvent } from "@/server/meta-capi";
 
 // "Become an artist" form for signed-in users. Upgrades/adds an artist profile in 'pending' status
 // using the signed-in user's name and verified email while preserving their normal user profile.
@@ -138,6 +139,16 @@ export async function POST(req: Request) {
       paragraphs: [`${applicantName} (${emailLower}, ${b.phone}) applied to join as an artist.`, `Experience: ${b.experience_years} years.${b.localities ? ` Areas: ${b.localities}.` : ""}`],
       path: "/admin/verification?tab=artists",
     });
+
+    void sendMetaCapiEvent(
+      {
+        eventName: "Lead",
+        eventId: `lead_${artistId}`,
+        contentName: "Artist application",
+        userData: { email: emailLower, phone: b.phone, firstName: applicantName },
+      },
+      db,
+    ).catch(() => {});
 
     return ok({ received: true, redirect: "/account?applied=1" }, { status: 201 });
   } catch (e) {
