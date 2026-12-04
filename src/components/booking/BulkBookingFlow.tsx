@@ -159,23 +159,10 @@ export function BulkBookingFlow({
 
   const today = useMemo(() => istDateString(), []);
   const maxDate = useMemo(() => addDays(today, settings.booking_window_days), [today, settings.booking_window_days]);
-  const quickDates = useMemo(() => {
-    const res: Array<{ date: string; label: string }> = [];
-    for (let i = 0; i <= Math.min(5, settings.booking_window_days); i++) {
-      const d = addDays(today, i);
-      res.push({
-        date: d,
-        label: i === 0 ? "Today" : i === 1 ? "Tomorrow" : formatIstDateString(d, false),
-      });
-    }
-    return res;
-  }, [today, settings.booking_window_days]);
 
   const [step, setStep] = useState(0);
   const [address, setAddress] = useState<PickedAddress | null>(null);
   const [date, setDate] = useState<string>(() => addDays(istDateString(), 1));
-  const [timeMode, setTimeMode] = useState<"shared" | "separate">("shared");
-  const [sharedMinute, setSharedMinute] = useState<number | null>(null);
   const [itemSchedules, setItemSchedules] = useState<Record<string, { date: string; startMinute: number | null }>>({});
   const [slotsData, setSlotsData] = useState<BulkSlotsResponse | null>(null);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -230,8 +217,6 @@ export function BulkBookingFlow({
             step?: number;
             address?: PickedAddress | null;
             date?: string;
-            timeMode?: "shared" | "separate";
-            sharedMinute?: number | null;
             itemSchedules?: Record<string, { date: string; startMinute: number | null }>;
             couponInput?: string;
             appliedCoupon?: string;
@@ -240,8 +225,6 @@ export function BulkBookingFlow({
           if (typeof parsed.step === "number" && parsed.step >= 0 && parsed.step <= 2) setStep(parsed.step);
           if (parsed.address) setAddress(parsed.address);
           if (parsed.date && parsed.date >= today && parsed.date <= maxDate) setDate(parsed.date);
-          if (parsed.timeMode === "shared" || parsed.timeMode === "separate") setTimeMode(parsed.timeMode);
-          if (typeof parsed.sharedMinute === "number") setSharedMinute(parsed.sharedMinute);
           if (parsed.itemSchedules) setItemSchedules(parsed.itemSchedules);
           if (typeof parsed.couponInput === "string") setCouponInput(parsed.couponInput);
           if (typeof parsed.appliedCoupon === "string") setAppliedCoupon(parsed.appliedCoupon);
@@ -277,8 +260,6 @@ export function BulkBookingFlow({
           step,
           address,
           date,
-          timeMode,
-          sharedMinute,
           itemSchedules,
           couponInput,
           appliedCoupon,
@@ -288,7 +269,7 @@ export function BulkBookingFlow({
     } catch {
       /* ignore */
     }
-  }, [step, address, date, timeMode, sharedMinute, itemSchedules, couponInput, appliedCoupon, acceptPolicy]);
+  }, [step, address, date, itemSchedules, couponInput, appliedCoupon, acceptPolicy]);
 
   // Check if any item in the cart is unavailable in live catalog.
   const validItems = useMemo(
@@ -401,13 +382,6 @@ export function BulkBookingFlow({
         if (!res.ok) throw new Error(json.error ?? "Could not check availability");
         const data = json as BulkSlotsResponse;
         setSlotsData(data);
-        if (data.sameArtistConflict) {
-          setTimeMode("separate");
-        }
-        // Clear sharedMinute if no longer available on the refreshed day.
-        setSharedMinute((prev) =>
-          prev !== null && data.sharedSlots.some((s) => s.start_minute === prev && s.available) ? prev : null,
-        );
       } catch (e) {
         if (seq !== slotsSeq.current) return;
         setSlotsError((e as Error).message);
@@ -454,7 +428,6 @@ export function BulkBookingFlow({
 
   // Detect same-artist overlap when separate schedules are picked on the same date.
   const sameArtistOverlapError = useMemo(() => {
-    if (timeMode !== "separate") return "";
     const byArtistDate = new Map<string, Array<{ name: string; start: number; end: number }>>();
     for (const it of validItems) {
       const d = designsBySlug.get(it.designSlug);
@@ -475,43 +448,43 @@ export function BulkBookingFlow({
       byArtistDate.set(key, list);
     }
     return "";
-  }, [timeMode, validItems, designsBySlug, itemSchedules, date, quoteByItemId, optimisticQuotes.map, settings.buffer_minutes]);
+  }, [validItems, designsBySlug, itemSchedules, date, quoteByItemId, optimisticQuotes.map, settings.buffer_minutes]);
 
-  // Auto-schedule sequential non-overlapping slots for separate mode.
-  const autoPickSequential = useCallback(() => {
-    if (!slotsData) return;
-    const next: Record<string, { date: string; startMinute: number | null }> = { ...itemSchedules };
-    const busyByArtist = new Map<string, Array<{ start: number; end: number }>>();
-
-    for (const it of validItems) {
-      const d = designsBySlug.get(it.designSlug);
-      const dur = quoteByItemId.get(it.itemId)?.duration_minutes ?? optimisticQuotes.map.get(it.itemId)?.duration_minutes ?? d?.duration_minutes ?? 90;
-      const slots = slotsData.itemSlots[it.itemId] ?? [];
-      const artistId = d?.artist_id ?? null;
-
-      let chosenStart: number | null = null;
-      for (const s of slots) {
-        if (!s.available) continue;
-        if (!artistId) {
-          chosenStart = s.start_minute;
-          break;
-        }
-        const artistBusy = busyByArtist.get(artistId) ?? [];
-        const clashes = artistBusy.some(
-          (b) => s.start_minute < b.end + settings.buffer_minutes && b.start < s.start_minute + dur + settings.buffer_minutes,
-        );
-        if (!clashes) {
-          chosenStart = s.start_minute;
-          artistBusy.push({ start: s.start_minute, end: s.start_minute + dur });
-          busyByArtist.set(artistId, artistBusy);
-          break;
+  // Real-time check whether a candidate start time on an item overlaps another selected item by the same artist on the same date.
+  const isSlotBlockedByOtherItem = useCallback(
+    (item: BulkCartItem, itemDate: string, slotStart: number) => {
+      const d = designsBySlug.get(item.designSlug);
+      if (!d?.artist_id) return false;
+      const dur =
+        quoteByItemId.get(item.itemId)?.duration_minutes ??
+        optimisticQuotes.map.get(item.itemId)?.duration_minutes ??
+        d.duration_minutes ??
+        60;
+      for (const other of validItems) {
+        if (other.itemId === item.itemId) continue;
+        const od = designsBySlug.get(other.designSlug);
+        if (!od?.artist_id || od.artist_id !== d.artist_id) continue;
+        const oSched = itemSchedules[other.itemId];
+        const oDate = oSched?.date || date;
+        const oStart = oSched?.startMinute ?? null;
+        if (oStart === null || oDate !== itemDate) continue;
+        const oDur =
+          quoteByItemId.get(other.itemId)?.duration_minutes ??
+          optimisticQuotes.map.get(other.itemId)?.duration_minutes ??
+          od.duration_minutes ??
+          60;
+        const oEnd = oStart + oDur;
+        if (
+          slotStart < oEnd + settings.buffer_minutes &&
+          oStart < slotStart + dur + settings.buffer_minutes
+        ) {
+          return true;
         }
       }
-      next[it.itemId] = { date, startMinute: chosenStart };
-    }
-    setItemSchedules(next);
-    setErrors((e) => ({ ...e, slot: "" }));
-  }, [slotsData, itemSchedules, validItems, designsBySlug, quoteByItemId, optimisticQuotes.map, date, settings.buffer_minutes]);
+      return false;
+    },
+    [designsBySlug, quoteByItemId, optimisticQuotes.map, validItems, itemSchedules, date, settings.buffer_minutes],
+  );
 
   const updateItemOptions = useCallback((itemId: string, nextOptions: QuoteOptions) => {
     idemKey.current = "";
@@ -527,50 +500,6 @@ export function BulkBookingFlow({
     },
     [cartItems],
   );
-
-  const applySidesToAll = useCallback(
-    (qty: 1 | 2) => {
-      idemKey.current = "";
-      for (const it of validItems) {
-        const d = designsBySlug.get(it.designSlug);
-        if (!d) continue;
-        const rates = activeRatesForDesign(d, placementRates);
-        if (rates.length > 0) {
-          const byCode = new Map(rates.map((r) => [r.placement_code, r]));
-          const base = it.options.selections?.length ? it.options.selections : defaultSelectionsForDesign(d, placementRates);
-          const nextSels: QuoteSelection[] = base.map((s) => {
-            const r = byCode.get(s.placement);
-            if (r?.unit_mode === "pair_package") return { ...s, quantity: 1 };
-            return { ...s, quantity: qty };
-          });
-          updateBulkCartItem(it.itemId, { options: { ...it.options, selections: nextSels } });
-        } else {
-          const allowed = allowedSides(d.region);
-          const handCode = (qty === 2 ? handRules[1]?.code : handRules[0]?.code) ?? handRules[0]?.code;
-          const targetSide = qty === 2 && allowed.includes("both") ? "both" : allowed[0];
-          const sideCode =
-            sideRules.find((r) => r.code === targetSide || r.code === `side_${targetSide}`)?.code ?? sideRules[0]?.code;
-          updateBulkCartItem(it.itemId, {
-            options: {
-              ...it.options,
-              ...(handCode ? { hands: handCode } : {}),
-              ...(sideCode ? { side: sideCode } : {}),
-            },
-          });
-        }
-      }
-    },
-    [validItems, designsBySlug, placementRates, handRules, sideRules],
-  );
-
-  const [batchNote, setBatchNote] = useState("");
-  const applyNoteToAll = useCallback(() => {
-    const trimmed = batchNote.trim();
-    if (!trimmed) return;
-    for (const it of validItems) {
-      updateBulkCartItem(it.itemId, { specialRequirements: trimmed });
-    }
-  }, [batchNote, validItems]);
 
   // Locality compatibility check for fixed-artist designs.
   const localityMismatchNames = useMemo(() => {
@@ -596,20 +525,14 @@ export function BulkBookingFlow({
       if (!address) {
         nextErr.address = "Choose the event address in Hyderabad.";
       }
-      if (timeMode === "shared") {
-        if (sharedMinute === null) {
-          nextErr.slot = "Pick an event time slot for your designs.";
-        }
-      } else {
-        const missing = validItems.filter((it) => {
-          const sched = itemSchedules[it.itemId];
-          return sched?.startMinute === undefined || sched?.startMinute === null;
-        });
-        if (missing.length > 0) {
-          nextErr.slot = `Pick a time slot for every design (${missing.length} remaining).`;
-        } else if (sameArtistOverlapError) {
-          nextErr.slot = sameArtistOverlapError;
-        }
+      const missing = validItems.filter((it) => {
+        const sched = itemSchedules[it.itemId];
+        return sched?.startMinute === undefined || sched?.startMinute === null;
+      });
+      if (missing.length > 0) {
+        nextErr.slot = `Pick a time slot for every design (${missing.length} remaining).`;
+      } else if (sameArtistOverlapError) {
+        nextErr.slot = sameArtistOverlapError;
       }
     }
     setErrors(nextErr);
@@ -657,15 +580,8 @@ export function BulkBookingFlow({
             designSlug: it.designSlug,
             options: it.options,
             specialRequirements: it.specialRequirements ?? "",
-            ...(timeMode === "separate"
-              ? {
-                  date: sched?.date || date,
-                  startMinute: sched?.startMinute ?? undefined,
-                }
-              : {
-                  date,
-                  startMinute: sharedMinute ?? undefined,
-                }),
+            date: sched?.date || date,
+            startMinute: sched?.startMinute ?? undefined,
           };
         }),
         ...(serverQuote?.coupon?.applied && appliedCoupon ? { couponCode: appliedCoupon } : {}),
@@ -687,7 +603,6 @@ export function BulkBookingFlow({
           save: !address.id,
         },
         date,
-        ...(timeMode === "shared" && sharedMinute !== null ? { startMinute: sharedMinute } : {}),
         acceptPolicy: true as const,
         website: "",
       };
@@ -863,54 +778,6 @@ export function BulkBookingFlow({
                 </div>
               )}
               {errors.items && <p className="field-error" role="alert">{errors.items}</p>}
-
-              {validItems.length > 1 && (
-                <div className="card p-4 bg-blush/35 border-plum/15 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-plum">Quick batch setup</p>
-                      <p className="text-xs text-muted">Apply people, sides, or artist notes across all {validItems.length} designs at once, then adjust individual items below.</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-plum-ink">Sides for all:</span>
-                      <button type="button" onClick={() => applySidesToAll(1)} className="chip text-xs py-1 min-h-8 bg-white">
-                        1 side / hand
-                      </button>
-                      <button type="button" onClick={() => applySidesToAll(2)} className="chip text-xs py-1 min-h-8 bg-white">
-                        Both sides
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-plum-ink">People all:</span>
-                      {[1, 2, 3, 4].map((p) => (
-                        <button key={p} type="button" onClick={() => applyPeopleToAll(p)} className="chip text-xs py-1 min-h-8 bg-white px-2.5">
-                          {p}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      maxLength={500}
-                      value={batchNote}
-                      onChange={(e) => setBatchNote(e.target.value)}
-                      placeholder="Shared artist note for all designs (optional)"
-                      className="input h-9 flex-1 min-w-48 bg-white text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={applyNoteToAll}
-                      disabled={!batchNote.trim()}
-                      className="btn btn-secondary btn-sm h-9 text-xs"
-                    >
-                      Apply note to all
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {cartItems.map((item, idx) => {
                 const design = designsBySlug.get(item.designSlug);
@@ -1297,44 +1164,6 @@ export function BulkBookingFlow({
               <div className="card p-4 sm:p-5 space-y-4">
                 <div>
                   <h2 className="font-display text-2xl text-plum">Event date &amp; timing</h2>
-                  <p className="text-sm text-muted">
-                    Schedule all {validItems.length} designs for the same start time (with separate artists) or pick individual times.
-                  </p>
-                </div>
-
-                <div>
-                  <label htmlFor="bulk-date" className="block text-xs font-semibold text-plum-ink mb-2">
-                    Primary event date (IST)
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {quickDates.map((d) => (
-                      <button
-                        key={d.date}
-                        type="button"
-                        onClick={() => {
-                          setDate(d.date);
-                          setErrors((e) => ({ ...e, slot: "" }));
-                        }}
-                        className={`chip text-xs sm:text-sm ${date === d.date ? "border-plum bg-plum text-ivory" : ""}`}
-                      >
-                        {d.label}
-                      </button>
-                    ))}
-                    <input
-                      id="bulk-date"
-                      type="date"
-                      min={today}
-                      max={maxDate}
-                      value={date}
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          setDate(e.target.value);
-                          setErrors((err) => ({ ...err, slot: "" }));
-                        }
-                      }}
-                      className="input h-10 w-auto text-sm"
-                    />
-                  </div>
                 </div>
 
                 {!address ? (
@@ -1351,171 +1180,124 @@ export function BulkBookingFlow({
                   <p className="field-error" role="alert">{slotsError}</p>
                 ) : slotsData ? (
                   <div className="space-y-4">
-                    {slotsData.sameArtistConflict && (
-                      <div className="rounded-[var(--radius-md)] border border-gold/50 bg-blush/60 p-3.5 text-sm text-plum-ink">
-                        <p className="font-semibold text-plum">Sequential schedule needed for same artist</p>
-                        <p className="mt-0.5 text-xs text-muted">
-                          Two or more selected designs are offered by the same artist, so they cannot start simultaneously. Pick sequential times on {formatIstDateString(date)} or choose separate dates per design.
-                        </p>
-                      </div>
-                    )}
+                    <div className="space-y-4">
+                      {validItems.map((it, idx) => {
+                        const d = designsBySlug.get(it.designSlug);
+                        const sched = itemSchedules[it.itemId] ?? { date, startMinute: null };
+                        const itemDate = sched.date || date;
+                        const cacheKey = `${it.itemId}:${itemDate}`;
+                        const list = itemDate === date ? (slotsData.itemSlots[it.itemId] ?? []) : (customDateSlots[cacheKey] ?? []);
+                        const loadingItem = itemDate !== date && customDateLoading[cacheKey];
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      {!slotsData.sameArtistConflict && validItems.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTimeMode("shared");
-                            setErrors((e) => ({ ...e, slot: "" }));
-                          }}
-                          className={`chip text-xs sm:text-sm ${timeMode === "shared" ? "border-plum bg-plum text-ivory" : ""}`}
-                        >
-                          Same time for all ({validItems.length} artists)
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTimeMode("separate");
-                          setErrors((e) => ({ ...e, slot: "" }));
-                        }}
-                        className={`chip text-xs sm:text-sm ${timeMode === "separate" ? "border-plum bg-plum text-ivory" : ""}`}
-                      >
-                        Pick separate times per design
-                      </button>
-
-                      {timeMode === "separate" && validItems.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={autoPickSequential}
-                          className="btn btn-secondary btn-sm ml-auto text-xs"
-                        >
-                          Auto-pick back-to-back times
-                        </button>
-                      )}
-                    </div>
-
-                    {timeMode === "shared" ? (
-                      <div className="space-y-2">
-                        <p className="text-xs font-semibold text-plum-ink">
-                          Choose start time on {formatIstDateString(date, true)}
-                        </p>
-                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                          {slotsData.sharedSlots.map((s) => (
-                            <button
-                              key={s.start_minute}
-                              type="button"
-                              disabled={!s.available}
-                              onClick={() => {
-                                setSharedMinute(s.start_minute);
-                                setErrors((e) => ({ ...e, slot: "" }));
-                              }}
-                              className={`min-h-10 rounded-[var(--radius-sm)] border px-2 py-1.5 text-xs font-semibold transition-colors ${
-                                sharedMinute === s.start_minute
-                                  ? "border-plum bg-plum text-ivory"
-                                  : s.available
-                                    ? "hairline bg-white text-plum-ink hover:border-plum"
-                                    : "hairline bg-ivory text-muted/40 line-through cursor-not-allowed"
-                              }`}
-                            >
-                              {formatMinutes(s.start_minute)}
-                            </button>
-                          ))}
-                        </div>
-                        {slotsData.sharedSlots.every((s) => !s.available) && (
-                          <p className="text-xs text-muted">
-                            No simultaneous time fits all designs on this date. Try picking separate times or choosing another date.
-                          </p>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="space-y-4">
-                        {validItems.map((it, idx) => {
-                          const d = designsBySlug.get(it.designSlug);
-                          const sched = itemSchedules[it.itemId] ?? { date, startMinute: null };
-                          const itemDate = sched.date || date;
-                          const cacheKey = `${it.itemId}:${itemDate}`;
-                          const list = itemDate === date ? (slotsData.itemSlots[it.itemId] ?? []) : (customDateSlots[cacheKey] ?? []);
-                          const loadingItem = itemDate !== date && customDateLoading[cacheKey];
-
-                          return (
-                            <div key={it.itemId} className="rounded-[var(--radius-md)] border hairline bg-ivory/40 p-3.5 space-y-2.5">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                  <p className="text-sm font-semibold text-plum-ink">
-                                    {idx + 1}. {d?.name ?? it.designName}
-                                  </p>
-                                  <p className="text-xs text-muted">
-                                    {d?.artist_name ? `Artist: ${d.artist_name}` : "Matched artist"} ·{" "}
-                                    {formatDuration(
-                                      quoteByItemId.get(it.itemId)?.duration_minutes ??
-                                        optimisticQuotes.map.get(it.itemId)?.duration_minutes ??
-                                        it.durationMinutes,
-                                    )}
-                                  </p>
-                                </div>
-                                <input
-                                  type="date"
-                                  min={today}
-                                  max={maxDate}
-                                  value={itemDate}
-                                  aria-label={`Event date for ${it.designName}`}
-                                  onChange={(e) => {
-                                    const nextD = e.target.value;
-                                    if (!nextD) return;
-                                    setItemSchedules((prev) => ({
-                                      ...prev,
-                                      [it.itemId]: { date: nextD, startMinute: null },
-                                    }));
-                                    if (nextD !== date) {
-                                      void fetchSlotsForItemDate(it, nextD);
-                                    }
-                                  }}
-                                  className="input h-9 w-auto text-xs"
-                                />
+                        return (
+                          <div key={it.itemId} className="rounded-[var(--radius-md)] border hairline bg-ivory/40 p-3.5 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="text-sm font-semibold text-plum-ink">
+                                  {idx + 1}. {d?.name ?? it.designName}
+                                </p>
+                                <p className="text-xs text-muted">
+                                  {d?.artist_name ? `Artist: ${d.artist_name}` : "Matched artist"} ·{" "}
+                                  {formatDuration(
+                                    quoteByItemId.get(it.itemId)?.duration_minutes ??
+                                      optimisticQuotes.map.get(it.itemId)?.duration_minutes ??
+                                      it.durationMinutes,
+                                  )}
+                                </p>
                               </div>
+                              <input
+                                type="date"
+                                min={today}
+                                max={maxDate}
+                                value={itemDate}
+                                aria-label={`Event date for ${it.designName}`}
+                                onChange={(e) => {
+                                  const nextD = e.target.value;
+                                  if (!nextD) return;
+                                  setItemSchedules((prev) => ({
+                                    ...prev,
+                                    [it.itemId]: { date: nextD, startMinute: null },
+                                  }));
+                                  if (nextD !== date) {
+                                    void fetchSlotsForItemDate(it, nextD);
+                                  }
+                                }}
+                                className="input h-9 w-auto text-xs"
+                              />
+                            </div>
 
-                              {loadingItem ? (
-                                <div className="grid grid-cols-4 gap-2" aria-busy="true">
-                                  {Array.from({ length: 4 }).map((_, k) => (
-                                    <span key={k} className="sk h-9 rounded-[var(--radius-sm)]" />
-                                  ))}
-                                </div>
-                              ) : (
-                                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
-                                  {list.map((s) => (
+                            {loadingItem ? (
+                              <div className="grid grid-cols-4 gap-2" aria-busy="true">
+                                {Array.from({ length: 4 }).map((_, k) => (
+                                  <span key={k} className="sk h-9 rounded-[var(--radius-sm)]" />
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+                                {list.map((s) => {
+                                  const blockedByOther = isSlotBlockedByOtherItem(it, itemDate, s.start_minute);
+                                  const isDisabled = !s.available || blockedByOther;
+                                  return (
                                     <button
                                       key={s.start_minute}
                                       type="button"
-                                      disabled={!s.available}
+                                      disabled={isDisabled}
                                       onClick={() => {
-                                        setItemSchedules((prev) => ({
-                                          ...prev,
-                                          [it.itemId]: { date: itemDate, startMinute: s.start_minute },
-                                        }));
+                                        const dur =
+                                          quoteByItemId.get(it.itemId)?.duration_minutes ??
+                                          optimisticQuotes.map.get(it.itemId)?.duration_minutes ??
+                                          d?.duration_minutes ??
+                                          60;
+                                        setItemSchedules((prev) => {
+                                          const next: Record<string, { date: string; startMinute: number | null }> = {
+                                            ...prev,
+                                            [it.itemId]: { date: itemDate, startMinute: s.start_minute },
+                                          };
+                                          if (d?.artist_id) {
+                                            for (const other of validItems) {
+                                              if (other.itemId === it.itemId) continue;
+                                              const od = designsBySlug.get(other.designSlug);
+                                              if (od?.artist_id !== d.artist_id) continue;
+                                              const oSched = next[other.itemId];
+                                              if (!oSched || oSched.startMinute === null || (oSched.date || date) !== itemDate) continue;
+                                              const oDur =
+                                                quoteByItemId.get(other.itemId)?.duration_minutes ??
+                                                optimisticQuotes.map.get(other.itemId)?.duration_minutes ??
+                                                od.duration_minutes ??
+                                                60;
+                                              if (
+                                                oSched.startMinute < s.start_minute + dur + settings.buffer_minutes &&
+                                                s.start_minute < oSched.startMinute + oDur + settings.buffer_minutes
+                                              ) {
+                                                next[other.itemId] = { date: oSched.date || date, startMinute: null };
+                                              }
+                                            }
+                                          }
+                                          return next;
+                                        });
                                         setErrors((e) => ({ ...e, slot: "" }));
                                       }}
                                       className={`min-h-9 rounded-[var(--radius-sm)] border px-2 py-1 text-xs font-semibold transition-colors ${
                                         sched.startMinute === s.start_minute
                                           ? "border-plum bg-plum text-ivory"
-                                          : s.available
+                                          : !isDisabled
                                             ? "hairline bg-white text-plum-ink hover:border-plum"
                                             : "hairline bg-ivory text-muted/40 line-through cursor-not-allowed"
                                       }`}
                                     >
                                       {formatMinutes(s.start_minute)}
                                     </button>
-                                  ))}
-                                </div>
-                              )}
-                              {!loadingItem && list.length > 0 && list.every((s) => !s.available) && (
-                                <p className="text-xs text-muted">No open slots on {formatIstDateString(itemDate)}. Try another date.</p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                                  );
+                                })}
+                              </div>
+                            )}
+                            {!loadingItem && list.length > 0 && list.every((s) => !s.available || isSlotBlockedByOtherItem(it, itemDate, s.start_minute)) && (
+                              <p className="text-xs text-muted">No open slots on {formatIstDateString(itemDate)}. Try another date.</p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
 
                     {(errors.slot || sameArtistOverlapError) && (
                       <p className="field-error" role="alert">
@@ -1594,7 +1376,7 @@ export function BulkBookingFlow({
                   {validItems.map((it, idx) => {
                     const d = designsBySlug.get(it.designSlug);
                     const q = quoteByItemId.get(it.itemId) ?? optimisticQuotes.map.get(it.itemId);
-                    const sched = timeMode === "separate" ? itemSchedules[it.itemId] : { date, startMinute: sharedMinute };
+                    const sched = itemSchedules[it.itemId];
                     const itemDate = sched?.date || date;
                     const start = sched?.startMinute ?? 0;
                     const dur = q?.duration_minutes ?? d?.duration_minutes ?? 60;
