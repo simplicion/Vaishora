@@ -73,21 +73,18 @@ export async function AccountShell({
             {metaLine && <p className="mt-0.5 truncate text-xs sm:text-sm text-muted">{metaLine}</p>}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-          {artist && statusInfo && (
-            <a
-              href="/api/artist-portal/enter"
-              className="inline-flex min-h-11 flex-1 items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-plum/25 bg-white px-4 py-2 text-sm font-semibold text-plum shadow-2xs transition-colors hover:border-plum hover:bg-blush/35 sm:flex-initial sm:justify-start"
-            >
-              <span className="inline-flex items-center gap-2">
-                <span>Artist portal</span>
-                <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${statusInfo.tone}`}>{statusInfo.label}</span>
-              </span>
-              <span className="text-xs text-muted sm:hidden" aria-hidden>→</span>
-            </a>
-          )}
-          <LogoutButton className={artist && statusInfo ? "min-h-11" : ""} />
-        </div>
+        {artist && statusInfo && (
+          <a
+            href="/api/artist-portal/enter"
+            className="inline-flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-plum/25 bg-white px-4 py-2 text-sm font-semibold text-plum shadow-2xs transition-colors hover:border-plum hover:bg-blush/35 sm:w-auto sm:justify-start"
+          >
+            <span className="inline-flex items-center gap-2">
+              <span>Artist portal</span>
+              <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${statusInfo.tone}`}>{statusInfo.label}</span>
+            </span>
+            <span className="text-xs text-muted sm:hidden" aria-hidden>→</span>
+          </a>
+        )}
       </div>
       <nav className="mt-5 grid grid-cols-2 gap-1 rounded-[var(--radius-md)] bg-blush p-1" aria-label="My account">
         {TABS.map((t) => (
@@ -103,6 +100,9 @@ export async function AccountShell({
         ))}
       </nav>
       <div className="mt-6">{children}</div>
+      <div className="mt-8 border-t hairline pt-5">
+        <LogoutButton className="w-full min-h-11 sm:w-auto" />
+      </div>
     </div>
   );
 }
