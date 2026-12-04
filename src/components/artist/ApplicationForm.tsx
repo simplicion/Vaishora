@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { MultiLocationPicker, type LocationTag } from "@/components/address/MultiLocationPicker";
 import { refreshSiteAccount, useSiteAccount } from "@/components/site/site-account";
 import { artistPortalHref } from "@/lib/urls";
 
@@ -13,16 +12,7 @@ interface ApplicationDraft {
   phone: string;
   experience_years: string;
   languages: string;
-  localities: string;
   consent: boolean;
-}
-
-function toTags(raw: string): LocationTag[] {
-  return raw
-    .split(/[,;\n]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((name) => ({ name }));
 }
 
 function readDraft(): ApplicationDraft | null {
@@ -34,7 +24,6 @@ function readDraft(): ApplicationDraft | null {
       phone: typeof parsed.phone === "string" ? parsed.phone : "",
       experience_years: typeof parsed.experience_years === "string" ? parsed.experience_years : "",
       languages: typeof parsed.languages === "string" ? parsed.languages : "",
-      localities: typeof parsed.localities === "string" ? parsed.localities : "",
       consent: !!parsed.consent,
     };
   } catch {
@@ -69,7 +58,6 @@ export function ApplicationForm() {
   const [phone, setPhone] = useState<string | null>(null);
   const [experienceYears, setExperienceYears] = useState("");
   const [languages, setLanguages] = useState("");
-  const [localityTags, setLocalityTags] = useState<LocationTag[]>([]);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<{ message: string; field?: string; redirect?: string; requireAuth?: boolean } | null>(null);
 
@@ -80,7 +68,6 @@ export function ApplicationForm() {
       if (draft.phone) setPhone(draft.phone);
       setExperienceYears(draft.experience_years);
       setLanguages(draft.languages);
-      if (draft.localities) setLocalityTags(toTags(draft.localities));
       setConsent(draft.consent);
     });
     return () => window.cancelAnimationFrame(id);
@@ -92,7 +79,6 @@ export function ApplicationForm() {
     phone: phoneValue,
     experience_years: experienceYears,
     languages,
-    localities: localityTags.map((t) => t.name).join(", "),
     consent,
   });
 
@@ -123,7 +109,6 @@ export function ApplicationForm() {
           phone: draft.phone,
           experience_years: draft.experience_years,
           languages: draft.languages,
-          localities: draft.localities,
           consent: draft.consent,
         }),
       });
@@ -234,17 +219,6 @@ export function ApplicationForm() {
           />
         </div>
       </div>
-
-      <MultiLocationPicker
-        id="app-localities"
-        name="localities"
-        label="Areas you can travel to"
-        placeholder="Click to search & add areas using Google Maps..."
-        hint="Search Google Maps and select multiple areas you can travel to. Each chosen area appears as a tag."
-        value={localityTags}
-        onChange={setLocalityTags}
-        required
-      />
 
       <label className="flex items-start gap-3 text-sm">
         <input

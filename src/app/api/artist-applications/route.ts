@@ -11,7 +11,7 @@ import { uniqueArtistSlug } from "@/server/artist-portal";
 // using the signed-in user's name and verified email while preserving their normal user profile.
 const schema = z.object({
   phone: phoneSchema,
-  localities: z.string().trim().min(2, "Tell us which areas you can travel to").max(300),
+  localities: z.string().trim().max(300).optional().default(""),
   experience_years: z.coerce.number().int("Enter whole years").min(0).max(60),
   languages: z.string().trim().max(120).optional().default(""),
   consent: z.literal(true, { error: "Please confirm the details are yours and accurate" }),
@@ -135,7 +135,7 @@ export async function POST(req: Request) {
       artistId,
       subject: `${reapply ? "Re-application" : "New artist application"}: ${applicantName}`,
       heading: "New artist application",
-      paragraphs: [`${applicantName} (${emailLower}, ${b.phone}) applied to join as an artist.`, `Areas: ${b.localities}. Experience: ${b.experience_years} years.`],
+      paragraphs: [`${applicantName} (${emailLower}, ${b.phone}) applied to join as an artist.`, `Experience: ${b.experience_years} years.${b.localities ? ` Areas: ${b.localities}.` : ""}`],
       path: "/admin/verification?tab=artists",
     });
 
