@@ -440,17 +440,17 @@ export function BulkBookingFlow({
       const key = `${d.artist_id}:${itemDate}`;
       const list = byArtistDate.get(key) ?? [];
       for (const prev of list) {
-        if (start < prev.end + settings.buffer_minutes && prev.start < start + dur + settings.buffer_minutes) {
-          return `${d.artist_name ?? "The same artist"} cannot take "${prev.name}" and "${d.name}" overlapping on ${formatIstDateString(itemDate)} (needs ${settings.buffer_minutes} min gap).`;
+        if (start < prev.end && prev.start < start + dur) {
+          return `${d.artist_name ?? "The same artist"} cannot take "${prev.name}" and "${d.name}" at overlapping times on ${formatIstDateString(itemDate)}.`;
         }
       }
       list.push({ name: d.name, start, end: start + dur });
       byArtistDate.set(key, list);
     }
     return "";
-  }, [validItems, designsBySlug, itemSchedules, date, quoteByItemId, optimisticQuotes.map, settings.buffer_minutes]);
+  }, [validItems, designsBySlug, itemSchedules, date, quoteByItemId, optimisticQuotes.map]);
 
-  // Real-time check whether a candidate start time on an item overlaps another selected item by the same artist on the same date.
+  // Real-time check whether a candidate start time on an item overlaps another selected item by the same artist on the same date (0 min gap within same order).
   const isSlotBlockedByOtherItem = useCallback(
     (item: BulkCartItem, itemDate: string, slotStart: number) => {
       const d = designsBySlug.get(item.designSlug);
@@ -474,16 +474,13 @@ export function BulkBookingFlow({
           od.duration_minutes ??
           60;
         const oEnd = oStart + oDur;
-        if (
-          slotStart < oEnd + settings.buffer_minutes &&
-          oStart < slotStart + dur + settings.buffer_minutes
-        ) {
+        if (slotStart < oEnd && oStart < slotStart + dur) {
           return true;
         }
       }
       return false;
     },
-    [designsBySlug, quoteByItemId, optimisticQuotes.map, validItems, itemSchedules, date, settings.buffer_minutes],
+    [designsBySlug, quoteByItemId, optimisticQuotes.map, validItems, itemSchedules, date],
   );
 
   const updateItemOptions = useCallback((itemId: string, nextOptions: QuoteOptions) => {
@@ -1351,8 +1348,8 @@ export function BulkBookingFlow({
                                                 od.duration_minutes ??
                                                 60;
                                               if (
-                                                oSched.startMinute < s.start_minute + dur + settings.buffer_minutes &&
-                                                s.start_minute < oSched.startMinute + oDur + settings.buffer_minutes
+                                                oSched.startMinute < s.start_minute + dur &&
+                                                s.start_minute < oSched.startMinute + oDur
                                               ) {
                                                 next[other.itemId] = { date: oSched.date || date, startMinute: null };
                                               }

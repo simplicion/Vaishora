@@ -22,7 +22,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   gst_rate_bp: 1800,
   advance_percent: 30,
   platform_fee_paise: 0,
-  buffer_minutes: 45,
+  buffer_minutes: 30,
   lead_time_hours: 12,
   slot_interval_minutes: 30,
   hold_minutes: 15,

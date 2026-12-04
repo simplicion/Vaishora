@@ -590,7 +590,6 @@ export async function createBulkBooking(
       if (!customer[0]) throw new BookingError("Please complete your details before booking.", "invalid", 409);
 
       const { address, addressId, city } = await resolveAddressForBooking(q, customerId, input.address);
-      const bufferMs = bulk.settings.buffer_minutes * 60_000;
 
       const resolvedItems = input.items.map((rawItem, idx) => {
         const itemDate = rawItem.date ?? input.date;
@@ -638,8 +637,8 @@ export async function createBulkBooking(
         assignmentReqs.push({
           key: it.raw.itemId,
           date: it.date,
-          blockLoMs: start.getTime() - bufferMs,
-          blockHiMs: end.getTime() + bufferMs,
+          blockLoMs: start.getTime(),
+          blockHiMs: end.getTime(),
           candidates: free,
           limits: day.limits,
         });
@@ -711,7 +710,7 @@ export async function createBulkBooking(
           city,
           specialRequirements: it.raw.specialRequirements ?? "",
           couponId: bulk.couponRow?.id ?? null,
-          bufferMinutes: bulk.settings.buffer_minutes,
+          bufferMinutes: resolvedItems.length > 1 ? 0 : bulk.settings.buffer_minutes,
           holdUntil,
         });
         createdBookings.push(created);
