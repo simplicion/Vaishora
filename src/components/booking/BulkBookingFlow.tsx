@@ -1591,9 +1591,9 @@ export function BulkBookingFlow({
           </div>
         </div>
 
-        {/* Summary sidebar (steps 0–1; merged into Review your order on step 2) */}
+        {/* Summary sidebar (desktop only for steps 0–1; merged into Review your order on step 2) */}
         {step < 2 && (
-          <aside className="card p-5 space-y-4 lg:sticky lg:top-24">
+          <aside className="hidden lg:block card p-5 space-y-4 lg:sticky lg:top-24">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-2xl text-plum">Order summary</h2>
               <span className="badge">{validItems.length} {validItems.length === 1 ? "item" : "items"}</span>
