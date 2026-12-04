@@ -10,7 +10,7 @@ import {
   listPricingRules,
   listPublicArtists,
 } from "./catalog";
-import { listPublishedReviews, reviewSummary } from "./reviews";
+import { listArtistPublishedReviews, listPublishedReviews, reviewSummary } from "./reviews";
 import { getSettings } from "./settings";
 import { listActiveHeroSlides } from "./hero-slides";
 import { getFeatures } from "./features";
@@ -86,6 +86,13 @@ export async function cachedPublishedReviews(limit = 9) {
   cacheTag("reviews");
   cacheLife("minutes");
   return listPublishedReviews(limit);
+}
+
+export async function cachedArtistReviews(artistId: string, limit = 50) {
+  "use cache";
+  cacheTag("reviews");
+  cacheLife("minutes");
+  return listArtistPublishedReviews(artistId, limit);
 }
 
 export async function cachedReviewSummary() {

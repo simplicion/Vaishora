@@ -218,7 +218,11 @@ export async function listPublicArtists(opts: { includeDemo: boolean; slug?: str
             (SELECT count(*)::int FROM reviews r WHERE r.artist_id = a.id AND r.status = 'published') AS review_count
      FROM artists a
      WHERE a.status = 'active' AND (NOT a.is_demo OR $1)${extra}
-     ORDER BY a.is_demo, a.is_published DESC, a.verified_at NULLS LAST, a.name`,
+     ORDER BY a.is_demo, a.is_published DESC, (a.verified_at IS NOT NULL) DESC,
+              ((SELECT count(*) FROM reviews r WHERE r.artist_id = a.id AND r.status = 'published') > 0) DESC,
+              (SELECT avg(r.rating) FROM reviews r WHERE r.artist_id = a.id AND r.status = 'published') DESC NULLS LAST,
+              (SELECT count(*) FROM reviews r WHERE r.artist_id = a.id AND r.status = 'published') DESC,
+              a.name`,
     params,
   );
 }

@@ -191,9 +191,14 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
       </section>
 
       {review === "allowed" && (
-        <div className="mt-8">
+        <div id="rate" className="mt-8">
           <ReviewForm token={token} artistName={b.artist_name} />
         </div>
+      )}
+      {review === "done" && (
+        <p className="mt-8 rounded-[var(--radius-sm)] bg-success/10 px-4 py-3 text-sm font-semibold text-success">
+          Thank you — your verified review has been published for {b.artist_name ?? "your artist"}.
+        </p>
       )}
 
       <section className="mt-8 space-y-3">

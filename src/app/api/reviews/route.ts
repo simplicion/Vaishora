@@ -1,3 +1,4 @@
+import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/server/db";
 import { getBookingByToken } from "@/server/bookings";
@@ -21,6 +22,10 @@ export async function POST(req: Request) {
     const booking = await getBookingByToken(b.token);
     if (!booking) return fail("Booking not found", 404);
     const id = await submitBookingReview(await getDb(), booking.id, b.rating, b.body);
+    updateTag("reviews");
+    updateTag("artists");
+    revalidatePath("/artists");
+    revalidatePath("/");
     notifyTeam({
       template: "review_new",
       artistId: booking.artist_id,

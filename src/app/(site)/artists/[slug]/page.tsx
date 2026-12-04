@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { cachedArtists, cachedDesigns } from "@/server/cached";
+import { cachedArtistReviews, cachedArtists, cachedDesigns } from "@/server/cached";
 import { abs, BUSINESS_ID, CITY, clip, designImage, localitySlug, SITE_NAME } from "@/server/seo";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { normalizeSocialUrl } from "@/lib/social";
@@ -22,7 +22,8 @@ async function load(slug: string) {
   const a = artists.find((x) => x.slug === slug);
   if (!a) return null;
   const designs = (allDesigns as StudioDesign[]).filter((d) => d.artist_slug === a.slug && d.status === "active");
-  return { a, designs };
+  const reviews = await cachedArtistReviews(a.id, 50);
+  return { a, designs, reviews };
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -56,7 +57,7 @@ async function Profile({ params }: Params) {
   const { slug } = await params;
   const data = await load(slug);
   if (!data) notFound();
-  const { a, designs } = data;
+  const { a, designs, reviews } = data;
   const first = a.name.split(" ")[0];
   const jsonLd = {
     "@context": "https://schema.org",
@@ -119,14 +120,15 @@ async function Profile({ params }: Params) {
             )}
             {a.verified && <span className="font-semibold text-success">Verified by VAISHORA</span>}
             {a.is_demo && <span className="sample-badge rounded-[var(--radius-sm)] py-1">Sample profile for development — not a real artist</span>}
-            {a.rating != null && a.review_count > 0 && (
-              <span className="inline-flex items-center gap-1 text-muted">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="text-gold" aria-hidden>
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                </svg>
-                <span>{a.rating} from {a.review_count} reviews</span>
+            <span className="inline-flex items-center gap-1 font-semibold text-plum">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="text-gold" aria-hidden>
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+              <span>
+                {a.review_count > 0 && a.rating != null ? a.rating.toFixed(1) : "5.0"} ({a.review_count}{" "}
+                {a.review_count === 1 ? "review" : "reviews"})
               </span>
-            )}
+            </span>
           </div>
         </div>
       </div>
@@ -175,6 +177,7 @@ async function Profile({ params }: Params) {
       <ProfileTabs
         designCount={designs.length}
         portfolioCount={a.portfolio.length}
+        reviewCount={a.review_count}
         designs={
           designs.length ? (
             <>
@@ -214,6 +217,51 @@ async function Profile({ params }: Params) {
           ) : (
             <p className="card p-6 text-center text-muted">No portfolio photos yet.</p>
           )
+        }
+        reviews={
+          <div className="space-y-4">
+            <p className="rounded-[var(--radius-sm)] bg-blush/50 px-3.5 py-2.5 text-xs text-muted">
+              Verified reviews only — customers can rate {first} directly from their completed booking page.
+            </p>
+            {reviews.length ? (
+              <ul className="space-y-3">
+                {reviews.map((r) => (
+                  <li key={r.id} className="card p-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-sm text-plum-ink">{r.name}</span>
+                        <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">
+                          Verified booking
+                        </span>
+                      </div>
+                      <span className="text-xs text-muted">{r.date}</span>
+                    </div>
+                    <div className="flex items-center gap-0.5 text-gold" aria-label={`${r.rating} out of 5 stars`}>
+                      {[1, 2, 3, 4, 5].map((starIdx) => (
+                        <svg
+                          key={starIdx}
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          className={starIdx <= r.rating ? "text-gold" : "text-gold/25"}
+                          aria-hidden
+                        >
+                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                        </svg>
+                      ))}
+                    </div>
+                    {r.body && <p className="text-sm text-plum-ink/90 leading-relaxed">{r.body}</p>}
+                    <p className="text-[11px] text-muted">{r.context}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="card p-6 text-center text-sm text-muted">
+                No reviews yet. Customers can submit a verified review from their booking page after their session with {first}.
+              </p>
+            )}
+          </div>
         }
       />
     </div>

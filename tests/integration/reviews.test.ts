@@ -1,7 +1,8 @@
 // "Rate your artist" after the booked time: due detection, skip, one email per booking, rating rules.
 import { beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "@/server/db";
-import { findDueReview, ReviewError, reviewState, sendDueReviewRequests, skipBookingReview, submitBookingReview } from "@/server/reviews";
+import { findDueReview, listArtistPublishedReviews, ReviewError, reviewState, sendDueReviewRequests, sendReviewRequestForBooking, skipBookingReview, submitBookingReview } from "@/server/reviews";
+import { listPublicArtists } from "@/server/catalog";
 
 let customer = "";
 let artist = "";
@@ -76,6 +77,28 @@ describe("rate your artist", () => {
     expect(await reviewState(db, b)).toBe("done");
     await expect(submitBookingReview(db, b, 5, "again")).rejects.toThrow(/already/);
     const r = (await db.query<{ status: string; rating: number; artist_id: string }>(`SELECT status, rating, artist_id FROM reviews WHERE booking_id = $1`, [b]))[0];
-    expect(r).toMatchObject({ status: "pending", rating: 4, artist_id: artist });
+    expect(r).toMatchObject({ status: "published", rating: 4, artist_id: artist });
+    const artistReviews = await listArtistPublishedReviews(artist, 50, db);
+    expect(artistReviews.some((rev) => rev.rating === 4)).toBe(true);
+  });
+
+  it("emails review request immediately on completion and ranks top-rated artists first", async () => {
+    const db = await getDb();
+    const b = await booking("completed", 0);
+    expect(await reviewState(db, b)).toBe("allowed");
+    expect(await sendReviewRequestForBooking(db, b)).toBe(true);
+    expect(await sendReviewRequestForBooking(db, b)).toBe(false);
+
+    // Create a second active unreviewed artist; Rani Verma (with published rating) should rank above unreviewed artist
+    await db.query(`INSERT INTO artists(slug, name, phone, status, is_published) VALUES ('rv-artist-2','Asha Rao','+919000055555','active', true) ON CONFLICT DO NOTHING`);
+    await submitBookingReview(db, b, 5, "Amazing bridal mehendi work!");
+
+    const artists = await listPublicArtists({ includeDemo: true });
+    const raniIdx = artists.findIndex((x) => x.id === artist);
+    const ashaIdx = artists.findIndex((x) => x.slug === "rv-artist-2");
+    expect(raniIdx).toBeGreaterThanOrEqual(0);
+    expect(ashaIdx).toBeGreaterThan(raniIdx);
+    expect(artists[raniIdx].rating).toBe(4.5);
+    expect(artists[raniIdx].review_count).toBe(2);
   });
 });

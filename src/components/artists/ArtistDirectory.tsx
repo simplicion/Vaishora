@@ -116,9 +116,17 @@ export function ArtistDirectory({
 
   const filtered = useMemo(() => {
     const list = searchMatched.filter((a) => matchesFacets(a));
+    const effectiveRating = (a: PublicArtist) => (a.review_count > 0 && a.rating != null ? a.rating : 5.0);
     const sorters: Record<Sort, (a: PublicArtist, b: PublicArtist) => number> = {
-      recommended: (a, b) => (b.verified ? 1 : 0) - (a.verified ? 1 : 0) || (b.rating ?? 0) - (a.rating ?? 0),
-      rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.review_count ?? 0) - (a.review_count ?? 0),
+      recommended: (a, b) =>
+        (b.verified ? 1 : 0) - (a.verified ? 1 : 0) ||
+        (b.review_count > 0 ? 1 : 0) - (a.review_count > 0 ? 1 : 0) ||
+        effectiveRating(b) - effectiveRating(a) ||
+        (b.review_count ?? 0) - (a.review_count ?? 0),
+      rating: (a, b) =>
+        (b.review_count > 0 ? 1 : 0) - (a.review_count > 0 ? 1 : 0) ||
+        effectiveRating(b) - effectiveRating(a) ||
+        (b.review_count ?? 0) - (a.review_count ?? 0),
       experience: (a, b) => (b.experience_years ?? 0) - (a.experience_years ?? 0),
       nearest: (a, b) => {
         const proxA = getProximityToAreas(activeLocality, userCoord, a.localities || []);

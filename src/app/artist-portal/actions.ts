@@ -8,6 +8,7 @@ import { getDb } from "@/server/db";
 import { ArtistAccessError, artistForAction, logoutArtist } from "@/server/artist-auth";
 import { saveSchedule, uniqueDesignSlug } from "@/server/artist-portal";
 import { transitionBooking, BookingError } from "@/server/bookings";
+import { sendReviewRequestForBooking } from "@/server/reviews";
 import { LedgerError, requestPayout } from "@/server/ledger";
 import { createTicket, replyToTicket, TICKET_CATEGORIES, TICKET_PRIORITIES } from "@/server/support";
 import { storeImage, UploadError } from "@/server/storage";
@@ -478,6 +479,9 @@ export async function respondToOrderAction(_: ActionState, form: FormData): Prom
       const [to, note] = map[decision];
       await transitionBooking(q, id, to, { type: "artist", id: a.user_id }, note, decision === "reject" ? { artist_id: null } : {});
     });
+    if (decision === "complete") {
+      void sendReviewRequestForBooking(db, id).catch(() => {});
+    }
     await audit(a.user_id, `artist_${decision}`, "booking", id);
     revalidatePath("/artist-portal", "layout");
     // The booking moves to another tab: follow it there and confirm what happened.
