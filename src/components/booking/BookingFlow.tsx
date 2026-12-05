@@ -25,6 +25,7 @@ import { CustomSelect } from "@/components/ui/CustomSelect";
 import { preloadRazorpay, startBookingCheckout } from "@/lib/payments/razorpay-checkout";
 import { trackMetaEvent, trackMetaPurchaseOnce } from "@/lib/meta-pixel";
 import { PolicySheet } from "./PolicySheet";
+import { TimeSlotSheet } from "./TimeSlotSheet";
 
 interface RuleLite {
   code: string;
@@ -151,6 +152,7 @@ export function BookingFlow({
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("advance");
   const [accept, setAccept] = useState(false);
   const [policySheetOpen, setPolicySheetOpen] = useState(false);
+  const [timeSheetOpen, setTimeSheetOpen] = useState(false);
   const [honeypot, setHoneypot] = useState("");
 
   const [serverQuote, setServerQuote] = useState<Quote | null>(null);
@@ -1106,7 +1108,9 @@ export function BookingFlow({
                     onClick={() => {
                       setDate(d);
                       setChosen(null);
+                      setErrors((e) => ({ ...e, date: "", slot: "" }));
                       if (localityId) loadSlots(d);
+                      setTimeSheetOpen(true);
                     }}
                     className={`date-pill flex h-[74px] w-[62px] flex-col items-center justify-center rounded-[var(--radius-sm)] border ${date === d ? "border-plum bg-plum text-ivory shadow-md scale-[1.03]" : "hairline bg-white hover:border-rose/60"}`}
                     aria-label={formatIstDateString(d, true)}
@@ -1119,46 +1123,42 @@ export function BookingFlow({
               </div>
               {errors.date && <p className="field-error mt-2">{errors.date}</p>}
 
-              <div aria-live="polite">
+              <div aria-live="polite" data-error={!!errors.slot} tabIndex={errors.slot ? -1 : undefined}>
                 {!localityId ? (
                   <p className="text-muted">Add your address to see available start times in your area.</p>
                 ) : !date ? (
-                  <p className="text-muted">Pick a date to see available times.</p>
-                ) : slotsLoading ? (
-                  <div className="flex items-center gap-2 text-muted" role="status">
-                    <span className="btn-spinner" aria-hidden="true" />
-                    <span>Checking artist availability…</span>
-                  </div>
-                ) : slotsError ? (
-                  <p className="field-error">{slotsError}</p>
-                ) : slots && slots.some((s) => s.available) ? (
-                  <div className="animate-fade-slide-up">
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Start time" data-error={!!errors.slot} tabIndex={errors.slot ? -1 : undefined}>
-                      {slots
-                        .filter((s) => s.reason !== "past")
-                        .map((s) => (
-                          <button
-                            key={s.start_minute}
-                            type="button"
-                            role="radio"
-                            aria-checked={startMinute === s.start_minute}
-                            disabled={!s.available}
-                            onClick={() => setStartMinute(s.start_minute)}
-                            className={`h-12 rounded-[var(--radius-sm)] border text-sm font-semibold transition-all duration-150 ease-[var(--ease-spring)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-blush/40 disabled:text-muted disabled:line-through ${
-                              startMinute === s.start_minute ? "border-plum bg-plum text-ivory shadow-sm scale-[1.02]" : "hairline bg-white hover:border-rose hover:-translate-y-0.5 active:scale-95"
-                            }`}
-                          >
-                            {formatMinutes(s.start_minute)}
-                          </button>
-                        ))}
+                  <p className="text-muted">Pick a date to select your start time.</p>
+                ) : startMinute != null ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-plum/25 bg-white px-4 py-3">
+                    <div>
+                      <p className="text-xs uppercase tracking-wide text-muted">Selected timing</p>
+                      <p className="font-semibold text-plum">
+                        {formatIstDateString(date)} · {formatMinutes(startMinute)} IST
+                      </p>
                     </div>
-                    <p className="mt-2 text-xs text-muted">Crossed-out times are already booked or outside artist hours.</p>
+                    <button
+                      type="button"
+                      className="btn btn-secondary text-xs sm:text-sm"
+                      onClick={() => {
+                        if (localityId && slotState?.key !== slotKey) loadSlots(date);
+                        setTimeSheetOpen(true);
+                      }}
+                    >
+                      Change time
+                    </button>
                   </div>
                 ) : (
-                  <div className="card animate-fade-slide-up p-5">
-                    <p className="font-semibold text-plum">No artist is available on this date for your area.</p>
-                    <p className="mt-1 text-sm text-muted">Try another date, or <Link href="/contact" className="link">contact us</Link> and we’ll try to arrange one.</p>
-                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary w-full justify-between"
+                    onClick={() => {
+                      if (localityId && slotState?.key !== slotKey) loadSlots(date);
+                      setTimeSheetOpen(true);
+                    }}
+                  >
+                    <span>Select timing for {formatIstDateString(date)}</span>
+                    <span className="text-xs text-muted">Tap to choose</span>
+                  </button>
                 )}
                 {errors.slot && <p className="field-error mt-2">{errors.slot}</p>}
               </div>
@@ -1347,6 +1347,23 @@ export function BookingFlow({
               {submitError && <p className="field-error" role="alert">{submitError}</p>}
             </section>
           )}
+
+          <TimeSlotSheet
+            open={timeSheetOpen}
+            onClose={() => setTimeSheetOpen(false)}
+            date={date}
+            localityId={localityId}
+            locName={locName}
+            slots={slots}
+            slotsLoading={slotsLoading}
+            slotsError={slotsError}
+            selectedMinute={startMinute}
+            onSelectMinute={(m) => {
+              setStartMinute(m);
+              setErrors((e) => ({ ...e, slot: "" }));
+              setTimeSheetOpen(false);
+            }}
+          />
 
           <PolicySheet
             open={policySheetOpen}
