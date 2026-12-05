@@ -176,12 +176,23 @@ export async function startBookingCheckout(
     void openRazorpayCheckout(created.order, {
       onSuccess: async (payload) => {
         onPhaseChange?.("verifying");
-        try {
-          const outcome = await verifyRazorpayPayment(target, payload);
-          finish(outcome);
-        } catch {
-          finish("verify_failed");
+        let lastOutcome: BookingCheckoutOutcome = "verify_failed";
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const outcome = await verifyRazorpayPayment(target, payload);
+            if (outcome === "captured" || outcome === "failed") {
+              finish(outcome);
+              return;
+            }
+            lastOutcome = outcome; // e.g. "pending" while Razorpay settles
+          } catch {
+            lastOutcome = "verify_failed";
+          }
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, 1200));
+          }
         }
+        finish(lastOutcome);
       },
       onDismiss: (hadFailure) => finish(hadFailure ? "failed" : "cancelled"),
     }).catch(() => {

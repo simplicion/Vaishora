@@ -187,9 +187,8 @@ export async function applyPayment(q: Queryable, p: ProviderPayment, actor: "sys
     }
     if (finalizedCount > 0) {
       await queueGroupPaidEmails(q, pay.booking_group_id);
-      void sendMetaPurchaseForGroup(q, pay.booking_group_id).catch(() => {});
     }
-    return { outcome: "captured" as const, bookingId: children[0]?.id ?? null, bookingGroupId: pay.booking_group_id };
+    return { outcome: "captured" as const, bookingId: children[0]?.id ?? null, bookingGroupId: pay.booking_group_id, sendCapi: finalizedCount > 0 };
   }
 
   const b = (await q.query<{ id: string; status: BookingStatus; artist_id: string | null; coupon_id: string | null }>(
@@ -199,9 +198,8 @@ export async function applyPayment(q: Queryable, p: ProviderPayment, actor: "sys
   const finalized = await finalizePaidBooking(q, b, actor, p.id, true);
   if (finalized) {
     await queueBookingPaidEmails(q, b.id);
-    void sendMetaPurchaseForBooking(q, b.id).catch(() => {});
   }
-  return { outcome: "captured" as const, bookingId: b.id, bookingGroupId: null };
+  return { outcome: "captured" as const, bookingId: b.id, bookingGroupId: null, sendCapi: finalized };
 }
 
 async function queueBookingPaidEmails(q: Queryable, bookingId: string) {
@@ -407,6 +405,10 @@ export async function verifyCheckout(input: {
   if (payment.order_id !== input.razorpay_order_id) throw new BookingError("Payment does not match the order.", "invalid", 400);
   payment = await captureAuthorizedPayment(provider, payment, own[0].amount_paise);
   const result = await db.tx((q) => applyPayment(q, payment, "system"));
+  if (result.outcome === "captured" && result.sendCapi) {
+    if (result.bookingGroupId) void sendMetaPurchaseForGroup(db, result.bookingGroupId).catch(() => {});
+    else if (result.bookingId) void sendMetaPurchaseForBooking(db, result.bookingId).catch(() => {});
+  }
   return result;
 }
 
