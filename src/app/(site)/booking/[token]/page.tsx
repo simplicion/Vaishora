@@ -50,6 +50,7 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
           name: design.name,
           category_slug: design.category_slug,
           region: design.region,
+          pricing_mode: design.pricing_mode,
           base_price_paise: design.base_price_paise,
           duration_minutes: design.duration_minutes,
           supported_placements: design.supported_placements,

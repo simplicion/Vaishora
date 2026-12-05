@@ -110,6 +110,7 @@ export function Catalogue({
             name: d.name,
             category_slug: d.category_slug,
             region: d.region,
+            pricing_mode: d.pricing_mode,
             base_price_paise: d.base_price_paise,
             duration_minutes: d.duration_minutes,
             supported_placements: d.supported_placements,

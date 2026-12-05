@@ -116,9 +116,13 @@ function getSelectedGroup(
 }
 
 function summaryChipsForItem(item: BulkCartItem, design: BulkDesignData | undefined, rates: CategoryPlacementRate[]): string {
+  if (!design) {
+    const people = item.options.people ?? 1;
+    return `${people} ${people === 1 ? "person" : "people"}`;
+  }
+  if (design.pricing_mode === "custom") return "Artist custom package";
   const people = item.options.people ?? 1;
   const peopleStr = `${people} ${people === 1 ? "person" : "people"}`;
-  if (!design) return peopleStr;
   const designRates = activeRatesForDesign(design, rates);
   if (designRates.length > 0) {
     const sels = item.options.selections?.length ? item.options.selections : defaultSelectionsForDesign(design, rates);

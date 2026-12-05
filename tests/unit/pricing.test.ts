@@ -334,4 +334,45 @@ describe("real filter pricing summary & brackets", () => {
     expect(resolveCategorySlug("minimal")).toBe("minimal-modern");
     expect(resolveCategorySlug("arabic")).toBe("arabic");
   });
+
+  it("uses artist custom fixed price without platform calculations or platform fee", () => {
+    const customDesign = {
+      id: "d-custom",
+      name: "Bridal Custom Package",
+      category_slug: "arabic",
+      region: "palm_back" as const,
+      pricing_mode: "custom" as const,
+      base_price_paise: 150000,
+      duration_minutes: 60,
+      supported_placements: ["front_palm", "back_palm"] as ("front_palm" | "back_palm")[],
+    };
+    const settingsWithFee = { ...settings, platform_fee_paise: 5000 };
+
+    // Even if client passes people: 4 or selections, custom mode uses exact fixed price and fee = 0
+    const qAdvance = computeQuote(
+      customDesign,
+      rules,
+      settingsWithFee,
+      { people: 4, selections: [{ placement: "front_palm", quantity: 2 }], paymentMode: "advance" },
+      null,
+      undefined,
+      placementCtx,
+    );
+    expect(qAdvance.subtotal_paise).toBe(150000);
+    expect(qAdvance.fee_paise).toBe(0);
+    expect(qAdvance.total_paise).toBe(150000);
+    expect(qAdvance.advance_paise).toBe(45000);
+    expect(qAdvance.balance_paise).toBe(105000);
+
+    const qFull = computeQuote(customDesign, rules, settingsWithFee, { paymentMode: "full" }, null, undefined, placementCtx);
+    expect(qFull.discount_paise).toBe(7500);
+    expect(qFull.total_paise).toBe(142500);
+    expect(qFull.advance_paise).toBe(142500);
+    expect(qFull.balance_paise).toBe(0);
+
+    const summary = computeDesignPriceSummary(customDesign, rules, settingsWithFee, placementCtx);
+    expect(summary.startingPaise).toBe(150000);
+    expect(summary.maxSinglePaise).toBe(150000);
+    expect(summary.placementQuotes).toEqual([]);
+  });
 });

@@ -30,11 +30,11 @@ async function Queue({ searchParams }: { searchParams: Promise<{ tab?: string }>
     db.query<{
       id: string; slug: string; name: string; description: string; includes: string; category_slug: string; category: string; region: DesignSnapshot["region"];
       supported_placements: PlacementCode[];
-      complexity: DesignSnapshot["complexity"]; duration_minutes: number; base_price_paise: number; video_url: string | null; submitted_at: string | null;
+      complexity: DesignSnapshot["complexity"]; duration_minutes: number; pricing_mode: DesignSnapshot["pricing_mode"]; base_price_paise: number; video_url: string | null; submitted_at: string | null;
       artist_id: string; artist_name: string; artist_status: string; photos: string[]; assets: DesignSnapshot["assets"]; pending_changes: DesignSnapshot | null;
     }>(
       `SELECT d.id, d.slug, d.name, d.description, d.includes, d.category_slug, c.name AS category, d.region, COALESCE(d.supported_placements, '{}') AS supported_placements,
-              d.complexity, d.duration_minutes, d.base_price_paise,
+              d.complexity, d.duration_minutes, d.pricing_mode, d.base_price_paise,
               d.video_url, COALESCE(d.pending_submitted_at, d.submitted_at) AS submitted_at, d.pending_changes,
               a.id AS artist_id, a.name AS artist_name, a.status AS artist_status,
               COALESCE((SELECT array_agg(p.url ORDER BY p.sort, p.created_at) FROM design_photos p WHERE p.design_id = d.id), '{}') AS photos,
@@ -108,7 +108,7 @@ async function Queue({ searchParams }: { searchParams: Promise<{ tab?: string }>
       ) : (
         <section className="mt-5 space-y-4">
           {designs.map((row) => {
-            const live: DesignSnapshot = { name: row.name, category_slug: row.category_slug, description: row.description, includes: row.includes, region: row.region, supported_placements: row.supported_placements, complexity: row.complexity, duration_minutes: row.duration_minutes, base_price_paise: row.base_price_paise, video_url: row.video_url, photos: row.photos, assets: row.assets };
+            const live: DesignSnapshot = { name: row.name, category_slug: row.category_slug, description: row.description, includes: row.includes, region: row.region, supported_placements: row.supported_placements, complexity: row.complexity, duration_minutes: row.duration_minutes, pricing_mode: row.pricing_mode, base_price_paise: row.base_price_paise, video_url: row.video_url, photos: row.photos, assets: row.assets };
             const next = row.pending_changes;
             const d = { ...row, ...(next ?? {}), photos: next?.photos ?? row.photos };
             const changes = next ? describeChanges(live, next) : [];
