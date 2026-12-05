@@ -154,7 +154,12 @@ async function Orders({ searchParams }: { searchParams: Promise<{ tab?: string; 
                   <div className="flex gap-2">
                     <dt className="w-24 flex-none text-muted">Amount</dt>
                     <dd>
-                      {formatPaise(b.total_paise)} <span className="text-muted">(advance {formatPaise(b.advance_paise)} paid online · collect {formatPaise(b.total_paise - b.advance_paise)})</span>
+                      {formatPaise(b.total_paise)}{" "}
+                      <span className="text-muted">
+                        {b.total_paise - b.advance_paise <= 0
+                          ? "(Paid in full online · ₹0 cash to collect)"
+                          : `(Paid online ${formatPaise(b.advance_paise)} · Collect ${formatPaise(b.total_paise - b.advance_paise)} cash)`}
+                      </span>
                     </dd>
                   </div>
                 </dl>

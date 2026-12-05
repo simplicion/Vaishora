@@ -160,6 +160,36 @@ async function Dashboard() {
             Your balance is {formatPaise(bal.available_paise)}: the platform margin on recent bookings was more than the advance collected online. It is settled from future advances.
           </p>
         )}
+        <div className="mt-3 card p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-lg text-plum">Order &amp; cash breakdown</h3>
+            <Link href="/artist-portal/payouts" className="link text-xs">
+              Payouts &amp; ledger →
+            </Link>
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <div>
+              <dt className="text-xs text-muted">Total order value</dt>
+              <dd className="mt-0.5 font-semibold text-plum tabular-nums">{formatPaise(bal.lifetime_gross_paise)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Paid online (platform)</dt>
+              <dd className="mt-0.5 font-semibold text-plum-ink tabular-nums">
+                {formatPaise(Math.max(0, bal.lifetime_gross_paise - bal.cash_collected_paise))}
+              </dd>
+              <dd className="text-[11px] text-muted">Platform fee: {formatPaise(bal.lifetime_margin_paise)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Cash collected (by you)</dt>
+              <dd className="mt-0.5 font-semibold text-success tabular-nums">{formatPaise(bal.cash_collected_paise)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Your total earnings</dt>
+              <dd className="mt-0.5 font-semibold text-plum tabular-nums">{formatPaise(bal.lifetime_net_paise)}</dd>
+              <dd className="text-[11px] text-muted">Online wallet + cash</dd>
+            </div>
+          </dl>
+        </div>
       </section>
 
       <section className="mt-7">

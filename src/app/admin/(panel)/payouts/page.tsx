@@ -29,11 +29,13 @@ async function Content() {
   const db = await getDb();
   const settings = await getSettings(db);
   const [totals, open, history, balances] = await Promise.all([
-    db.query<{ margin_all: number; margin_month: number; gross_month: number; owed: number; paid_month: number }>(
+    db.query<{ margin_all: number; margin_month: number; gross_month: number; gross_all: number; cash_all: number; owed: number; paid_month: number }>(
       `WITH m AS (SELECT (date_trunc('month', (now() AT TIME ZONE 'UTC') + interval '330 minutes') - interval '330 minutes') AT TIME ZONE 'UTC' AS start)
        SELECT COALESCE((SELECT sum(margin_paise) FROM artist_ledger WHERE kind = 'booking'), 0)::int AS margin_all,
               COALESCE((SELECT sum(l.margin_paise) FROM artist_ledger l, m WHERE l.kind = 'booking' AND l.created_at >= m.start), 0)::int AS margin_month,
               COALESCE((SELECT sum(l.gross_paise) FROM artist_ledger l, m WHERE l.kind = 'booking' AND l.created_at >= m.start), 0)::int AS gross_month,
+              COALESCE((SELECT sum(gross_paise) FROM artist_ledger WHERE kind = 'booking'), 0)::int AS gross_all,
+              COALESCE((SELECT sum(cash_paise) FROM artist_ledger WHERE kind = 'booking'), 0)::int AS cash_all,
               COALESCE((SELECT sum(GREATEST(b, 0)) FROM (SELECT sum(amount_paise) AS b FROM artist_ledger GROUP BY artist_id) x), 0)::int AS owed,
               COALESCE((SELECT sum(p.amount_paise) FROM payout_requests p, m WHERE p.status = 'paid' AND p.processed_at >= m.start), 0)::int AS paid_month`,
     ),
@@ -52,8 +54,10 @@ async function Content() {
       `SELECT p.id, a.name AS artist_name, p.amount_paise, p.status, p.reference, p.admin_note, p.processed_at
        FROM payout_requests p JOIN artists a ON a.id = p.artist_id WHERE p.status IN ('paid','rejected') ORDER BY p.processed_at DESC LIMIT 30`,
     ),
-    db.query<{ id: string; name: string; status: string; balance: number; earned: number; margin: number; margin_bp: number | null }>(
+    db.query<{ id: string; name: string; status: string; balance: number; gross: number; cash: number; earned: number; margin: number; margin_bp: number | null }>(
       `SELECT a.id, a.name, a.status, COALESCE(sum(l.amount_paise), 0)::int AS balance,
+              COALESCE(sum(l.gross_paise) FILTER (WHERE l.kind = 'booking'), 0)::int AS gross,
+              COALESCE(sum(l.cash_paise) FILTER (WHERE l.kind = 'booking'), 0)::int AS cash,
               COALESCE(sum(l.gross_paise - l.margin_paise) FILTER (WHERE l.kind = 'booking'), 0)::int AS earned,
               COALESCE(sum(l.margin_paise) FILTER (WHERE l.kind = 'booking'), 0)::int AS margin, a.margin_bp
        FROM artists a LEFT JOIN artist_ledger l ON l.artist_id = a.id
@@ -63,8 +67,10 @@ async function Content() {
   ]);
   const t = totals[0];
   const tiles: [string, string, string][] = [
+    ["Total order value (all time)", formatPaise(t.gross_all), `Online: ${formatPaise(Math.max(0, t.gross_all - t.cash_all))} · Cash: ${formatPaise(t.cash_all)}`],
     ["Platform margin this month", formatPaise(t.margin_month), `on ${formatPaise(t.gross_month)} of completed bookings`],
     ["Platform margin all time", formatPaise(t.margin_all), "from completed bookings"],
+    ["Cash collected by artists", formatPaise(t.cash_all), "collected at door on completed bookings"],
     ["Owed to artists", formatPaise(t.owed), "positive balances, not yet requested"],
     ["Paid out this month", formatPaise(t.paid_month), `${open.length} request${open.length === 1 ? "" : "s"} waiting`],
   ];
@@ -173,7 +179,9 @@ async function Content() {
             <thead className="text-left text-xs text-muted">
               <tr className="border-b hairline">
                 <th className="p-3">Artist</th>
-                <th className="p-3 text-right">Balance</th>
+                <th className="p-3 text-right">Order value</th>
+                <th className="p-3 text-right">Cash collected</th>
+                <th className="p-3 text-right">Wallet balance</th>
                 <th className="p-3 text-right">Earned (net)</th>
                 <th className="p-3 text-right">Platform margin</th>
                 <th className="p-3 text-right">Rate</th>
@@ -186,6 +194,8 @@ async function Content() {
                     <Link className="link font-semibold" href={`/admin/artists/${b.id}`}>{b.name}</Link>
                     {b.status !== "active" && <span className="ml-2 text-xs text-danger">{b.status}</span>}
                   </td>
+                  <td className="p-3 text-right tabular-nums">{formatPaise(b.gross)}</td>
+                  <td className="p-3 text-right tabular-nums text-success">{formatPaise(b.cash)}</td>
                   <td className={`p-3 text-right tabular-nums ${b.balance < 0 ? "text-danger" : ""}`}>{formatPaise(b.balance)}</td>
                   <td className="p-3 text-right tabular-nums">{formatPaise(b.earned)}</td>
                   <td className="p-3 text-right tabular-nums">{formatPaise(b.margin)}</td>
@@ -193,7 +203,7 @@ async function Content() {
                 </tr>
               ))}
               {!balances.length && (
-                <tr><td colSpan={5} className="p-6 text-center text-muted">No active artists yet.</td></tr>
+                <tr><td colSpan={7} className="p-6 text-center text-muted">No active artists yet.</td></tr>
               )}
             </tbody>
           </table>

@@ -14,13 +14,16 @@ async function Dashboard() {
   await expireStaleHolds(db);
   const today = istDateString();
   const [platformRows, counts, todayRows, money, upcoming] = await Promise.all([
-    db.query<{ artists: number; pending_artists: number; pending_designs: number; margin_month: number; margin_all: number; payouts: number; tickets: number; customers: number }>(
+    db.query<{ artists: number; pending_artists: number; pending_designs: number; margin_month: number; margin_all: number; gross_all: number; cash_all: number; active_gmv: number; payouts: number; tickets: number; customers: number }>(
       `SELECT
         (SELECT count(*) FILTER (WHERE status = 'active' AND NOT is_demo)::int FROM artists) AS artists,
         (SELECT count(*) FILTER (WHERE status = 'pending')::int FROM artists) AS pending_artists,
         (SELECT count(*)::int FROM designs WHERE review_status = 'pending') AS pending_designs,
         COALESCE((SELECT sum(margin_paise) FILTER (WHERE created_at >= (date_trunc('month', (now() AT TIME ZONE 'UTC') + interval '330 minutes') - interval '330 minutes') AT TIME ZONE 'UTC') FROM artist_ledger WHERE kind = 'booking'), 0)::int AS margin_month,
         COALESCE((SELECT sum(margin_paise) FROM artist_ledger WHERE kind = 'booking'), 0)::int AS margin_all,
+        COALESCE((SELECT sum(gross_paise) FROM artist_ledger WHERE kind = 'booking'), 0)::int AS gross_all,
+        COALESCE((SELECT sum(cash_paise) FROM artist_ledger WHERE kind = 'booking'), 0)::int AS cash_all,
+        COALESCE((SELECT sum(total_paise) FROM bookings WHERE status IN ('awaiting_artist_assignment','awaiting_artist_confirmation','confirmed','in_progress')), 0)::int AS active_gmv,
         (SELECT count(*)::int FROM payout_requests WHERE status IN ('requested','approved')) AS payouts,
         (SELECT count(*)::int FROM support_tickets WHERE status = 'open') AS tickets,
         (SELECT count(*)::int FROM customers) AS customers`,
@@ -55,15 +58,17 @@ async function Dashboard() {
     ...(platform.tickets ? [[`/admin/support`, `${platform.tickets} support ticket${platform.tickets > 1 ? "s" : ""} need a reply`] as [string, string]] : []),
   ];
   const tiles: [string, string, string?][] = [
+    ["Total order value (GMV)", formatPaise(platform.gross_all), `completed · ${formatPaise(platform.active_gmv)} upcoming`],
+    ["Online collected (platform)", formatPaise(m.captured - m.refunded), `${formatPaise(m.captured)} captured, ${formatPaise(m.refunded)} refunded`],
+    ["Cash collected (artists)", formatPaise(platform.cash_all), "collected at door on completed orders"],
+    ["Platform commission", formatPaise(platform.margin_month), `this month · ${formatPaise(platform.margin_all)} all time`],
     ["Active artists", String(platform.artists), `${platform.pending_artists} awaiting verification`],
-    ["Platform margin", formatPaise(platform.margin_month), `this month · ${formatPaise(platform.margin_all)} all time`],
     ["Customers", String(platform.customers), "accounts and guest bookers"],
     ["Total bookings", String(total), "all statuses"],
     ["Today", String(todayRows[0].n), "active bookings today (IST)"],
     ["Pending", String(c(["pending_payment", "awaiting_artist_assignment", "awaiting_artist_confirmation"])), "awaiting payment or artist"],
     ["Confirmed", String(c(["confirmed", "in_progress"])), "upcoming and in progress"],
     ["Completed", String(c(["completed"]))],
-    ["Advances collected", formatPaise(m.captured - m.refunded), `${formatPaise(m.captured)} captured, ${formatPaise(m.refunded)} refunded`],
     ["Payments", String(m.payments), `${m.failed} failed attempts`],
     ["Cancellation rate", realised ? `${Math.round((cancelled / realised) * 100)}%` : "—", `${cancelled} cancelled or refunded`],
   ];

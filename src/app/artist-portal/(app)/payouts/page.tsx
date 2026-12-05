@@ -46,11 +46,13 @@ async function Payouts() {
     <>
       <PageHeader title="Payouts" back={{ href: "/artist-portal", label: "Home" }} subtitle="Your earnings, withdrawals and bank account." />
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile tone="plum" label="Available to withdraw" value={formatPaise(Math.max(0, bal.available_paise))} hint={bal.available_paise < 0 ? `You owe ${formatPaise(-bal.available_paise)} (settled from future advances)` : `Minimum payout ${formatPaise(settings.payout_min_paise)}`} />
+        <StatTile label="Cash collected (by you)" value={formatPaise(bal.cash_collected_paise)} hint="collected at door on completed orders" />
+        <StatTile label="Total order value" value={formatPaise(bal.lifetime_gross_paise)} hint={`Online paid: ${formatPaise(Math.max(0, bal.lifetime_gross_paise - bal.cash_collected_paise))}`} />
         <StatTile label="In progress" value={formatPaise(bal.pending_payout_paise)} hint="requested, not yet paid" />
         <StatTile label="Paid to your bank" value={formatPaise(bal.paid_out_paise)} hint="all time" />
-        <StatTile label="Total earned" value={formatPaise(bal.lifetime_net_paise)} hint={`after ${percentFromBp(marginBp)} platform margin`} />
+        <StatTile label="Your total earnings" value={formatPaise(bal.lifetime_net_paise)} hint={`wallet + cash (after ${percentFromBp(marginBp)} fee)`} />
       </div>
 
       <details className="mt-3 rounded-[var(--radius-md)] bg-blush/60 p-4 text-sm">
@@ -109,7 +111,7 @@ async function Payouts() {
                 </p>
                 <p className="text-muted">
                   {formatIstDate(l.created_at)}
-                  {l.kind === "booking" && ` · total ${formatPaise(l.gross_paise)} · margin ${formatPaise(l.margin_paise)} · you collected ${formatPaise(l.cash_paise)} in cash`}
+                  {l.kind === "booking" && ` · Order ${formatPaise(l.gross_paise)} · Online ${formatPaise(l.advance_paise)} · Cash ${formatPaise(l.cash_paise)} · Fee ${formatPaise(l.margin_paise)}`}
                   {l.kind === "adjustment" && l.note ? ` · ${l.note}` : ""}
                 </p>
               </div>
