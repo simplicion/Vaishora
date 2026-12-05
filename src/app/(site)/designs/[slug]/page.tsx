@@ -140,7 +140,7 @@ async function Detail({ params }: { params: Promise<{ slug: string }> }) {
           <p className="mt-3 text-base text-muted md:mt-4 md:text-[1.05rem] break-words whitespace-pre-wrap">{d.description}</p>
           <dl className="mt-6 grid grid-cols-2 min-w-0 gap-x-4 sm:gap-x-6 gap-y-4 border-y hairline py-5">
             <div className="min-w-0">
-              <dt className="text-xs text-muted">Starting from</dt>
+              <dt className="text-xs text-muted">{d.pricing_mode === "custom" ? "Package price" : "Starting from"}</dt>
               <dd className="text-2xl font-semibold text-plum">{formatPaise(d.base_price_paise)}</dd>
             </div>
             <div className="min-w-0">

@@ -80,6 +80,12 @@ export function DesignForm({
   const d = design;
   const initialCategory = d?.category_slug ?? categories[0]?.slug ?? "";
   const [categorySlug, setCategorySlug] = useState(initialCategory);
+  const [pricingMode, setPricingMode] = useState<"platform" | "custom">(
+    d?.pricing_mode === "custom" ? "custom" : "platform",
+  );
+  const [customPriceRupees, setCustomPriceRupees] = useState(() =>
+    d?.pricing_mode === "custom" ? String(Math.round((d.base_price_paise ?? 0) / 100)) : "",
+  );
 
   const catRates = useMemo(
     () => rates.filter((r) => r.active && r.category_slug === categorySlug),
@@ -203,6 +209,67 @@ export function DesignForm({
           )}
         </fieldset>
 
+        <div className="space-y-2">
+          <span className="block text-sm font-semibold text-plum-ink">Pricing mode</span>
+          <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Pricing mode">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={pricingMode === "platform"}
+              onClick={() => setPricingMode("platform")}
+              className={`rounded-[var(--radius-sm)] border p-3 text-left transition-colors ${
+                pricingMode === "platform"
+                  ? "border-plum bg-blush/50 ring-1 ring-plum/30"
+                  : "hairline bg-white hover:border-rose/60"
+              }`}
+            >
+              <p className="text-sm font-semibold text-plum-ink">Platform pricing</p>
+              <p className="mt-0.5 text-xs text-muted">
+                VAISHORA calculates price by area, sides, and guests automatically.
+              </p>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={pricingMode === "custom"}
+              onClick={() => setPricingMode("custom")}
+              className={`rounded-[var(--radius-sm)] border p-3 text-left transition-colors ${
+                pricingMode === "custom"
+                  ? "border-plum bg-blush/50 ring-1 ring-plum/30"
+                  : "hairline bg-white hover:border-rose/60"
+              }`}
+            >
+              <p className="text-sm font-semibold text-plum-ink">Custom pricing</p>
+              <p className="mt-0.5 text-xs text-muted">
+                Set your own fixed package price. No platform pricing calculation is applied.
+              </p>
+            </button>
+          </div>
+          <input type="hidden" name="pricing_mode" value={pricingMode} />
+        </div>
+
+        {pricingMode === "custom" && (
+          <div className="field rounded-[var(--radius-sm)] border border-plum/20 bg-blush/35 p-3.5">
+            <label htmlFor="custom_price_rupees">Your fixed price (₹)</label>
+            <input
+              id="custom_price_rupees"
+              name="custom_price_rupees"
+              type="number"
+              inputMode="numeric"
+              min={50}
+              max={500000}
+              required
+              value={customPriceRupees}
+              onChange={(e) => setCustomPriceRupees(e.target.value)}
+              placeholder="e.g. 1500"
+              className="input bg-white"
+            />
+            <p className="field-hint">
+              Customers will pay this exact fixed amount. Clearly mention in the description below what areas, sides, and guests are included.
+            </p>
+          </div>
+        )}
+
         <div className="field">
           <label htmlFor="description">Description</label>
           <textarea
@@ -213,7 +280,11 @@ export function DesignForm({
             minLength={20}
             maxLength={1500}
             defaultValue={d?.description}
-            placeholder="Motifs, style, how dark the stain gets, what makes this work special…"
+            placeholder={
+              pricingMode === "custom"
+                ? "Describe everything included in your custom price (e.g. both hands front & back, feet, guests, organic cones)…"
+                : "Motifs, style, how dark the stain gets, what makes this work special…"
+            }
           />
         </div>
         <div className="field">

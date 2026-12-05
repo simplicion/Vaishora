@@ -195,11 +195,14 @@ export const DEFAULT_PRICING_SETTINGS: PricingSettings = {
   platform_fee_paise: 0,
 };
 
+export type DesignPricingMode = "platform" | "custom";
+
 export interface QuoteDesign {
   id: string;
   name: string;
   category_slug?: string;
   region: Region;
+  pricing_mode?: DesignPricingMode;
   base_price_paise: number;
   duration_minutes: number;
   supported_placements?: PlacementCode[];
@@ -457,17 +460,20 @@ export function computeQuote(
   couponCode?: string,
   placementCtx?: PlacementPricingContext,
 ): Quote {
-  const people = Math.floor(opts.people ?? 1);
+  const isCustomPricing = design.pricing_mode === "custom";
+  const people = isCustomPricing ? 1 : Math.floor(opts.people ?? 1);
   if (!Number.isFinite(people) || people < 1 || people > 20) throw new QuoteError("Number of people must be between 1 and 20.");
 
   const hasCategoryRates = Boolean(
-    placementCtx &&
+    !isCustomPricing &&
+      placementCtx &&
       design.category_slug &&
       placementCtx.rates.some((r) => r.active && r.category_slug === design.category_slug),
   );
   const usePlacementMode =
-    (opts.selections && opts.selections.length > 0) ||
-    (hasCategoryRates && !opts.hands && !opts.side && !opts.coverage && !(opts.addons?.length));
+    !isCustomPricing &&
+    ((opts.selections && opts.selections.length > 0) ||
+      (hasCategoryRates && !opts.hands && !opts.side && !opts.coverage && !(opts.addons?.length)));
 
   let lines: QuoteLine[] = [];
   let perPerson = 0;
@@ -478,7 +484,19 @@ export function computeQuote(
   let finalAddons: string[] = [];
   let finalSelections: QuoteSelection[] = [];
 
-  if (usePlacementMode) {
+  if (isCustomPricing) {
+    perPerson = Math.max(100, roundRupee(design.base_price_paise));
+    minutes = Math.max(15, design.duration_minutes || 60);
+    lines = [
+      {
+        kind: "design",
+        code: design.id,
+        label: `${design.name} (artist custom package)`,
+        quantity: 1,
+        amount_paise: perPerson,
+      },
+    ];
+  } else if (usePlacementMode) {
     if (!placementCtx || !hasCategoryRates) {
       throw new QuoteError("Placement pricing is not configured for this design.");
     }
@@ -579,7 +597,7 @@ export function computeQuote(
     }
   }
 
-  const fee = settings.platform_fee_paise;
+  const fee = isCustomPricing ? 0 : settings.platform_fee_paise;
   if (fee > 0) lines.push({ kind: "fee", code: "platform_fee", label: "Booking fee", quantity: 1, amount_paise: fee });
 
   const taxable = subtotal - discount + fee;
@@ -636,6 +654,15 @@ export function computeDesignPriceSummary(
   settings: PricingSettings,
   placementCtx?: PlacementPricingContext,
 ): DesignPriceSummary {
+  if (design.pricing_mode === "custom") {
+    const fixed = Math.max(100, roundRupee(design.base_price_paise));
+    return {
+      startingPaise: fixed,
+      maxSinglePaise: fixed,
+      startingDurationMinutes: Math.max(15, design.duration_minutes || 60),
+      placementQuotes: [],
+    };
+  }
   const availableRates = placementCtx ? activeRatesForDesign(design, placementCtx.rates) : [];
   if (availableRates.length > 0) {
     const placementQuotes: PlacementPriceQuote[] = availableRates.map((rate) => {

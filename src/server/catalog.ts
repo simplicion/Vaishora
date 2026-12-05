@@ -1,6 +1,6 @@
 import "server-only";
 import { getDb, Queryable } from "./db";
-import type { CategoryBundleRule, CategoryPlacementRate, PlacementCode, PlacementType, PricingRule, Region } from "@/lib/pricing";
+import type { CategoryBundleRule, CategoryPlacementRate, DesignPricingMode, PlacementCode, PlacementType, PricingRule, Region } from "@/lib/pricing";
 
 export interface DesignCategory {
   slug: string;
@@ -20,6 +20,7 @@ export interface Design {
   region: Region;
   complexity: "simple" | "moderate" | "intricate" | "bridal";
   duration_minutes: number;
+  pricing_mode: DesignPricingMode;
   base_price_paise: number;
   supported_placements: PlacementCode[];
   artist_eligibility: "standard" | "senior" | "bridal_specialist";
@@ -53,14 +54,18 @@ const DESIGN_SELECT = `
               AND (cardinality(d.supported_placements) = 0 OR r.placement_code = ANY(d.supported_placements))),
            d.duration_minutes
          ) AS duration_minutes,
-         COALESCE(
-           (SELECT MIN(r.price_paise)::int
-            FROM category_placement_rates r
-            WHERE r.category_slug = d.category_slug
-              AND r.active
-              AND (cardinality(d.supported_placements) = 0 OR r.placement_code = ANY(d.supported_placements))),
-           d.base_price_paise
-         ) AS base_price_paise,
+         d.pricing_mode,
+         CASE
+           WHEN d.pricing_mode = 'custom' THEN d.base_price_paise
+           ELSE COALESCE(
+             (SELECT MIN(r.price_paise)::int
+              FROM category_placement_rates r
+              WHERE r.category_slug = d.category_slug
+                AND r.active
+                AND (cardinality(d.supported_placements) = 0 OR r.placement_code = ANY(d.supported_placements))),
+             d.base_price_paise
+           )
+         END AS base_price_paise,
          COALESCE(d.supported_placements, '{}') AS supported_placements,
          d.artist_eligibility, d.status,
          d.featured, d.sort,

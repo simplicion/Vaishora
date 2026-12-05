@@ -1,4 +1,4 @@
-import type { PlacementCode } from "@/lib/pricing";
+import type { DesignPricingMode, PlacementCode } from "@/lib/pricing";
 
 export interface StudioDesign {
   id: string;
@@ -11,6 +11,7 @@ export interface StudioDesign {
   supported_placements?: PlacementCode[];
   complexity: string;
   duration_minutes: number;
+  pricing_mode?: DesignPricingMode;
   base_price_paise: number;
   status: "active" | "draft" | "unavailable";
   featured: boolean;

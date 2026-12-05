@@ -122,7 +122,7 @@ export function DesignCard({
 
         <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-1 pt-2 sm:pt-3">
           <p>
-            <span className="block text-xs text-muted">Starting from</span>
+            <span className="block text-xs text-muted">{design.pricing_mode === "custom" ? "Package price" : "Starting from"}</span>
             <span className="text-lg font-semibold text-plum">{formatPaise(displayPricePaise)}</span>
           </p>
           {unavailable ? (

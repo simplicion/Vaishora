@@ -1017,7 +1017,14 @@ const FIXED_SLOT_MINUTES = 60;
 
                     {!unavailable && design && (
                       <div className="border-t hairline pt-3.5 space-y-3.5">
-                        {designRates.length > 0 ? (
+                        {design.pricing_mode === "custom" ? (
+                          <div className="rounded-[var(--radius-sm)] border border-plum/20 bg-blush/35 p-3 space-y-1">
+                            <p className="text-xs font-semibold text-plum">
+                              Artist custom package · Fixed price {formatPaise(design.base_price_paise)}
+                            </p>
+                            <p className="text-xs text-muted whitespace-pre-wrap">{design.description}</p>
+                          </div>
+                        ) : designRates.length > 0 ? (
                           <div className="grid gap-3 sm:grid-cols-2">
                             {handRates.length > 0 && (
                               <div className="space-y-2">

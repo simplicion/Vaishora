@@ -278,6 +278,7 @@ export interface ArtistDesign {
   supported_placements: PlacementCode[];
   complexity: "simple" | "moderate" | "intricate" | "bridal";
   duration_minutes: number;
+  pricing_mode?: "platform" | "custom";
   base_price_paise: number;
   video_url: string | null;
   status: "active" | "draft" | "unavailable";
@@ -295,7 +296,7 @@ export interface ArtistDesign {
 const ARTIST_DESIGN_SELECT = `
   SELECT d.id, d.slug, d.name, d.category_slug, c.name AS category_name, d.description, d.includes, d.region,
          COALESCE(d.supported_placements, '{}') AS supported_placements, d.complexity,
-         d.duration_minutes, d.base_price_paise, d.video_url, d.status, d.review_status, d.review_note, d.submitted_at,
+         d.duration_minutes, d.pricing_mode, d.base_price_paise, d.video_url, d.status, d.review_status, d.review_note, d.submitted_at,
          d.pending_changes, (d.pending_changes IS NOT NULL) AS has_pending,
          COALESCE((SELECT array_agg(p.url ORDER BY p.sort, p.created_at) FROM design_photos p WHERE p.design_id = d.id), '{}') AS photo_urls,
          COALESCE((SELECT jsonb_object_agg(a.kind, a.url) FROM design_assets a WHERE a.design_id = d.id), '{}'::jsonb) AS assets,

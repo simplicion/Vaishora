@@ -230,7 +230,9 @@ export async function saveScheduleAction(_: ActionState, form: FormData): Promis
 const designSchema = z.object({
   name: z.string().min(3, "Give the design a name").max(80),
   category_slug: z.string().regex(/^[a-z0-9-]+$/, "Choose a category"),
-  supported_placements: z.array(z.enum(PLACEMENT_CODES)).min(1, "Select at least one applying area"),
+  pricing_mode: z.enum(["platform", "custom"]).default("platform"),
+  custom_price_rupees: z.coerce.number().optional(),
+  supported_placements: z.array(z.enum(PLACEMENT_CODES)).default([]),
   description: z.string().min(20, "Describe the design in at least 20 characters").max(1500),
   includes: z.string().max(300),
   video_url: z
@@ -254,11 +256,22 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
     const d = designSchema.parse({
       name: s(form.get("name")),
       category_slug: s(form.get("category_slug")),
+      pricing_mode: s(form.get("pricing_mode")) === "custom" ? "custom" : "platform",
+      custom_price_rupees: s(form.get("custom_price_rupees")) || undefined,
       supported_placements: form.getAll("supported_placements").map(String),
       description: s(form.get("description")),
       includes: s(form.get("includes")),
       video_url: s(form.get("video_url")),
     });
+    if (d.pricing_mode === "platform" && d.supported_placements.length === 0) {
+      return { error: "Select at least one applying area." };
+    }
+    if (
+      d.pricing_mode === "custom" &&
+      (d.custom_price_rupees == null || !Number.isFinite(d.custom_price_rupees) || d.custom_price_rupees < 50 || d.custom_price_rupees > 500000)
+    ) {
+      return { error: "Enter a custom price between ₹50 and ₹5,00,000." };
+    }
     const newPhotos = files(form, "photos");
     const removePhotos = new Set(form.getAll("remove_photo").map(String));
     const db = await getDb();
@@ -266,14 +279,17 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
     if (!cat.length) return { error: "Choose a category." };
 
     const catRates = await listCategoryPlacementRates({ categorySlug: d.category_slug }, db);
-    if (catRates.length > 0) {
+    if (catRates.length > 0 && d.supported_placements.length > 0) {
       const allowed = new Set(catRates.map((r) => r.placement_code));
       const invalid = d.supported_placements.filter((p) => !allowed.has(p));
       if (invalid.length) {
         return { error: `${invalid.map(placementShortLabel).join(", ")} is not enabled for this category.` };
       }
     }
-    const basePricePaise = computeDesignStartingPrice(d.category_slug, d.supported_placements, catRates, 10_000);
+    const basePricePaise =
+      d.pricing_mode === "custom"
+        ? Math.round(d.custom_price_rupees! * 100)
+        : computeDesignStartingPrice(d.category_slug, d.supported_placements, catRates, 10_000);
     const derivedRegion = deriveLegacyRegion(d.supported_placements);
 
     const existing = id
@@ -341,6 +357,7 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
       supported_placements: d.supported_placements,
       complexity: "moderate",
       duration_minutes: 60,
+      pricing_mode: d.pricing_mode,
       base_price_paise: basePricePaise,
       video_url: d.video_url || base?.video_url || null,
       photos: finalPhotos, // first = cover (card image)
@@ -351,10 +368,10 @@ export async function saveArtistDesignAction(_: ActionState, form: FormData): Pr
       if (!existing) {
         const slug = await uniqueDesignSlug(q, d.name, a.slug);
         const r = await q.query<{ id: string }>(
-          `INSERT INTO designs(slug, name, category_slug, description, region, supported_placements, complexity, duration_minutes, base_price_paise,
+          `INSERT INTO designs(slug, name, category_slug, description, region, supported_placements, complexity, duration_minutes, pricing_mode, base_price_paise,
              artist_eligibility, status, artist_id, review_status, submitted_at)
-           VALUES ($1,$2,$3,$4,$5,$6::text[],'moderate',60,$7,'standard','active',$8,'pending',now()) RETURNING id`,
-          [slug, d.name, d.category_slug, d.description, derivedRegion, d.supported_placements, basePricePaise, a.id],
+           VALUES ($1,$2,$3,$4,$5,$6::text[],'moderate',60,$7,$8,'standard','active',$9,'pending',now()) RETURNING id`,
+          [slug, d.name, d.category_slug, d.description, derivedRegion, d.supported_placements, d.pricing_mode, basePricePaise, a.id],
         );
         await applySnapshot(q, r[0].id, snap);
         return r[0].id;

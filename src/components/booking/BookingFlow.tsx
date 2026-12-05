@@ -816,7 +816,25 @@ export function BookingFlow({
                 )}
               </div>
 
-              {/* Part A: Customize Service (Area Chips -> Front/Back Chips + Number of Hands/People) */}
+              {/* Part A: Customize Service (skipped for artist custom fixed-price packages) */}
+              {design.pricing_mode === "custom" ? (
+                <section aria-labelledby="s-service" className="space-y-4">
+                  <div className="rounded-[var(--radius-md)] border border-plum/20 bg-blush/40 p-4 sm:p-5 space-y-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h2 id="s-service" className="text-xl sm:text-2xl text-plum">Artist custom package</h2>
+                      <span className="text-xl font-semibold text-plum">{formatPaise(design.base_price_paise)}</span>
+                    </div>
+                    <p className="text-sm text-plum-ink/90 whitespace-pre-wrap">{design.description}</p>
+                    {design.includes && (
+                      <p className="text-xs text-muted">Includes: {design.includes}</p>
+                    )}
+                  </div>
+                  <div className="field">
+                    <label htmlFor="special">Special requirements (optional)</label>
+                    <textarea id="special" className="input min-h-12" maxLength={500} value={special} onChange={(e) => setSpecial(e.target.value)} placeholder="Allergies, preferred henna cone…" />
+                  </div>
+                </section>
+              ) : (
               <section aria-labelledby="s-service" className="space-y-5">
                 <h2 id="s-service" className="text-2xl sm:text-3xl">Where &amp; how many hands</h2>
 
@@ -1050,6 +1068,7 @@ export function BookingFlow({
                   </div>
                 </div>
               </section>
+              )}
             </div>
           )}
 

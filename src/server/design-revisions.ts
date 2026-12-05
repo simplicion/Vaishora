@@ -5,6 +5,7 @@ import {
   fallbackPlacementsForDesign,
   isPlacementCode,
   placementShortLabel,
+  type DesignPricingMode,
   type PlacementCode,
 } from "@/lib/pricing";
 
@@ -25,6 +26,7 @@ export interface DesignSnapshot {
   supported_placements?: PlacementCode[];
   complexity?: "simple" | "moderate" | "intricate" | "bridal";
   duration_minutes?: number;
+  pricing_mode?: DesignPricingMode;
   base_price_paise: number;
   video_url: string | null;
   /** Gallery photo URLs in order (first = cover). */
@@ -50,7 +52,7 @@ export async function currentSnapshot(q: Queryable, designId: string): Promise<D
     >(
       `SELECT d.name, d.category_slug, d.description, d.includes, d.region,
               COALESCE(d.supported_placements, '{}') AS supported_placements,
-              d.complexity, d.duration_minutes, d.base_price_paise, d.video_url, d.pending_changes,
+              d.complexity, d.duration_minutes, d.pricing_mode, d.base_price_paise, d.video_url, d.pending_changes,
               COALESCE((SELECT array_agg(p.url ORDER BY p.sort, p.created_at) FROM design_photos p WHERE p.design_id = d.id), '{}') AS photos,
               COALESCE((SELECT jsonb_object_agg(a.kind, a.url) FROM design_assets a WHERE a.design_id = d.id), '{}'::jsonb) AS assets
        FROM designs d WHERE d.id = $1`,
@@ -72,7 +74,7 @@ export async function applySnapshot(q: Queryable, designId: string, s: DesignSna
   const derivedRegion = s.supported_placements?.length ? deriveLegacyRegion(placements) : s.region;
   await q.query(
     `UPDATE designs SET name=$2, category_slug=$3, description=$4, includes=$5, region=$6, supported_placements=$7::text[],
-       complexity=$8, duration_minutes=$9, base_price_paise=$10, video_url=$11, updated_at=now() WHERE id=$1`,
+       complexity=$8, duration_minutes=$9, pricing_mode=$10, base_price_paise=$11, video_url=$12, updated_at=now() WHERE id=$1`,
     [
       designId,
       s.name,
@@ -83,6 +85,7 @@ export async function applySnapshot(q: Queryable, designId: string, s: DesignSna
       placements,
       s.complexity ?? "moderate",
       s.duration_minutes ?? 60,
+      s.pricing_mode ?? "platform",
       s.base_price_paise,
       s.video_url,
     ],
@@ -116,6 +119,7 @@ export function describeChanges(live: DesignSnapshot, next: DesignSnapshot): str
     normalizePlacements(live).map(placementShortLabel).join(", "),
     normalizePlacements(next).map(placementShortLabel).join(", "),
   );
+  f("Pricing mode", live.pricing_mode ?? "platform", next.pricing_mode ?? "platform");
   f("Price", live.base_price_paise, next.base_price_paise, (v) => `₹${(Number(v) / 100).toLocaleString("en-IN")}`);
   if (live.description !== next.description) out.push("Description changed");
   if (live.includes !== next.includes) out.push("“What the price covers” changed");
