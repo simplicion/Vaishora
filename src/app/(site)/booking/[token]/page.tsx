@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { bookingGroupAccessToken, getBookingByToken, refundEntitlement } from "@/server/bookings";
+import { reconcilePendingPaymentForBooking } from "@/server/payments/service";
 import { getDesignById, listCategoryBundleRules, listCategoryPlacementRates, listPricingRules } from "@/server/catalog";
 import { getSettings } from "@/server/settings";
 import { expireStaleHolds } from "@/server/availability";
@@ -29,8 +30,15 @@ async function BookingDetails({ params, searchParams }: { params: Promise<{ toke
   const [{ token }, sp] = await Promise.all([params, searchParams]);
   const db = await getDb();
   await expireStaleHolds(db);
-  const b = await getBookingByToken(token, db);
+  let b = await getBookingByToken(token, db);
   if (!b) notFound();
+  if (b.status === "pending_payment" || b.status === "expired") {
+    const rec = await reconcilePendingPaymentForBooking(b.id, db);
+    if (rec.reconciled) {
+      const refreshed = await getBookingByToken(token, db);
+      if (refreshed) b = refreshed;
+    }
+  }
   const [settings, review, design, pricingRules, placementRates, bundleRules] = await Promise.all([
     getSettings(db),
     reviewState(db, b.id),

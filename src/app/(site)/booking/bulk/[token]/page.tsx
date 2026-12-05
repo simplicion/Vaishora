@@ -12,6 +12,7 @@ import { formatDuration, formatIstDate, formatIstTime } from "@/lib/time";
 import { TrackMetaPurchase } from "@/components/site/MetaPixel";
 import { expireStaleHolds } from "@/server/availability";
 import { getBookingGroupByToken } from "@/server/bookings";
+import { reconcilePendingPaymentForGroup } from "@/server/payments/service";
 import { getDb } from "@/server/db";
 import { getSettings } from "@/server/settings";
 
@@ -78,8 +79,15 @@ async function BulkOrderDetails({
   const db = await getDb();
   await expireStaleHolds(db);
 
-  const group = await getBookingGroupByToken(token, db);
+  let group = await getBookingGroupByToken(token, db);
   if (!group) notFound();
+  if (group.bookings.some((b) => b.status === "pending_payment" || b.status === "expired")) {
+    const rec = await reconcilePendingPaymentForGroup(group.id, db);
+    if (rec.reconciled) {
+      const refreshed = await getBookingGroupByToken(token, db);
+      if (refreshed) group = refreshed;
+    }
+  }
 
   const settings = await getSettings(db);
   const support = settings.support;

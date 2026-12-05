@@ -19,6 +19,7 @@ export interface PaymentProvider {
   createOrder(amountPaise: number, receipt: string, notes: Record<string, string>): Promise<{ id: string; raw: unknown }>;
   verifyCheckoutSignature(orderId: string, paymentId: string, signature: string): boolean;
   fetchPayment(paymentId: string): Promise<ProviderPayment>;
+  fetchOrderPayments(orderId: string): Promise<ProviderPayment[]>;
   capture(paymentId: string, amountPaise: number): Promise<ProviderPayment>;
   refund(paymentId: string, amountPaise: number, notes: Record<string, string>): Promise<{ id: string; status: "pending" | "processed" | "failed"; raw: unknown }>;
   verifyWebhook(rawBody: string, signature: string): boolean;
@@ -67,6 +68,10 @@ function razorpay(): PaymentProvider {
     fetchPayment(paymentId) {
       return call<ProviderPayment>("GET", `/payments/${encodeURIComponent(paymentId)}`);
     },
+    async fetchOrderPayments(orderId) {
+      const raw = await call<{ items?: ProviderPayment[] }>("GET", `/orders/${encodeURIComponent(orderId)}/payments`);
+      return raw.items ?? [];
+    },
     capture(paymentId, amount) {
       return call<ProviderPayment>("POST", `/payments/${encodeURIComponent(paymentId)}/capture`, { amount, currency: "INR" });
     },
@@ -105,6 +110,9 @@ function mock(): PaymentProvider {
       const p = mockPayments.get(paymentId);
       if (!p) throw new PaymentProviderError("Unknown mock payment", 404);
       return p;
+    },
+    async fetchOrderPayments(orderId) {
+      return Array.from(mockPayments.values()).filter((p) => p.order_id === orderId);
     },
     async capture(paymentId) {
       const p = mockPayments.get(paymentId);

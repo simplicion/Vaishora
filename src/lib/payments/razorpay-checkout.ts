@@ -78,6 +78,7 @@ export function preloadRazorpay(): void {
 
 export type CreateOrderResult =
   | { status: "ok"; order: PaymentOrder }
+  | { status: "already_paid" }
   | { status: "unavailable"; error: string };
 
 export async function createPaymentOrder(target: PaymentTarget): Promise<CreateOrderResult> {
@@ -87,6 +88,9 @@ export async function createPaymentOrder(target: PaymentTarget): Promise<CreateO
     body: JSON.stringify(targetBody(target)),
   });
   const json = await res.json().catch(() => ({}));
+  if (res.status === 409 && json.code === "already_paid") {
+    return { status: "already_paid" };
+  }
   if (res.status === 503) {
     return {
       status: "unavailable",
@@ -95,6 +99,23 @@ export async function createPaymentOrder(target: PaymentTarget): Promise<CreateO
   }
   if (!res.ok) throw new Error(json.error ?? "Could not start payment");
   return { status: "ok", order: json as PaymentOrder };
+}
+
+export async function reconcilePayment(target: PaymentTarget): Promise<"confirmed" | "pending" | "unpaid"> {
+  try {
+    const res = await fetch("/api/payments/reconcile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(targetBody(target)),
+    });
+    if (!res.ok) return "unpaid";
+    const json = await res.json().catch(() => ({}));
+    if (json.outcome === "confirmed") return "confirmed";
+    if (json.outcome === "pending") return "pending";
+    return "unpaid";
+  } catch {
+    return "unpaid";
+  }
 }
 
 export async function verifyRazorpayPayment(target: PaymentTarget, payload: RazorpaySuccessPayload): Promise<VerifyOutcome> {
@@ -162,6 +183,7 @@ export async function startBookingCheckout(
     prefetchedOrder ? Promise.resolve({ status: "ok" as const, order: prefetchedOrder }) : createPaymentOrder(target),
     loadRazorpay(),
   ]);
+  if (created.status === "already_paid") return "captured";
   if (created.status === "unavailable") return "unavailable";
   if (created.order.provider !== "razorpay") return "manual";
 
@@ -192,9 +214,20 @@ export async function startBookingCheckout(
             await new Promise((r) => setTimeout(r, 1200));
           }
         }
+        const reconciled = await reconcilePayment(target);
+        if (reconciled === "confirmed") {
+          finish("captured");
+          return;
+        }
         finish(lastOutcome);
       },
-      onDismiss: (hadFailure) => finish(hadFailure ? "failed" : "cancelled"),
+      onDismiss: (hadFailure) => {
+        onPhaseChange?.("verifying");
+        void reconcilePayment(target).then((rec) => {
+          if (rec === "confirmed") finish("captured");
+          else finish(hadFailure ? "failed" : "cancelled");
+        });
+      },
     }).catch(() => {
       finish("cancelled");
     });

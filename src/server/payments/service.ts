@@ -14,6 +14,103 @@ function normalizeTarget(target: PaymentTarget): { bookingToken?: string; groupT
   return typeof target === "string" ? { bookingToken: target } : target;
 }
 
+type DbClient = Awaited<ReturnType<typeof getDb>>;
+
+async function reconcileOrdersWithProvider(
+  db: DbClient,
+  provider: PaymentProvider,
+  rows: Array<{ provider_order_id: string; amount_paise: number }>,
+): Promise<{ reconciled: boolean; bookingId?: string | null; bookingGroupId?: string | null }> {
+  for (const row of rows) {
+    let payments: ProviderPayment[];
+    try {
+      payments = await provider.fetchOrderPayments(row.provider_order_id);
+    } catch {
+      continue;
+    }
+    const candidate =
+      payments.find((p) => p.order_id === row.provider_order_id && p.amount === row.amount_paise && p.currency === "INR" && p.status === "captured") ??
+      payments.find((p) => p.order_id === row.provider_order_id && p.amount === row.amount_paise && p.currency === "INR" && p.status === "authorized");
+    if (!candidate) continue;
+
+    let verified = candidate;
+    try {
+      verified = await captureAuthorizedPayment(provider, candidate, row.amount_paise);
+    } catch {
+      continue;
+    }
+    if (verified.status !== "captured") continue;
+
+    const result = await db.tx((q) => applyPayment(q, verified, "system"));
+    if (result.outcome === "captured") {
+      if (result.sendCapi) {
+        if (result.bookingGroupId) void sendMetaPurchaseForGroup(db, result.bookingGroupId).catch(() => {});
+        else if (result.bookingId) void sendMetaPurchaseForBooking(db, result.bookingId).catch(() => {});
+      }
+      return { reconciled: true, bookingId: result.bookingId, bookingGroupId: result.bookingGroupId };
+    }
+  }
+  return { reconciled: false };
+}
+
+/** Server-authoritative reconciliation for a single booking against the payment provider. */
+export async function reconcilePendingPaymentForBooking(bookingId: string, existingDb?: DbClient) {
+  const provider = getPaymentProvider();
+  if (!provider) return { reconciled: false };
+  const db = existingDb ?? (await getDb());
+  const rows = await db.query<{ provider_order_id: string; amount_paise: number }>(
+    `SELECT provider_order_id, amount_paise
+     FROM payments
+     WHERE booking_id = $1 AND provider = $2 AND status IN ('created', 'attempted', 'failed')
+     ORDER BY created_at DESC LIMIT 3`,
+    [bookingId, provider.name],
+  );
+  if (!rows.length) return { reconciled: false };
+  return reconcileOrdersWithProvider(db, provider, rows);
+}
+
+/** Server-authoritative reconciliation for a bulk booking group against the payment provider. */
+export async function reconcilePendingPaymentForGroup(groupId: string, existingDb?: DbClient) {
+  const provider = getPaymentProvider();
+  if (!provider) return { reconciled: false };
+  const db = existingDb ?? (await getDb());
+  const rows = await db.query<{ provider_order_id: string; amount_paise: number }>(
+    `SELECT provider_order_id, amount_paise
+     FROM payments
+     WHERE booking_group_id = $1 AND provider = $2 AND status IN ('created', 'attempted', 'failed')
+     ORDER BY created_at DESC LIMIT 3`,
+    [groupId, provider.name],
+  );
+  if (!rows.length) return { reconciled: false };
+  return reconcileOrdersWithProvider(db, provider, rows);
+}
+
+export async function reconcilePaymentByTarget(target: PaymentTarget): Promise<{
+  outcome: "confirmed" | "pending" | "unpaid";
+  bookingToken?: string;
+  groupToken?: string;
+}> {
+  const db = await getDb();
+  const { bookingToken, groupToken } = normalizeTarget(target);
+
+  if (groupToken) {
+    const group = await getBookingGroupByToken(groupToken, db);
+    if (!group) throw new BookingError("Order not found", "not_found", 404);
+    if (group.paid_paise > 0) return { outcome: "confirmed", groupToken };
+    const rec = await reconcilePendingPaymentForGroup(group.id, db);
+    if (rec.reconciled) return { outcome: "confirmed", groupToken };
+    return { outcome: "unpaid", groupToken };
+  }
+
+  if (!bookingToken) throw new BookingError("Missing booking token", "invalid", 400);
+  const booking = await getBookingByToken(bookingToken, db);
+  if (!booking) throw new BookingError("Booking not found", "not_found", 404);
+  if (booking.paid_paise > 0) return { outcome: "confirmed", bookingToken };
+  const rec = await reconcilePendingPaymentForBooking(booking.id, db);
+  if (rec.reconciled) return { outcome: "confirmed", bookingToken };
+  return { outcome: "unpaid", bookingToken };
+}
+
 export async function createPaymentOrder(target: PaymentTarget) {
   const provider = getPaymentProvider();
   if (!provider) throw new PaymentProviderError("Online payment is not configured yet. Please contact us on WhatsApp to complete your booking.", 503);
@@ -24,9 +121,13 @@ export async function createPaymentOrder(target: PaymentTarget) {
     const group = await getBookingGroupByToken(groupToken, db);
     if (!group) throw new BookingError("Order not found", "not_found", 404);
     const pending = group.bookings.filter((b) => b.status === "pending_payment");
-    if (!pending.length) throw new BookingError("This order does not need a payment.", "invalid", 409);
+    if (!pending.length) throw new BookingError("This order has already been paid or does not need a payment.", "already_paid", 409);
     if (pending.length !== group.bookings.length) {
       throw new BookingError("Some bookings in this order are no longer pending payment. Please start a fresh checkout.", "invalid", 409);
+    }
+    const rec = await reconcilePendingPaymentForGroup(group.id, db);
+    if (rec.reconciled) {
+      throw new BookingError("This order has already been paid and confirmed.", "already_paid", 409);
     }
     if (group.hold_expires_at && new Date(group.hold_expires_at) < new Date()) {
       throw new BookingError("The payment window for this order has closed. Please book the slots again.", "invalid", 409);
@@ -62,7 +163,14 @@ export async function createPaymentOrder(target: PaymentTarget) {
   const booking = await getBookingByToken(bookingToken, db);
   if (!booking) throw new BookingError("Booking not found", "not_found", 404);
   if (booking.group_id) throw new BookingError("This booking is part of a combined order. Complete payment from your order page.", "invalid", 409);
-  if (booking.status !== "pending_payment") throw new BookingError("This booking does not need a payment.", "invalid", 409);
+  if (booking.status !== "pending_payment") {
+    if (booking.paid_paise > 0) throw new BookingError("This booking has already been paid and confirmed.", "already_paid", 409);
+    throw new BookingError("This booking does not need a payment.", "invalid", 409);
+  }
+  const rec = await reconcilePendingPaymentForBooking(booking.id, db);
+  if (rec.reconciled) {
+    throw new BookingError("This booking has already been paid and confirmed.", "already_paid", 409);
+  }
   if (booking.hold_expires_at && new Date(booking.hold_expires_at) < new Date())
     throw new BookingError("The payment window for this booking has closed. Please book the slot again.", "invalid", 409);
   if (booking.advance_paise <= 0) throw new BookingError("No advance payment is due for this booking.", "invalid", 409);
@@ -418,7 +526,11 @@ export async function handleRazorpayWebhook(rawBody: string, signature: string, 
   if (!provider.verifyWebhook(rawBody, signature)) throw new PaymentProviderError("Invalid webhook signature", 401);
   let event: {
     event: string;
-    payload: { payment?: { entity: ProviderPayment }; refund?: { entity: { id: string; status: string; payment_id: string } } };
+    payload: {
+      payment?: { entity: ProviderPayment };
+      order?: { entity: { id: string } };
+      refund?: { entity: { id: string; status: string; payment_id: string } };
+    };
   };
   try {
     event = JSON.parse(rawBody);
@@ -427,14 +539,19 @@ export async function handleRazorpayWebhook(rawBody: string, signature: string, 
   }
   const db = await getDb();
   let paymentEntity = event.payload?.payment?.entity;
-  if (event.event === "payment.authorized" && paymentEntity?.order_id) {
+  if (!paymentEntity && event.event === "order.paid" && event.payload?.order?.entity?.id) {
+    const orderPayments = await provider.fetchOrderPayments(event.payload.order.entity.id).catch(() => []);
+    paymentEntity = orderPayments.find((p) => p.status === "captured") ?? orderPayments.find((p) => p.status === "authorized");
+  }
+  if ((event.event === "payment.authorized" || event.event === "order.paid") && paymentEntity?.status === "authorized" && paymentEntity?.order_id) {
     const row = await db.query<{ amount_paise: number }>(`SELECT amount_paise FROM payments WHERE provider = 'razorpay' AND provider_order_id = $1`, [paymentEntity.order_id]);
     if (row[0]) {
       paymentEntity = await captureAuthorizedPayment(provider, paymentEntity, row[0].amount_paise);
     }
   }
   const id = eventId ?? `${event.event}:${paymentEntity?.id ?? event.payload?.refund?.entity.id ?? Date.now()}`;
-  return db.tx(async (q) => {
+  let capiTarget: { bookingId?: string | null; bookingGroupId?: string | null } | null = null;
+  const txResult = await db.tx(async (q) => {
     const inserted = await q.query(
       `INSERT INTO payment_events(id, provider, event_type, payload) VALUES ($1, 'razorpay', $2, $3::jsonb) ON CONFLICT (id) DO NOTHING RETURNING id`,
       [id, event.event, rawBody],
@@ -449,7 +566,12 @@ export async function handleRazorpayWebhook(rawBody: string, signature: string, 
         case "payment.captured":
         case "payment.failed":
         case "order.paid":
-          if (paymentEntity) await applyPayment(q, paymentEntity, "webhook");
+          if (paymentEntity) {
+            const applied = await applyPayment(q, paymentEntity, "webhook");
+            if (applied.outcome === "captured" && applied.sendCapi) {
+              capiTarget = { bookingId: applied.bookingId, bookingGroupId: applied.bookingGroupId };
+            }
+          }
           break;
         case "refund.processed":
         case "refund.failed":
@@ -466,6 +588,12 @@ export async function handleRazorpayWebhook(rawBody: string, signature: string, 
     await q.query(`UPDATE payment_events SET processed_at = now() WHERE id = $1`, [id]);
     return { duplicate: false };
   });
+  if (capiTarget) {
+    const { bookingGroupId, bookingId } = capiTarget as { bookingId?: string | null; bookingGroupId?: string | null };
+    if (bookingGroupId) void sendMetaPurchaseForGroup(db, bookingGroupId).catch(() => {});
+    else if (bookingId) void sendMetaPurchaseForBooking(db, bookingId).catch(() => {});
+  }
+  return txResult;
 }
 
 async function applyRefundUpdate(q: Queryable, providerRefundId: string, status: "processed" | "failed") {

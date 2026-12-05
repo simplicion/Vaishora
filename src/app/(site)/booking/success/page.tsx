@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import type { Metadata } from "next";
 import { getDb } from "@/server/db";
 import { getBookingByToken, getBookingGroupByToken } from "@/server/bookings";
+import { reconcilePendingPaymentForBooking, reconcilePendingPaymentForGroup } from "@/server/payments/service";
 import { formatPaise } from "@/lib/money";
 import { formatIstDate, formatIstTime } from "@/lib/time";
 import { TrackMetaPurchase } from "@/components/site/MetaPixel";
@@ -29,8 +30,15 @@ async function SuccessContent({
   const db = await getDb();
 
   if (groupToken) {
-    const group = await getBookingGroupByToken(groupToken, db);
+    let group = await getBookingGroupByToken(groupToken, db);
     if (!group) notFound();
+    if (group.paid_paise <= 0) {
+      const rec = await reconcilePendingPaymentForGroup(group.id, db);
+      if (rec.reconciled) {
+        const refreshed = await getBookingGroupByToken(groupToken, db);
+        if (refreshed) group = refreshed;
+      }
+    }
     if (group.paid_paise <= 0) {
       redirect(`/booking/bulk/${groupToken}?pay=retry`);
     }
@@ -110,9 +118,18 @@ async function SuccessContent({
   }
 
   if (bookingToken) {
-    const b = await getBookingByToken(bookingToken, db);
+    let b = await getBookingByToken(bookingToken, db);
     if (!b) notFound();
-    const confirmedish = ["paid", "awaiting_artist_assignment", "awaiting_artist_confirmation", "confirmed", "in_progress", "completed"].includes(b.status);
+    const isConfirmedish = (status: string) =>
+      ["paid", "awaiting_artist_assignment", "awaiting_artist_confirmation", "confirmed", "in_progress", "completed"].includes(status);
+    if (b.paid_paise <= 0 || !isConfirmedish(b.status)) {
+      const rec = await reconcilePendingPaymentForBooking(b.id, db);
+      if (rec.reconciled) {
+        const refreshed = await getBookingByToken(bookingToken, db);
+        if (refreshed) b = refreshed;
+      }
+    }
+    const confirmedish = isConfirmedish(b.status);
     if (b.paid_paise <= 0 || !confirmedish) {
       redirect(`/booking/${bookingToken}?pay=retry`);
     }

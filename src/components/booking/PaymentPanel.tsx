@@ -169,6 +169,11 @@ export function PaymentPanel({
       const pending = prefetchedOrderRef.current;
       prefetchedOrderRef.current = null;
       const created = pending ? await pending.catch(() => createPaymentOrder(target)) : await createPaymentOrder(target);
+      if (created.status === "already_paid") {
+        if (groupToken || token) router.push("/booking/success");
+        else router.refresh();
+        return;
+      }
       if (created.status === "unavailable") {
         setState("unavailable");
         setMessage(created.error);

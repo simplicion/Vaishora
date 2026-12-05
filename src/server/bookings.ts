@@ -16,7 +16,11 @@ import { addressLine, createAddress, getAddress } from "./customer-addresses";
 import { formatIstDate, formatIstTime } from "@/lib/time";
 
 export class BookingError extends Error {
-  constructor(message: string, public code: "slot_taken" | "invalid" | "not_found" | "unavailable" = "invalid", public status = 400) {
+  constructor(
+    message: string,
+    public code: "slot_taken" | "invalid" | "not_found" | "unavailable" | "already_paid" = "invalid",
+    public status = 400,
+  ) {
     super(message);
   }
 }
