@@ -515,7 +515,7 @@ export function BookingFlow({
       }
       setPaymentPhase("redirecting");
       if (outcome === "captured" || outcome === "pending") {
-        router.push(`/booking/success?token=${encodeURIComponent(json.token)}`);
+        router.push("/booking/success");
       } else if (outcome === "verify_failed") {
         router.push(`/booking/${json.token}?new=1&pay=verify_failed`);
       } else {

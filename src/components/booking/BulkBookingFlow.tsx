@@ -658,7 +658,9 @@ const FIXED_SLOT_MINUTES = 60;
           currency: "INR",
         });
       }
-      if (outcome === "captured" || outcome === "pending" || outcome === "manual") {
+      if (outcome === "captured" || outcome === "pending") {
+        router.push("/booking/success");
+      } else if (outcome === "manual") {
         router.push(`/booking/success?group=${encodeURIComponent(json.groupToken)}`);
       } else if (outcome === "verify_failed") {
         router.push(`/booking/bulk/${json.groupToken}?new=1&pay=verify_failed`);

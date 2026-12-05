@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { Metadata } from "next";
@@ -21,14 +22,17 @@ async function SuccessContent({
   searchParams: Promise<{ token?: string; group?: string }>;
 }) {
   await connection();
-  const sp = await searchParams;
+  const [sp, jar] = await Promise.all([searchParams, cookies()]);
+  const cookieVal = jar.get("vsh_last_success")?.value ?? "";
+  const groupToken = sp.group || (cookieVal.startsWith("g:") ? cookieVal.slice(2) : undefined);
+  const bookingToken = sp.token || (cookieVal.startsWith("b:") ? cookieVal.slice(2) : undefined);
   const db = await getDb();
 
-  if (sp.group) {
-    const group = await getBookingGroupByToken(sp.group, db);
+  if (groupToken) {
+    const group = await getBookingGroupByToken(groupToken, db);
     if (!group) notFound();
     if (group.paid_paise <= 0) {
-      redirect(`/booking/bulk/${sp.group}?pay=retry`);
+      redirect(`/booking/bulk/${groupToken}?pay=retry`);
     }
     const primary = group.bookings[0];
     const balanceRemaining = Math.max(0, group.total_paise - group.paid_paise);
@@ -93,7 +97,7 @@ async function SuccessContent({
           </dl>
 
           <div className="flex flex-wrap gap-3 pt-2">
-            <Link href={`/booking/bulk/${sp.group}`} className="btn btn-primary">
+            <Link href={`/booking/bulk/${groupToken}`} className="btn btn-primary">
               View full order details
             </Link>
             <Link href="/account" className="btn btn-secondary">
@@ -105,12 +109,12 @@ async function SuccessContent({
     );
   }
 
-  if (sp.token) {
-    const b = await getBookingByToken(sp.token, db);
+  if (bookingToken) {
+    const b = await getBookingByToken(bookingToken, db);
     if (!b) notFound();
     const confirmedish = ["paid", "awaiting_artist_assignment", "awaiting_artist_confirmation", "confirmed", "in_progress", "completed"].includes(b.status);
     if (b.paid_paise <= 0 || !confirmedish) {
-      redirect(`/booking/${sp.token}?pay=retry`);
+      redirect(`/booking/${bookingToken}?pay=retry`);
     }
     const balanceRemaining = Math.max(0, b.total_paise - b.paid_paise);
 
@@ -177,7 +181,7 @@ async function SuccessContent({
           </dl>
 
           <div className="flex flex-wrap gap-3 pt-2">
-            <Link href={`/booking/${sp.token}`} className="btn btn-primary">
+            <Link href={`/booking/${bookingToken}`} className="btn btn-primary">
               View full booking details
             </Link>
             <Link href="/account" className="btn btn-secondary">

@@ -137,10 +137,8 @@ export function PaymentPanel({
         router.refresh();
         return;
       }
-      if (groupToken) {
-        router.push(`/booking/success?group=${encodeURIComponent(groupToken)}`);
-      } else if (token) {
-        router.push(`/booking/success?token=${encodeURIComponent(token)}`);
+      if (groupToken || token) {
+        router.push("/booking/success");
       } else {
         router.refresh();
       }
