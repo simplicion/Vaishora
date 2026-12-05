@@ -134,8 +134,16 @@ export function PaymentPanel({
       if (outcome === "pending") {
         setState("idle");
         setMessage("Your payment is being processed by the bank. This page will update once it is confirmed.");
+        router.refresh();
+        return;
       }
-      router.refresh();
+      if (groupToken) {
+        router.push(`/booking/success?group=${encodeURIComponent(groupToken)}`);
+      } else if (token) {
+        router.push(`/booking/success?token=${encodeURIComponent(token)}`);
+      } else {
+        router.refresh();
+      }
     } catch (e) {
       setState("failed");
       setMessage((e as Error).message);

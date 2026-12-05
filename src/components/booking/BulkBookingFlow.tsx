@@ -658,13 +658,13 @@ const FIXED_SLOT_MINUTES = 60;
           currency: "INR",
         });
       }
-      const query =
-        outcome === "captured" || outcome === "pending" || outcome === "manual"
-          ? "?new=1"
-          : outcome === "verify_failed"
-            ? "?new=1&pay=verify_failed"
-            : "?new=1&pay=retry";
-      router.push(`/booking/bulk/${json.groupToken}${query}`);
+      if (outcome === "captured" || outcome === "pending" || outcome === "manual") {
+        router.push(`/booking/success?group=${encodeURIComponent(json.groupToken)}`);
+      } else if (outcome === "verify_failed") {
+        router.push(`/booking/bulk/${json.groupToken}?new=1&pay=verify_failed`);
+      } else {
+        router.push(`/booking/bulk/${json.groupToken}?new=1&pay=retry`);
+      }
     } catch (e) {
       setPaymentPhase("idle");
       setSubmitError((e as Error).message);

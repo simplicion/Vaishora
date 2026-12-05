@@ -513,14 +513,14 @@ export function BookingFlow({
           currency: "INR",
         });
       }
-      const query =
-        outcome === "captured" || outcome === "pending"
-          ? "?new=1"
-          : outcome === "verify_failed"
-            ? "?new=1&pay=verify_failed"
-            : "?new=1&pay=retry";
       setPaymentPhase("redirecting");
-      router.push(`/booking/${json.token}${query}`);
+      if (outcome === "captured" || outcome === "pending") {
+        router.push(`/booking/success?token=${encodeURIComponent(json.token)}`);
+      } else if (outcome === "verify_failed") {
+        router.push(`/booking/${json.token}?new=1&pay=verify_failed`);
+      } else {
+        router.push(`/booking/${json.token}?new=1&pay=retry`);
+      }
     } catch (e) {
       setSubmitError((e as Error).message);
       setSubmitting(false);
