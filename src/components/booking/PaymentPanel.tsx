@@ -124,28 +124,42 @@ export function PaymentPanel({
   async function verify(payload: RazorpaySuccessPayload) {
     setState("verifying");
     setMessage("Confirming your payment with the bank…");
-    try {
-      const outcome = await verifyRazorpayPayment(target, payload);
-      if (outcome === "failed") {
-        setState("failed");
-        setMessage("The payment did not go through. No money was taken. You can try again.");
-        return;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const outcome = await verifyRazorpayPayment(target, payload);
+        if (outcome === "failed") {
+          setState("failed");
+          setMessage("The payment did not go through. No money was taken. You can try again.");
+          return;
+        }
+        if (outcome === "captured") {
+          if (groupToken || token) {
+            router.push("/booking/success");
+          } else {
+            router.refresh();
+          }
+          return;
+        }
+        if (attempt === 2) {
+          setState("idle");
+          setMessage("Your payment is being processed by the bank. This page will update once it is confirmed.");
+          router.refresh();
+          return;
+        }
+      } catch (e) {
+        lastError = e;
       }
-      if (outcome === "pending") {
-        setState("idle");
-        setMessage("Your payment is being processed by the bank. This page will update once it is confirmed.");
-        router.refresh();
-        return;
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 1200));
       }
-      if (groupToken || token) {
-        router.push("/booking/success");
-      } else {
-        router.refresh();
-      }
-    } catch (e) {
-      setState("failed");
-      setMessage((e as Error).message);
     }
+    setState("failed");
+    setMessage(
+      lastError instanceof Error && lastError.message && lastError.message !== "Failed to fetch"
+        ? lastError.message
+        : "We could not confirm your payment yet. If money was deducted, it will be confirmed automatically or refunded. You can also try again.",
+    );
   }
 
   async function pay() {

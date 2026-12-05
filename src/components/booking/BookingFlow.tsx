@@ -163,6 +163,13 @@ export function BookingFlow({
   const [paymentPhase, setPaymentPhase] = useState<"opening" | "verifying" | "redirecting">("opening");
   const [submitError, setSubmitError] = useState("");
   const idemKey = useRef<string>("");
+  const createdBookingRef = useRef<{
+    token: string;
+    code: string;
+    coupon: string;
+    paymentMode: PaymentMode;
+    totalPaise: number;
+  } | null>(null);
   const checkoutTracked = useRef(false);
   const draftKey = `vsh_booking_draft:${design.slug}`;
 
@@ -415,6 +422,10 @@ export function BookingFlow({
   }, [step, localityId, date, slotState?.key, slotKey, design.slug, slotOptions]);
 
   const goto = (s: number) => {
+    if (s < 2) {
+      createdBookingRef.current = null;
+      setSubmitError("");
+    }
     setStep(s);
     requestAnimationFrame(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
@@ -441,6 +452,10 @@ export function BookingFlow({
 
   function handlePayClick() {
     if (!quote || startMinute == null || !localityId || !customer?.profile_complete) return;
+    if (accept) {
+      void submit(true);
+      return;
+    }
     setPolicySheetOpen(true);
   }
 
@@ -449,79 +464,116 @@ export function BookingFlow({
     setSubmitting(true);
     setPaymentPhase("opening");
     setSubmitError("");
-    if (!idemKey.current) idemKey.current = newIdempotencyKey();
+    const currentCoupon = quote.coupon?.applied ? appliedCoupon : "";
     try {
-      const res = await fetch("/api/bookings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": idemKey.current },
-        body: JSON.stringify({
-          designSlug: design.slug,
-          options,
-          couponCode: quote.coupon?.applied ? appliedCoupon : undefined,
-          specialRequirements: special,
-          address: addr?.id
-            ? { id: addr.id, line: addressText(addr), localityId, city: "Hyderabad", landmark: addr.landmark, instructions }
-            : {
-                line: addr ? addressText(addr) : "",
-                localityId,
-                city: "Hyderabad",
-                landmark: addr?.landmark ?? "",
-                instructions,
-                house: addr?.house,
-                building: addr?.building,
-                formatted: addr?.formatted_address,
-                placeId: addr?.place_id ?? undefined,
-                lat: addr?.lat,
-                lng: addr?.lng,
-                label: addr?.label,
-                save: true,
-              },
-          date,
-          startMinute,
-          acceptPolicy: policyAccepted,
-          website: honeypot,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        if (json.code === "slot_taken") {
-          idemKey.current = "";
-          setChosen(null);
-          await loadSlots(date);
-          goto(1);
-          setErrors({ slot: json.error });
+      let bookingToken: string;
+      let bookingCode: string;
+      let totalPaise: number;
+      let prefetchedOrder: Parameters<typeof startBookingCheckout>[2] = undefined;
+
+      const existing = createdBookingRef.current;
+      if (existing && existing.coupon === currentCoupon && existing.paymentMode === paymentMode) {
+        bookingToken = existing.token;
+        bookingCode = existing.code;
+        totalPaise = existing.totalPaise;
+      } else {
+        idemKey.current = newIdempotencyKey();
+        const res = await fetch("/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": idemKey.current },
+          body: JSON.stringify({
+            designSlug: design.slug,
+            options,
+            couponCode: currentCoupon || undefined,
+            specialRequirements: special,
+            address: addr?.id
+              ? { id: addr.id, line: addressText(addr), localityId, city: "Hyderabad", landmark: addr.landmark, instructions }
+              : {
+                  line: addr ? addressText(addr) : "",
+                  localityId,
+                  city: "Hyderabad",
+                  landmark: addr?.landmark ?? "",
+                  instructions,
+                  house: addr?.house,
+                  building: addr?.building,
+                  formatted: addr?.formatted_address,
+                  placeId: addr?.place_id ?? undefined,
+                  lat: addr?.lat,
+                  lng: addr?.lng,
+                  label: addr?.label,
+                  save: true,
+                },
+            date,
+            startMinute,
+            acceptPolicy: policyAccepted,
+            website: honeypot,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          if (json.code === "slot_taken") {
+            idemKey.current = "";
+            createdBookingRef.current = null;
+            setChosen(null);
+            await loadSlots(date);
+            goto(1);
+            setErrors({ slot: json.error });
+          }
+          if (json.code === "auth_required") setCustomer(null);
+          throw new Error(json.error ?? "Could not create the booking");
         }
-        if (json.code === "auth_required") setCustomer(null);
-        throw new Error(json.error ?? "Could not create the booking");
-      }
-      trackMetaEvent("AddPaymentInfo", {
-        content_type: "product",
-        content_ids: [design.slug],
-        content_name: design.name,
-        content_category: design.category_name,
-        num_items: 1,
-        value: (json.advance_paise ?? quote.advance_paise) / 100,
-        currency: "INR",
-      });
-      const outcome = await startBookingCheckout(json.token, setPaymentPhase, json.paymentOrder ?? undefined).catch(() => "cancelled" as const);
-      if (outcome === "captured") {
-        trackMetaPurchaseOnce(json.code, {
+        bookingToken = json.token;
+        bookingCode = json.code;
+        totalPaise = json.total_paise ?? quote.total_paise;
+        prefetchedOrder = json.paymentOrder ?? undefined;
+        createdBookingRef.current = {
+          token: bookingToken,
+          code: bookingCode,
+          coupon: currentCoupon,
+          paymentMode,
+          totalPaise,
+        };
+        trackMetaEvent("AddPaymentInfo", {
           content_type: "product",
           content_ids: [design.slug],
           content_name: design.name,
           content_category: design.category_name,
           num_items: 1,
-          value: (json.total_paise ?? quote.total_paise) / 100,
+          value: (json.advance_paise ?? quote.advance_paise) / 100,
           currency: "INR",
         });
       }
-      setPaymentPhase("redirecting");
+
+      const outcome = await startBookingCheckout(bookingToken, setPaymentPhase, prefetchedOrder).catch(() => "cancelled" as const);
+      if (outcome === "captured") {
+        trackMetaPurchaseOnce(bookingCode, {
+          content_type: "product",
+          content_ids: [design.slug],
+          content_name: design.name,
+          content_category: design.category_name,
+          num_items: 1,
+          value: totalPaise / 100,
+          currency: "INR",
+        });
+      }
       if (outcome === "captured" || outcome === "pending") {
+        setPaymentPhase("redirecting");
         router.push("/booking/success");
-      } else if (outcome === "verify_failed") {
-        router.push(`/booking/${json.token}?new=1&pay=verify_failed`);
+      } else if (outcome === "manual") {
+        setPaymentPhase("redirecting");
+        router.push(`/booking/${bookingToken}?new=1`);
       } else {
-        router.push(`/booking/${json.token}?new=1&pay=retry`);
+        setSubmitting(false);
+        setPaymentPhase("opening");
+        setSubmitError(
+          outcome === "cancelled"
+            ? "You cancelled the payment. Your slot is reserved — click Pay below to try again."
+            : outcome === "failed"
+              ? "The payment did not go through. No money was taken. You can try again below."
+              : outcome === "verify_failed"
+                ? "We could not confirm your payment yet. If money was deducted, it will be confirmed automatically or refunded. You can also try again below."
+                : "Online payment is unavailable right now. Please try again in a moment or contact support.",
+        );
       }
     } catch (e) {
       setSubmitError((e as Error).message);

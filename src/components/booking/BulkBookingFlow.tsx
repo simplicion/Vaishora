@@ -198,6 +198,13 @@ export function BulkBookingFlow({
   const coverageRules = useMemo(() => rules.filter((r) => r.active && r.group_code === "coverage"), [rules]);
 
   const idemKey = useRef("");
+  const reservedGroupRef = useRef<{
+    groupToken: string;
+    groupCode?: string;
+    coupon: string;
+    paymentMode: PaymentMode;
+    totalPaise: number;
+  } | null>(null);
   const quoteSeq = useRef(0);
   const slotsSeq = useRef(0);
   const draftRestored = useRef(false);
@@ -548,6 +555,10 @@ const FIXED_SLOT_MINUTES = 60;
 
   function gotoStep(n: number) {
     if (n > step && !validateStep(n)) return;
+    if (n < 2) {
+      reservedGroupRef.current = null;
+      setSubmitError("");
+    }
     setStep(n);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -558,6 +569,10 @@ const FIXED_SLOT_MINUTES = 60;
       return;
     }
     if (!address || !validItems.length) return;
+    if (acceptPolicy) {
+      void submitBulkOrder(true);
+      return;
+    }
     setPolicySheetOpen(true);
   }
 
@@ -570,102 +585,139 @@ const FIXED_SLOT_MINUTES = 60;
     setSubmitting(true);
     setSubmitError("");
     setPaymentPhase("creating");
+    const currentCoupon = serverQuote?.coupon?.applied && appliedCoupon ? appliedCoupon : "";
 
     try {
-      if (!idemKey.current) {
+      let groupToken: string;
+      let groupCode: string | undefined;
+      let totalPaise: number;
+      let prefetchedOrder: Parameters<typeof startBookingCheckout>[2] = undefined;
+
+      const existing = reservedGroupRef.current;
+      if (existing && existing.coupon === currentCoupon && existing.paymentMode === paymentMode) {
+        groupToken = existing.groupToken;
+        groupCode = existing.groupCode;
+        totalPaise = existing.totalPaise;
+      } else {
         idemKey.current =
           typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
             ? crypto.randomUUID().replace(/-/g, "")
             : `blk_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
-      }
 
-      const payload = {
-        items: validItems.map((it) => {
-          const sched = itemSchedules[it.itemId];
-          return {
-            itemId: it.itemId,
-            designSlug: it.designSlug,
-            options: it.options,
-            specialRequirements: it.specialRequirements ?? "",
-            date: sched?.date || date,
-            startMinute: sched?.startMinute ?? undefined,
-          };
-        }),
-        ...(serverQuote?.coupon?.applied && appliedCoupon ? { couponCode: appliedCoupon } : {}),
-        paymentMode,
-        address: {
-          ...(address.id ? { id: address.id } : {}),
-          line: addressText(address),
-          localityId: address.locality_id,
-          city: "Hyderabad" as const,
-          landmark: address.landmark ?? "",
-          instructions: address.instructions ?? "",
-          house: address.house,
-          building: address.building,
-          formatted: address.formatted_address,
-          placeId: address.place_id ?? undefined,
-          lat: address.lat,
-          lng: address.lng,
-          label: address.label,
-          save: !address.id,
-        },
-        date,
-        acceptPolicy: true as const,
-        website: "",
-      };
+        const payload = {
+          items: validItems.map((it) => {
+            const sched = itemSchedules[it.itemId];
+            return {
+              itemId: it.itemId,
+              designSlug: it.designSlug,
+              options: it.options,
+              specialRequirements: it.specialRequirements ?? "",
+              date: sched?.date || date,
+              startMinute: sched?.startMinute ?? undefined,
+            };
+          }),
+          ...(currentCoupon ? { couponCode: currentCoupon } : {}),
+          paymentMode,
+          address: {
+            ...(address.id ? { id: address.id } : {}),
+            line: addressText(address),
+            localityId: address.locality_id,
+            city: "Hyderabad" as const,
+            landmark: address.landmark ?? "",
+            instructions: address.instructions ?? "",
+            house: address.house,
+            building: address.building,
+            formatted: address.formatted_address,
+            placeId: address.place_id ?? undefined,
+            lat: address.lat,
+            lng: address.lng,
+            label: address.label,
+            save: !address.id,
+          },
+          date,
+          acceptPolicy: true as const,
+          website: "",
+        };
 
-      const res = await fetch("/api/bookings/bulk", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": idemKey.current,
-        },
-        body: JSON.stringify(payload),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        if (json.code === "slot_taken") {
-          idemKey.current = "";
-          if (address.locality_id) void loadBulkSlots(address.locality_id, date);
-          setStep(1);
-          setErrors({ slot: json.error });
+        const res = await fetch("/api/bookings/bulk", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": idemKey.current,
+          },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          if (json.code === "slot_taken") {
+            idemKey.current = "";
+            reservedGroupRef.current = null;
+            if (address.locality_id) void loadBulkSlots(address.locality_id, date);
+            setStep(1);
+            setErrors({ slot: json.error });
+          }
+          if (json.code === "auth_required") setCustomer(null);
+          throw new Error(json.error ?? "Could not create booking");
         }
-        if (json.code === "auth_required") setCustomer(null);
-        throw new Error(json.error ?? "Could not create booking");
-      }
 
-      // Keep checkout status visible while Razorpay is open and during redirect so the empty-cart view never flashes.
-      setCreatedOrder({ groupToken: json.groupToken, groupCode: json.groupCode });
-      clearBulkCart();
-      if (typeof window !== "undefined") {
-        window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
-      }
+        groupToken = json.groupToken;
+        groupCode = json.groupCode;
+        totalPaise = json.total_paise ?? displayTotal;
+        prefetchedOrder = json.paymentOrder ?? undefined;
+        reservedGroupRef.current = {
+          groupToken,
+          groupCode,
+          coupon: currentCoupon,
+          paymentMode,
+          totalPaise,
+        };
 
-      trackMetaEvent("AddPaymentInfo", {
-        content_type: "product",
-        content_ids: validItems.map((it) => it.designSlug),
-        num_items: validItems.length,
-        value: (json.advance_paise ?? displayAdvance) / 100,
-        currency: "INR",
-      });
-      const outcome = await startBookingCheckout({ groupToken: json.groupToken }, setPaymentPhase, json.paymentOrder ?? undefined).catch(() => "cancelled" as const);
-      if (outcome === "captured") {
-        trackMetaPurchaseOnce(json.groupCode ?? json.groupToken, {
+        trackMetaEvent("AddPaymentInfo", {
           content_type: "product",
           content_ids: validItems.map((it) => it.designSlug),
           num_items: validItems.length,
-          value: (json.total_paise ?? displayTotal) / 100,
+          value: (json.advance_paise ?? displayAdvance) / 100,
+          currency: "INR",
+        });
+      }
+
+      const outcome = await startBookingCheckout({ groupToken }, setPaymentPhase, prefetchedOrder).catch(() => "cancelled" as const);
+      if (outcome === "captured") {
+        trackMetaPurchaseOnce(groupCode ?? groupToken, {
+          content_type: "product",
+          content_ids: validItems.map((it) => it.designSlug),
+          num_items: validItems.length,
+          value: totalPaise / 100,
           currency: "INR",
         });
       }
       if (outcome === "captured" || outcome === "pending") {
+        setCreatedOrder({ groupToken, groupCode });
+        clearBulkCart();
+        if (typeof window !== "undefined") {
+          window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+        }
         router.push("/booking/success");
       } else if (outcome === "manual") {
-        router.push(`/booking/success?group=${encodeURIComponent(json.groupToken)}`);
-      } else if (outcome === "verify_failed") {
-        router.push(`/booking/bulk/${json.groupToken}?new=1&pay=verify_failed`);
+        setCreatedOrder({ groupToken, groupCode });
+        clearBulkCart();
+        if (typeof window !== "undefined") {
+          window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+        }
+        router.push(`/booking/success?group=${encodeURIComponent(groupToken)}`);
       } else {
-        router.push(`/booking/bulk/${json.groupToken}?new=1&pay=retry`);
+        setCreatedOrder(null);
+        setPaymentPhase("idle");
+        setSubmitting(false);
+        setSubmitError(
+          outcome === "cancelled"
+            ? "You cancelled the payment. Your slots are reserved — click Pay below to try again."
+            : outcome === "failed"
+              ? "The payment did not go through. No money was taken. You can try again below."
+              : outcome === "verify_failed"
+                ? "We could not confirm your payment yet. If money was deducted, it will be confirmed automatically or refunded. You can also try again below."
+                : "Online payment is unavailable right now. Please try again in a moment or contact support.",
+        );
       }
     } catch (e) {
       setPaymentPhase("idle");
