@@ -7,6 +7,7 @@ import {
   MAX_IMAGE_MB,
   prepareImageFiles,
 } from "@/lib/image-upload";
+import { AiPhotoPromptHelper } from "./AiPhotoPromptHelper";
 
 export type DesignPhotoItem =
   | { id: string; type: "existing"; url: string }
@@ -268,6 +269,8 @@ export function DesignPhotoManager({
           </label>
         )}
       </div>
+
+      <AiPhotoPromptHelper />
 
       {/* Hidden file input for native file selection */}
       <input
